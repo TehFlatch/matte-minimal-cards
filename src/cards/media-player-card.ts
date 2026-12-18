@@ -91,8 +91,8 @@ export class MatteMediaPlayerCard extends LitElement {
         transform: scale(0.95);
       }
       .icon-circle {
-        width: 42px;
-        height: 42px;
+        width: 40px;
+        height: 40px;
         border-radius: 50%;
         display: flex;
         align-items: center;
@@ -108,8 +108,8 @@ export class MatteMediaPlayerCard extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease);
       }
       .artwork {
-        width: 42px;
-        height: 42px;
+        width: 40px;
+        height: 40px;
         border-radius: 12px;
         object-fit: cover;
         flex-shrink: 0;

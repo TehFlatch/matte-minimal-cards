@@ -24,7 +24,7 @@ export class MatteSummaryBar extends LitElement {
         background: var(--mm-bg);
         border: 1px solid var(--mm-border);
         border-radius: 18px;
-        padding: 14px 4px;
+        padding: 14px 8px;
         box-sizing: border-box;
         transition:
           background var(--mm-dur) var(--mm-ease),
@@ -146,7 +146,7 @@ export class MatteSummaryBar extends LitElement {
     return html`
       <div
         class="bar"
-        style="grid-template-columns: repeat(${items.length}, 1fr);"
+        style="grid-template-columns: repeat(${items.length}, minmax(0, 1fr));"
       >
         ${items.map((e) => this._renderCell(e))}
       </div>

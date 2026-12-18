@@ -20,6 +20,13 @@ export const matteTokens = css`
     box-sizing: border-box;
     font-family: var(--ha-font-family-body, system-ui, -apple-system, sans-serif);
   }
+  ha-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 0;
+    flex-shrink: 0;
+  }
   @media (prefers-reduced-motion: reduce) {
     :host {
       --mm-dur-fast: 0.01ms;

@@ -33,7 +33,7 @@ export class MatteRoomCard extends LitElement {
         box-sizing: border-box;
         background: var(--mm-bg);
         border: 1px solid var(--mm-border);
-        border-radius: 20px;
+        border-radius: 18px;
         padding: 16px;
         display: flex;
         flex-direction: column;
@@ -49,19 +49,20 @@ export class MatteRoomCard extends LitElement {
       }
       .card.horizontal {
         height: auto;
+        min-height: 56px;
         flex-direction: row;
         align-items: center;
         justify-content: flex-start;
         gap: 12px;
-        padding: 14px 16px;
+        padding: 12px 16px;
         border-radius: 18px;
       }
       .card:active {
         transform: scale(0.98);
       }
       .icon-circle {
-        width: 42px;
-        height: 42px;
+        width: 40px;
+        height: 40px;
         flex-shrink: 0;
         border-radius: 50%;
         display: flex;
@@ -69,7 +70,7 @@ export class MatteRoomCard extends LitElement {
         justify-content: center;
         background: var(--mm-icon-bg);
         color: var(--mm-icon-color);
-        --mdc-icon-size: 22px;
+        --mdc-icon-size: 20px;
         margin-bottom: 12px;
         transition:
           background var(--mm-dur-glow) var(--mm-ease),

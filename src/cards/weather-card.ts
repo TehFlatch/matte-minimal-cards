@@ -140,8 +140,8 @@ export class MatteWeatherCard extends LitElement {
         transform: scale(0.94);
       }
       .icon-circle {
-        width: 44px;
-        height: 44px;
+        width: 40px;
+        height: 40px;
         border-radius: 50%;
         background: var(--mm-icon-bg);
         color: var(--mm-icon-color);
@@ -149,7 +149,7 @@ export class MatteWeatherCard extends LitElement {
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
-        --mdc-icon-size: 24px;
+        --mdc-icon-size: 20px;
         transition:
           background var(--mm-dur-glow) var(--mm-ease),
           color var(--mm-dur) var(--mm-ease),

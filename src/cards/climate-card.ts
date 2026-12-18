@@ -67,8 +67,8 @@ export class MatteClimateCard extends LitElement {
         cursor: pointer;
       }
       .icon-circle {
-        width: 38px;
-        height: 38px;
+        width: 40px;
+        height: 40px;
         border-radius: 50%;
         display: flex;
         align-items: center;

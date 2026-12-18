@@ -27,14 +27,15 @@ export class MatteControlTile extends LitElement {
       }
       .tile {
         height: 100%;
+        min-height: 56px;
         box-sizing: border-box;
         background: var(--mm-bg);
         border: 1px solid var(--mm-border);
-        border-radius: 14px;
-        padding: 10px 12px;
+        border-radius: 18px;
+        padding: 8px 16px;
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 12px;
         cursor: pointer;
         user-select: none;
         transition:
@@ -47,8 +48,8 @@ export class MatteControlTile extends LitElement {
         transform: scale(0.98);
       }
       .icon-circle {
-        width: 34px;
-        height: 34px;
+        width: 40px;
+        height: 40px;
         flex-shrink: 0;
         border-radius: 50%;
         display: flex;
@@ -56,7 +57,7 @@ export class MatteControlTile extends LitElement {
         justify-content: center;
         background: var(--mm-icon-bg);
         color: var(--mm-icon-color);
-        --mdc-icon-size: 18px;
+        --mdc-icon-size: 20px;
         transition:
           background var(--mm-dur-glow) var(--mm-ease),
           color var(--mm-dur) var(--mm-ease),
@@ -64,6 +65,7 @@ export class MatteControlTile extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease);
       }
       .text {
+        flex: 1;
         min-width: 0;
         display: flex;
         flex-direction: column;

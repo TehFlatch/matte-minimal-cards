@@ -38,7 +38,7 @@ export class MatteTrendCard extends LitElement {
         background: var(--mm-bg);
         border: 1px solid var(--mm-border);
         border-radius: 18px;
-        padding: 14px;
+        padding: 16px;
         box-sizing: border-box;
         transition:
           background var(--mm-dur) var(--mm-ease),
