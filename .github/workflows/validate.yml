@@ -2,9 +2,11 @@ name: Validate
 
 on:
   push:
+    branches: [main]
   pull_request:
-  release:
-    types: [published]
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
   workflow_dispatch:
 
 jobs:
@@ -24,6 +26,7 @@ jobs:
 
   hacs:
     name: HACS Validation
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
