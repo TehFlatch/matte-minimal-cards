@@ -28,6 +28,27 @@ export const matteTokens = css`
     line-height: 0;
     flex-shrink: 0;
   }
+  .card.unavailable,
+  .tile.unavailable,
+  .bar.unavailable,
+  .pill.unavailable,
+  .cell.unavailable,
+  .sw-tile.unavailable {
+    opacity: 0.48;
+    filter: grayscale(0.5);
+  }
+  .card.unavailable .slider-wrap,
+  .card.unavailable .modes,
+  .card.unavailable .controls,
+  .card.unavailable .actions,
+  .card.unavailable .color-row,
+  .card.unavailable .pills-row,
+  .card.unavailable .fan-row,
+  .card.unavailable .sources-row,
+  .card.unavailable .keypad,
+  .card.unavailable .power-btn {
+    pointer-events: none;
+  }
   @media (prefers-reduced-motion: reduce) {
     :host {
       --mm-dur-fast: 0.01ms;

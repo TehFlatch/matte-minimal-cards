@@ -107,30 +107,34 @@ export class MatteSummaryBar extends LitElement {
 
   private _renderCell(e: HassEntity) {
     const dc = e.attributes.device_class;
+    const isUnavailable = e.state === "unavailable";
     const num = Number(e.state);
     const unit = e.attributes.unit_of_measurement || "";
 
     let top = html`<ha-icon
       .icon=${e.attributes.icon || "mdi:gauge"}
     ></ha-icon>`;
-    let val = `${e.state}${unit}`;
+    let val = isUnavailable ? "Unavailable" : `${e.state}${unit}`;
 
     if (dc === "temperature") {
       top = html`<ha-icon icon="mdi:thermometer"></ha-icon>`;
-      val = `${Number.isNaN(num) ? e.state : num.toFixed(1)}°C`;
+      val = isUnavailable ? "Unavailable" : `${Number.isNaN(num) ? e.state : num.toFixed(1)}°C`;
     } else if (dc === "humidity") {
       top = html`<ha-icon icon="mdi:water"></ha-icon>`;
-      val = `${Number.isNaN(num) ? e.state : Math.round(num)}%`;
+      val = isUnavailable ? "Unavailable" : `${Number.isNaN(num) ? e.state : Math.round(num)}%`;
     } else if (dc === "carbon_dioxide" || e.entity_id.includes("co2")) {
       top = html`CO₂`;
-      val = `${Number.isNaN(num) ? e.state : Math.round(num)}`;
+      val = isUnavailable ? "Unavailable" : `${Number.isNaN(num) ? e.state : Math.round(num)}`;
     } else if (dc === "battery" || e.entity_id.includes("charge_level")) {
       top = html`UPS`;
-      val = `${Number.isNaN(num) ? e.state : Math.round(num)}%`;
+      val = isUnavailable ? "Unavailable" : `${Number.isNaN(num) ? e.state : Math.round(num)}%`;
     }
 
     return html`
-      <div class="cell" @click=${() => fireMoreInfo(this, e.entity_id)}>
+      <div
+        class="cell ${isUnavailable ? "unavailable" : ""}"
+        @click=${() => fireMoreInfo(this, e.entity_id)}
+      >
         <div class="top">${top}</div>
         <div class="val">${val}</div>
       </div>
@@ -144,10 +148,11 @@ export class MatteSummaryBar extends LitElement {
       .filter((e): e is HassEntity => Boolean(e));
 
     if (!items.length) return html``;
+    const allUnavailable = items.every((e) => e.state === "unavailable");
 
     return html`
       <div
-        class="bar"
+        class="bar ${allUnavailable ? "unavailable" : ""}"
         style="grid-template-columns: repeat(${items.length}, minmax(0, 1fr));"
       >
         ${items.map((e) => this._renderCell(e))}

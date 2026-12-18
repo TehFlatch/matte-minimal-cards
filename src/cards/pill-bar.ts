@@ -161,6 +161,10 @@ export class MattePillBar extends LitElement {
   }
 
   private _tap(e: HassEntity) {
+    if (e.state === 'unavailable') {
+      fireMoreInfo(this, e.entity_id);
+      return;
+    }
     const domain = e.entity_id.split('.')[0];
     if (domain === 'scene' || domain === 'script') {
       this.hass.callService(domain, 'turn_on', { entity_id: e.entity_id });
@@ -174,7 +178,7 @@ export class MattePillBar extends LitElement {
 
     const regular = (this._config.entities || [])
       .map((id) => this.hass.states[id])
-      .filter((e): e is HassEntity => Boolean(e && e.state !== 'unavailable'));
+      .filter((e): e is HassEntity => Boolean(e));
 
     const activeOnly = (this._config.active_only_entities || [])
       .map((id) => this.hass.states[id])
@@ -183,9 +187,16 @@ export class MattePillBar extends LitElement {
     return html`
       <div class="row">
         ${regular.map((e) => {
-          const d = this._describe(e);
+          const isUnavailable = e.state === 'unavailable';
+          const d = isUnavailable
+            ? {
+                icon: e.attributes.icon || 'mdi:alert-circle-outline',
+                color: 'var(--mm-subtle)',
+                text: e.attributes.friendly_name || e.entity_id,
+              }
+            : this._describe(e);
           return html`
-            <div class="pill" @click=${() => this._tap(e)}>
+            <div class="pill ${isUnavailable ? 'unavailable' : ''}" @click=${() => this._tap(e)}>
               <ha-icon .icon=${d.icon} style="color:${d.color};"></ha-icon>
               <span>${d.text}</span>
             </div>

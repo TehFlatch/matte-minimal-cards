@@ -734,7 +734,7 @@ export class MatteAlarmCard extends LitElement {
     const pulseClass = visual.pulse ? `pulse-${visual.pulse}` : '';
 
     return html`
-      <div class="card" style=${cardStyle}>
+      <div class="card ${isUnavailable ? 'unavailable' : ''}" style=${cardStyle}>
         <div
           class="header"
           role="button"

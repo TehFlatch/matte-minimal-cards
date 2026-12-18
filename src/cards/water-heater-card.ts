@@ -433,10 +433,9 @@ export class MatteWaterHeaterCard extends LitElement {
       rawTarget !== "" &&
       !Number.isNaN(Number(rawTarget));
 
-    const isOff =
-      entity.state === "off" ||
-      entity.state === "unavailable" ||
-      entity.state === "unknown";
+    const isUnavailable =
+      entity.state === "unavailable" || entity.state === "unknown";
+    const isOff = entity.state === "off" || isUnavailable;
     const showTempSetting = !isOff && (this._draftTemp !== null || hasTargetTemp);
 
     const target = this._draftTemp ?? (hasTargetTemp ? Number(rawTarget) : min);
@@ -496,7 +495,7 @@ export class MatteWaterHeaterCard extends LitElement {
         : "";
 
     return html`
-      <div class="card">
+      <div class="card ${isUnavailable ? "unavailable" : ""}">
         <div
           class="header"
           @click=${() => fireMoreInfo(this, this._config.entity)}
@@ -579,17 +578,20 @@ export class MatteWaterHeaterCard extends LitElement {
                 ${this._config.switches.map((swId) => {
                   const sw = this.hass.states[swId];
                   if (!sw) return "";
-                  const on = sw.state === "on";
+                  const swUnavailable = sw.state === "unavailable";
+                  const on = !swUnavailable && sw.state === "on";
                   const shortName = (
                     sw.attributes.friendly_name || swId
                   ).replace(/^(?:Electric\s+)?Water Heater\s+/i, "");
                   return html`
                     <div
-                      class="sw-tile ${on ? "on" : ""}"
+                      class="sw-tile ${on ? "on" : ""} ${swUnavailable ? "unavailable" : ""}"
                       @click=${() =>
-                        this.hass.callService("switch", "toggle", {
-                          entity_id: swId,
-                        })}
+                        swUnavailable
+                          ? fireMoreInfo(this, swId)
+                          : this.hass.callService("switch", "toggle", {
+                              entity_id: swId,
+                            })}
                       @contextmenu=${(e: Event) => {
                         e.preventDefault();
                         fireMoreInfo(this, swId);

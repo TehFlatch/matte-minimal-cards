@@ -475,10 +475,9 @@ export class MatteClimateCard extends LitElement {
     const isCool = entity.state === "cool";
     const isFan = entity.state === "fan_only";
     const isAuto = entity.state === "auto" || entity.state === "heat_cool";
-    const isOff =
-      entity.state === "off" ||
-      entity.state === "unavailable" ||
-      entity.state === "unknown";
+    const isUnavailable =
+      entity.state === "unavailable" || entity.state === "unknown";
+    const isOff = entity.state === "off" || isUnavailable;
     const showTempSetting = !isOff && (this._draftTemp !== null || hasTargetTemp);
 
     const target = this._draftTemp ?? (hasTargetTemp ? Number(rawTarget) : min);
@@ -628,7 +627,7 @@ export class MatteClimateCard extends LitElement {
     const showFanModes = fanModes.length > 0 && !isOff;
 
     return html`
-      <div class="card">
+      <div class="card ${isUnavailable ? "unavailable" : ""}">
         <div
           class="header"
           @click=${() => fireMoreInfo(this, this._config.entity)}

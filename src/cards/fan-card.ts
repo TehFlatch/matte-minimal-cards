@@ -403,6 +403,11 @@ export class MatteFanCard extends LitElement {
   }
 
   private _handleToggle() {
+    const entity = this.hass?.states[this._config.entity];
+    if (!entity || entity.state === 'unavailable' || entity.state === 'unknown') {
+      fireMoreInfo(this, this._config.entity);
+      return;
+    }
     this.hass.callService('fan', 'toggle', {
       entity_id: this._config.entity,
     });
@@ -552,7 +557,7 @@ export class MatteFanCard extends LitElement {
 
     return html`
       <div
-        class="card ${compact ? 'compact' : ''}"
+        class="card ${compact ? 'compact' : ''} ${isUnavailable ? 'unavailable' : ''}"
         style=${cardStyle}
         @contextmenu=${this._handleContext}
       >

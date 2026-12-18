@@ -205,6 +205,7 @@ export class MatteRoomCard extends LitElement {
 
     const domain = id!.split('.')[0];
     const s = entity.state;
+    if (s === 'unavailable') return { label: 'Unavailable', color: '', bg: '' };
     const cap = s.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 
     if (domain === 'climate') {
@@ -265,13 +266,24 @@ export class MatteRoomCard extends LitElement {
     const horizontal = this._config.layout === 'horizontal';
     const status = this._getStatusVisual();
     const metrics = this._getMetricsText();
+    const trackedIds = [
+      this._config.temperature_entity,
+      this._config.humidity_entity,
+      this._config.status_entity,
+    ].filter((id): id is string => Boolean(id));
+    const isUnavailable =
+      trackedIds.length > 0 &&
+      trackedIds.every((id) => {
+        const st = this.hass.states[id];
+        return !st || st.state === 'unavailable';
+      });
     const iconBg = status.bg || 'var(--mm-icon-bg)';
     const iconColor = status.color || 'var(--mm-icon-color)';
     const inlineSub = [metrics, status.label].filter(Boolean).join(' · ');
 
     return html`
       <div
-        class="card ${horizontal ? 'horizontal' : ''}"
+        class="card ${horizontal ? 'horizontal' : ''} ${isUnavailable ? 'unavailable' : ''}"
         @click=${() => navigateTo(this._config.navigation_path)}
       >
         <div

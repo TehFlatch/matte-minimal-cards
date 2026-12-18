@@ -692,7 +692,7 @@ export class MatteVacuumCard extends LitElement {
       .filter((e): e is NonNullable<typeof e> => Boolean(e));
 
     return html`
-      <div class="card">
+      <div class="card ${isUnavailable ? "unavailable" : ""}">
         <div
           class="header"
           role="button"

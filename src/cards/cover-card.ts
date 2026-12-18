@@ -722,7 +722,7 @@ export class MatteCoverCard extends LitElement {
     }
 
     return html`
-      <div class="card" style=${cardStyle}>
+      <div class="card ${isUnavailable ? 'unavailable' : ''}" style=${cardStyle}>
         <div
           class="header"
           role="button"

@@ -198,20 +198,27 @@ export class MatteApplianceCard extends LitElement {
 
   render() {
     if (!this.hass || !this._config) return html``;
-    const running = this._config.running_entity
-      ? this.hass.states[this._config.running_entity]?.state === "on"
-      : Boolean(this._config.always_show_bar);
-    const showBar = running || Boolean(this._config.always_show_bar);
+    const progressEntity = this.hass.states[this._config.progress_entity];
+    const runningEntity = this._config.running_entity
+      ? this.hass.states[this._config.running_entity]
+      : undefined;
+    const isUnavailable =
+      !progressEntity ||
+      progressEntity.state === "unavailable" ||
+      (runningEntity ? runningEntity.state === "unavailable" : false);
 
-    const pct = Math.min(
-      100,
-      Math.max(
-        0,
-        Math.round(
-          Number(this.hass.states[this._config.progress_entity]?.state || 0),
-        ),
-      ),
-    );
+    const running =
+      !isUnavailable &&
+      (this._config.running_entity
+        ? runningEntity?.state === "on"
+        : Boolean(this._config.always_show_bar));
+    const showBar =
+      !isUnavailable && (running || Boolean(this._config.always_show_bar));
+
+    const rawPct = Number(progressEntity?.state);
+    const pct = Number.isNaN(rawPct)
+      ? 0
+      : Math.min(100, Math.max(0, Math.round(rawPct)));
     const phase = this._config.phase_entity
       ? this.hass.states[this._config.phase_entity]?.state
       : "Running";
@@ -226,7 +233,7 @@ export class MatteApplianceCard extends LitElement {
     const idleUnit = idleEntity?.attributes?.unit_of_measurement || "";
 
     return html`
-      <div class="card">
+      <div class="card ${isUnavailable ? "unavailable" : ""}">
         <div
           class="top"
           @click=${() => fireMoreInfo(this, this._config.progress_entity)}
@@ -244,11 +251,13 @@ export class MatteApplianceCard extends LitElement {
           <div class="info">
             <div class="name">${this._config.name}</div>
             <div class="sub">
-              ${running
-                ? html`<span style="color:${accent.hex};font-weight:500;"
-                      >${phase}</span
-                    >${mins ? ` · ${mins} min left` : ""}`
-                : "Idle · Off"}
+              ${isUnavailable
+                ? "Unavailable"
+                : running
+                  ? html`<span style="color:${accent.hex};font-weight:500;"
+                        >${phase}</span
+                      >${mins ? ` · ${mins} min left` : ""}`
+                  : "Idle · Off"}
             </div>
           </div>
           ${showBar
@@ -265,7 +274,7 @@ export class MatteApplianceCard extends LitElement {
                 ></div>
               </div>
             `
-          : idleEntity
+          : !isUnavailable && idleEntity
             ? html`<div class="idle-note">
                 ${this._config.idle_prefix || ""}${idleEntity.state} ${idleUnit}
               </div>`
@@ -276,23 +285,26 @@ export class MatteApplianceCard extends LitElement {
                 ${this._config.pills.map((id) => {
                   const e = this.hass.states[id];
                   if (!e) return "";
+                  const pillUnavailable = e.state === "unavailable";
                   const isSwitch = id.startsWith("switch.");
-                  const on = e.state === "on";
+                  const on = !pillUnavailable && e.state === "on";
                   const clean = (e.attributes.friendly_name || id).replace(
                     /^Samsung (Dryer|Washer)\s+/i,
                     "",
                   );
                   return html`
                     <div
-                      class="pill ${on ? "on" : ""}"
+                      class="pill ${on ? "on" : ""} ${pillUnavailable ? "unavailable" : ""}"
                       @click=${() =>
-                        isSwitch
+                        !pillUnavailable && isSwitch
                           ? this.hass.callService("switch", "toggle", {
                               entity_id: id,
                             })
                           : fireMoreInfo(this, id)}
                     >
-                      ${isSwitch ? `${clean}: ${on ? "On" : "Off"}` : clean}
+                      ${isSwitch
+                        ? `${clean}: ${pillUnavailable ? "Unavailable" : on ? "On" : "Off"}`
+                        : clean}
                     </div>
                   `;
                 })}

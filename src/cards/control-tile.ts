@@ -128,6 +128,11 @@ export class MatteControlTile extends LitElement {
 
   private _handleTap() {
     const id = this._config.entity;
+    const entity = this.hass?.states[id];
+    if (!entity || entity.state === "unavailable") {
+      fireMoreInfo(this, id);
+      return;
+    }
     const domain = id.split(".")[0];
     if (["light", "switch", "fan", "input_boolean"].includes(domain)) {
       this.hass.callService(domain, "toggle", { entity_id: id });
@@ -149,7 +154,10 @@ export class MatteControlTile extends LitElement {
     if (!entity) return html``;
 
     const domain = this._config.entity.split(".")[0];
-    const isOn = ["on", "playing", "unlocked", "open"].includes(entity.state);
+    const isUnavailable = entity.state === "unavailable";
+    const isOn =
+      !isUnavailable &&
+      ["on", "playing", "unlocked", "open"].includes(entity.state);
     const accentKey =
       domain === "lock"
         ? entity.state === "locked"
@@ -157,11 +165,12 @@ export class MatteControlTile extends LitElement {
           : "red"
         : this._config.accent || "amber";
     const accent = ACCENTS[accentKey] || ACCENTS.amber;
-    const active = domain === "lock" ? true : isOn;
+    const active = isUnavailable ? false : domain === "lock" ? true : isOn;
 
     const unit = entity.attributes.unit_of_measurement || "";
-    const stateLabel =
-      domain === "scene"
+    const stateLabel = isUnavailable
+      ? "Unavailable"
+      : domain === "scene"
         ? "Activate"
         : unit
           ? `${entity.state}${unit}`
@@ -173,7 +182,7 @@ export class MatteControlTile extends LitElement {
 
     return html`
       <div
-        class="tile"
+        class="tile ${isUnavailable ? "unavailable" : ""}"
         style=${isOn
           ? `border-color:${accent.border};background:color-mix(in srgb, ${accent.hex} 6%, var(--mm-bg));box-shadow:0 0 16px color-mix(in srgb, ${accent.hex} 18%, transparent);`
           : ""}

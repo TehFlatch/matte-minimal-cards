@@ -597,7 +597,7 @@ export class MatteWeatherCard extends LitElement {
     const visibleForecasts = rawForecasts.slice(0, forecastCount);
 
     return html`
-      <div class="card">
+      <div class="card ${isUnavailable ? 'unavailable' : ''}">
         <div
           class="header"
           role="button"

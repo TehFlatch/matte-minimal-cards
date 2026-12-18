@@ -197,25 +197,32 @@ export class MatteTrendCard extends LitElement {
     if (!this.hass || !this._config) return html``;
     const eA = this.hass.states[this._config.primary_entity];
     const eB = this._config.secondary_entity ? this.hass.states[this._config.secondary_entity] : undefined;
+    const aUnavail = !eA || eA.state === 'unavailable';
+    const bUnavail = this._config.secondary_entity ? !eB || eB.state === 'unavailable' : true;
+    const isUnavailable = aUnavail && bUnavail;
 
     const pathA = this._buildSmoothPath(this._seriesA, 8, 36);
     const pathB = this._buildSmoothPath(this._seriesB, 34, 66);
 
     return html`
-      <div class="card">
+      <div class="card ${isUnavailable ? 'unavailable' : ''}">
         <div class="legend">
           ${eA
             ? html`<span>
                 <span class="dot" style="background:#F59E0B;box-shadow:0 0 8px rgba(245, 158, 11, 0.55);"></span>
                 ${this._config.primary_label} ·
-                <span class="val">${Number(eA.state || 0).toFixed(1)}${eA.attributes.unit_of_measurement || ''}</span>
+                <span class="val">${aUnavail || Number.isNaN(Number(eA.state))
+                  ? 'Unavailable'
+                  : `${Number(eA.state).toFixed(1)}${eA.attributes.unit_of_measurement || ''}`}</span>
               </span>`
             : ''}
           ${eB
             ? html`<span>
                 <span class="dot" style="background:#60A5FA;box-shadow:0 0 8px rgba(96, 165, 250, 0.55);"></span>
                 ${this._config.secondary_label} ·
-                <span class="val">${Math.round(Number(eB.state || 0))}${eB.attributes.unit_of_measurement || ''}</span>
+                <span class="val">${eB.state === 'unavailable' || Number.isNaN(Number(eB.state))
+                  ? 'Unavailable'
+                  : `${Math.round(Number(eB.state))}${eB.attributes.unit_of_measurement || ''}`}</span>
               </span>`
             : ''}
         </div>
