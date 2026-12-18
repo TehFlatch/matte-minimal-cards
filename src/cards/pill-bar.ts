@@ -1,7 +1,7 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import { ActionConfig, HassEntity, HomeAssistant } from '../types';
-import { ActionGestureController, executeAction } from '../utils/actions';
+import { ActionGestureController, executeAction, hasAction } from '../utils/actions';
 
 export interface MattePillBarConfig {
   type: string;
@@ -60,7 +60,7 @@ export class MattePillBar extends LitElement {
         font-weight: 500;
         white-space: nowrap;
         flex-shrink: 0;
-        cursor: pointer;
+        cursor: default;
         user-select: none;
         --mdc-icon-size: 16px;
         transition:
@@ -70,7 +70,10 @@ export class MattePillBar extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .pill:active {
+      .pill.interactive {
+        cursor: pointer;
+      }
+      .pill.interactive:active {
         transform: scale(0.96);
       }
       .pill:focus-visible {
@@ -184,38 +187,25 @@ export class MattePillBar extends LitElement {
     };
   }
 
-  private _defaultTapAction(entity: HassEntity | undefined): ActionConfig {
-    if (!entity || entity.state === 'unavailable') {
-      return { action: 'more-info' };
-    }
-    const domain = entity.entity_id.split('.')[0];
-    if (domain === 'scene' || domain === 'script') {
-      return { action: 'call-service', perform_action: `${domain}.turn_on` };
-    }
-    return { action: 'more-info' };
-  }
-
   private _getGesture(entityId: string): ActionGestureController {
     let g = this._gestures.get(entityId);
     if (!g) {
       g = new ActionGestureController({
         onTap: () => {
-          if (!this.hass || !this._config) return;
-          const entity = this.hass.states[entityId];
-          const actionCfg = this._config.tap_action ?? this._defaultTapAction(entity);
-          executeAction(this, this.hass, actionCfg, entityId, 'light');
+          if (!this.hass || !this._config || !hasAction(this._config.tap_action)) return;
+          executeAction(this, this.hass, this._config.tap_action, entityId, 'light');
         },
         onHold: () => {
-          if (!this.hass || !this._config) return;
-          const actionCfg = this._config.hold_action ?? { action: 'more-info' };
-          executeAction(this, this.hass, actionCfg, entityId, 'light');
+          if (!this.hass || !this._config || !hasAction(this._config.hold_action)) return;
+          executeAction(this, this.hass, this._config.hold_action, entityId, 'light');
         },
         onDoubleTap: () => {
-          if (!this.hass || !this._config?.double_tap_action) return;
+          if (!this.hass || !this._config || !hasAction(this._config.double_tap_action)) return;
           executeAction(this, this.hass, this._config.double_tap_action, entityId, 'light');
         },
-        hasDoubleTap: () =>
-          Boolean(this._config?.double_tap_action && this._config.double_tap_action.action !== 'none'),
+        hasTap: () => hasAction(this._config?.tap_action),
+        hasHold: () => hasAction(this._config?.hold_action),
+        hasDoubleTap: () => hasAction(this._config?.double_tap_action),
       });
       this._gestures.set(entityId, g);
     }
@@ -224,11 +214,15 @@ export class MattePillBar extends LitElement {
 
   private _renderPill(e: HassEntity, cls: string, icon: string, iconColor: string, text: string) {
     const g = this._getGesture(e.entity_id);
+    const interactive =
+      hasAction(this._config.tap_action) ||
+      hasAction(this._config.hold_action) ||
+      hasAction(this._config.double_tap_action);
     return html`
       <div
-        class=${cls}
-        role="button"
-        tabindex="0"
+        class="${cls} ${interactive ? 'interactive' : ''}"
+        role=${interactive ? 'button' : nothing}
+        tabindex=${interactive ? '0' : nothing}
         @pointerdown=${g.onPointerDown}
         @pointermove=${g.onPointerMove}
         @pointercancel=${g.onPointerCancel}

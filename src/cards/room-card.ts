@@ -1,9 +1,8 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, css, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
   ACCENTS,
   ActionConfig,
-  fireMoreInfo,
   HassEntity,
   HomeAssistant,
   SecondaryInfoMode,
@@ -11,8 +10,8 @@ import {
 import {
   ActionGestureController,
   executeAction,
-  fireHaptic,
   formatSecondaryInfo,
+  hasAction,
 } from '../utils/actions';
 
 export interface MatteRoomCardConfig {
@@ -82,24 +81,35 @@ export class MatteRoomCard extends LitElement {
 
   private _relativeTimer: number | null = null;
 
+  private _hasCardTap(): boolean {
+    return (
+      hasAction(this._config?.tap_action) ||
+      Boolean(this._config?.navigation_path?.trim())
+    );
+  }
+
+  private _hasCardAction(): boolean {
+    return (
+      this._hasCardTap() ||
+      hasAction(this._config?.hold_action) ||
+      hasAction(this._config?.double_tap_action)
+    );
+  }
+
   private _gesture = new ActionGestureController({
     onTap: () => this._executeCardTap(),
     onHold: () => {
-      if (!this.hass || !this._config) return;
-      const defaultHold: ActionConfig = {
-        action: 'more-info',
-        entity: this._config.status_entity,
-      };
+      if (!this.hass || !this._config || !hasAction(this._config.hold_action)) return;
       executeAction(
         this,
         this.hass,
-        this._config.hold_action ?? defaultHold,
+        this._config.hold_action,
         this._config.status_entity,
         'medium',
       );
     },
     onDoubleTap: () => {
-      if (!this.hass || !this._config || !this._config.double_tap_action) return;
+      if (!this.hass || !this._config || !hasAction(this._config.double_tap_action)) return;
       executeAction(
         this,
         this.hass,
@@ -108,11 +118,9 @@ export class MatteRoomCard extends LitElement {
         'light',
       );
     },
-    hasDoubleTap: () =>
-      Boolean(
-        this._config?.double_tap_action &&
-          this._config.double_tap_action.action !== 'none',
-      ),
+    hasTap: () => this._hasCardTap(),
+    hasHold: () => hasAction(this._config?.hold_action),
+    hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
 
   static styles = [
@@ -132,13 +140,16 @@ export class MatteRoomCard extends LitElement {
         flex-direction: column;
         justify-content: space-between;
         align-items: flex-start;
-        cursor: pointer;
+        cursor: default;
         user-select: none;
         transition:
           background var(--mm-dur) var(--mm-ease),
           border-color var(--mm-dur) var(--mm-ease),
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) ease;
+      }
+      .card.interactive {
+        cursor: pointer;
       }
       .card.horizontal {
         height: 100%;
@@ -150,7 +161,7 @@ export class MatteRoomCard extends LitElement {
         padding: 7px 16px;
         border-radius: 18px;
       }
-      .card:active {
+      .card.interactive:active {
         transform: scale(0.98);
       }
       .icon-circle {
@@ -211,21 +222,13 @@ export class MatteRoomCard extends LitElement {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        cursor: pointer;
         flex-shrink: 0;
         transition:
-          transform var(--mm-dur-fast) var(--mm-ease),
           background var(--mm-dur-glow) var(--mm-ease),
           color var(--mm-dur) var(--mm-ease),
           border-color var(--mm-dur) var(--mm-ease),
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
-      }
-      .mini-badge:hover {
-        transform: scale(1.1);
-      }
-      .mini-badge:active {
-        transform: scale(0.92);
       }
       .mini-badge.unavailable {
         opacity: 0.4;
@@ -405,48 +408,40 @@ export class MatteRoomCard extends LitElement {
 
   private _executeCardTap() {
     if (!this.hass || !this._config) return;
-    const defaultTap: ActionConfig = this._config.navigation_path
-      ? { action: 'navigate', navigation_path: this._config.navigation_path }
-      : { action: 'more-info', entity: this._config.status_entity };
-    executeAction(
-      this,
-      this.hass,
-      this._config.tap_action ?? defaultTap,
-      this._config.status_entity,
-      'light',
-    );
+    if (hasAction(this._config.tap_action)) {
+      executeAction(
+        this,
+        this.hass,
+        this._config.tap_action,
+        this._config.status_entity,
+        'light',
+      );
+      return;
+    }
+    const navPath = this._config.navigation_path?.trim();
+    if (navPath) {
+      executeAction(
+        this,
+        this.hass,
+        { action: 'navigate', navigation_path: navPath },
+        this._config.status_entity,
+        'light',
+      );
+    }
   }
 
   private _onIconClick(e: Event) {
-    e.stopPropagation();
-    if (!this.hass || !this._config) return;
-    if (this._config.icon_tap_action) {
-      executeAction(
-        this,
-        this.hass,
-        this._config.icon_tap_action,
-        this._config.status_entity,
-        'light',
-      );
+    if (!this.hass || !this._config || !hasAction(this._config.icon_tap_action)) {
       return;
     }
-    if (this._config.status_entity) {
-      executeAction(
-        this,
-        this.hass,
-        { action: 'toggle', entity: this._config.status_entity },
-        this._config.status_entity,
-        'light',
-      );
-      return;
-    }
-    this._executeCardTap();
-  }
-
-  private _onBadgeClick(e: Event, entityId: string) {
     e.stopPropagation();
-    fireHaptic(this, 'light');
-    fireMoreInfo(this, entityId);
+    executeAction(
+      this,
+      this.hass,
+      this._config.icon_tap_action,
+      this._config.status_entity,
+      'light',
+    );
   }
 
   private _renderBadges() {
@@ -477,17 +472,14 @@ export class MatteRoomCard extends LitElement {
             : entityId;
 
           return html`
-            <button
-              type="button"
+            <span
               class="mini-badge ${isUnavailable ? 'unavailable' : ''}"
               style=${style}
               title=${title}
               aria-label=${title}
-              @pointerdown=${(e: Event) => e.stopPropagation()}
-              @click=${(e: Event) => this._onBadgeClick(e, entityId)}
             >
               <ha-icon .icon=${icon}></ha-icon>
-            </button>
+            </span>
           `;
         })}
       </div>
@@ -593,15 +585,14 @@ export class MatteRoomCard extends LitElement {
     const iconColor = status.color || 'var(--mm-icon-color)';
     const inlineSub =
       secMode === 'none' ? '' : [metrics, statusText].filter(Boolean).join(' · ');
-    const iconInteractive = this._config.icon_tap_action
-      ? this._config.icon_tap_action.action !== 'none'
-      : Boolean(this._config.status_entity);
+    const iconInteractive = hasAction(this._config.icon_tap_action);
+    const cardInteractive = this._hasCardAction();
 
     const iconCircle = html`
       <div
         class="icon-circle ${iconInteractive ? 'interactive' : ''}"
         style="background:${iconBg};color:${iconColor};${status.color ? `box-shadow:0 0 14px ${status.bg};` : ''}"
-        @pointerdown=${(e: Event) => e.stopPropagation()}
+        @pointerdown=${iconInteractive ? (e: Event) => e.stopPropagation() : nothing}
         @click=${this._onIconClick}
       >
         <ha-icon .icon=${this._config.icon || 'mdi:home'}></ha-icon>
@@ -611,9 +602,9 @@ export class MatteRoomCard extends LitElement {
 
     return html`
       <div
-        class="card ${horizontal ? 'horizontal' : ''} ${isUnavailable ? 'unavailable' : ''}"
-        role="button"
-        tabindex="0"
+        class="card ${horizontal ? 'horizontal' : ''} ${cardInteractive ? 'interactive' : ''} ${isUnavailable ? 'unavailable' : ''}"
+        role=${cardInteractive ? 'button' : nothing}
+        tabindex=${cardInteractive ? '0' : nothing}
         @pointerdown=${this._gesture.onPointerDown}
         @pointermove=${this._gesture.onPointerMove}
         @pointerup=${this._gesture.onPointerUp}

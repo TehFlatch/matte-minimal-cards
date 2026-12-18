@@ -1,4 +1,4 @@
-import { LitElement, html, css } from "lit";
+import { LitElement, html, css, nothing } from "lit";
 import { matteTokens } from "../styles/tokens";
 import {
   ACCENTS,
@@ -9,7 +9,7 @@ import {
   rgba,
   rgbToHex,
 } from "../types";
-import { ActionGestureController, executeAction } from "../utils/actions";
+import { ActionGestureController, executeAction, hasAction } from "../utils/actions";
 import { resolveColorRgb } from "../utils/thresholds";
 
 export interface AttentionRule {
@@ -168,7 +168,7 @@ export class MatteAttentionCard extends LitElement {
         display: flex;
         align-items: center;
         gap: 10px;
-        cursor: pointer;
+        cursor: default;
         user-select: none;
         outline: none;
         transition:
@@ -177,10 +177,13 @@ export class MatteAttentionCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .tile:focus-visible {
+      .tile.interactive {
+        cursor: pointer;
+      }
+      .tile.interactive:focus-visible {
         box-shadow: 0 0 0 2px var(--mm-border);
       }
-      .tile:active {
+      .tile.interactive:active {
         transform: scale(0.98);
       }
       .icon-circle {
@@ -341,7 +344,7 @@ export class MatteAttentionCard extends LitElement {
           executeAction(
             this,
             this.hass,
-            this._config.tap_action ?? { action: "more-info" },
+            this._config.tap_action,
             entityId,
             "light",
           );
@@ -351,13 +354,13 @@ export class MatteAttentionCard extends LitElement {
           executeAction(
             this,
             this.hass,
-            this._config.hold_action ?? { action: "more-info" },
+            this._config.hold_action,
             entityId,
             "light",
           );
         },
         onDoubleTap: () => {
-          if (!this.hass || !this._config?.double_tap_action) return;
+          if (!this.hass || !this._config) return;
           executeAction(
             this,
             this.hass,
@@ -366,11 +369,9 @@ export class MatteAttentionCard extends LitElement {
             "light",
           );
         },
-        hasDoubleTap: () =>
-          Boolean(
-            this._config?.double_tap_action &&
-              this._config.double_tap_action.action !== "none",
-          ),
+        hasTap: () => hasAction(this._config?.tap_action),
+        hasHold: () => hasAction(this._config?.hold_action),
+        hasDoubleTap: () => hasAction(this._config?.double_tap_action),
       });
       this._gestures.set(entityId, g);
     }
@@ -608,6 +609,10 @@ export class MatteAttentionCard extends LitElement {
 
   private _renderAlertTile(alert: AttentionAlert) {
     const g = this._getGesture(alert.entityId);
+    const isInteractive =
+      hasAction(this._config.tap_action) ||
+      hasAction(this._config.hold_action) ||
+      hasAction(this._config.double_tap_action);
     const hex = rgbToHex(alert.rgb);
     const tileStyle = alert.unavailable
       ? `border-color:${rgba(alert.rgb, 0.28)};background:color-mix(in srgb, ${hex} 4%, var(--mm-bg-inner));`
@@ -618,9 +623,9 @@ export class MatteAttentionCard extends LitElement {
 
     return html`
       <div
-        class="tile ${alert.unavailable ? "unavailable" : ""}"
-        role="button"
-        tabindex="0"
+        class="tile ${isInteractive ? "interactive" : ""} ${alert.unavailable ? "unavailable" : ""}"
+        role=${isInteractive ? "button" : nothing}
+        tabindex=${isInteractive ? "0" : nothing}
         style=${tileStyle}
         @pointerdown=${g.onPointerDown}
         @pointermove=${g.onPointerMove}

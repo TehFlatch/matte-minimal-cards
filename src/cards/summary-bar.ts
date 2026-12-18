@@ -1,7 +1,7 @@
-import { LitElement, html, css } from "lit";
+import { LitElement, html, css, nothing } from "lit";
 import { matteTokens } from "../styles/tokens";
 import { ActionConfig, HassEntity, HomeAssistant } from "../types";
-import { ActionGestureController, executeAction } from "../utils/actions";
+import { ActionGestureController, executeAction, hasAction } from "../utils/actions";
 import { resolveSensorSeverity, ThresholdStop } from "../utils/thresholds";
 
 export interface MatteSummaryBarConfig {
@@ -53,7 +53,7 @@ export class MatteSummaryBar extends LitElement {
         align-items: center;
         justify-content: center;
         gap: 4px;
-        cursor: pointer;
+        cursor: default;
         user-select: none;
         outline: none;
         border-right: 1px solid var(--mm-border);
@@ -63,11 +63,14 @@ export class MatteSummaryBar extends LitElement {
           background var(--mm-dur-fast) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .cell:focus-visible {
+      .cell.interactive {
+        cursor: pointer;
+      }
+      .cell.interactive:focus-visible {
         border-radius: 10px;
         box-shadow: inset 0 0 0 2px var(--mm-border);
       }
-      .cell:active {
+      .cell.interactive:active {
         transform: scale(0.97);
       }
       .cell:last-child {
@@ -147,27 +150,34 @@ export class MatteSummaryBar extends LitElement {
     if (!g) {
       g = new ActionGestureController({
         onTap: () => {
-          if (!this.hass || !this._config) return;
+          if (!this.hass || !this._config || !hasAction(this._config.tap_action))
+            return;
           executeAction(
             this,
             this.hass,
-            this._config.tap_action ?? { action: "more-info" },
+            this._config.tap_action,
             entityId,
             "light",
           );
         },
         onHold: () => {
-          if (!this.hass || !this._config) return;
+          if (!this.hass || !this._config || !hasAction(this._config.hold_action))
+            return;
           executeAction(
             this,
             this.hass,
-            this._config.hold_action ?? { action: "more-info" },
+            this._config.hold_action,
             entityId,
             "light",
           );
         },
         onDoubleTap: () => {
-          if (!this.hass || !this._config?.double_tap_action) return;
+          if (
+            !this.hass ||
+            !this._config ||
+            !hasAction(this._config.double_tap_action)
+          )
+            return;
           executeAction(
             this,
             this.hass,
@@ -176,11 +186,9 @@ export class MatteSummaryBar extends LitElement {
             "light",
           );
         },
-        hasDoubleTap: () =>
-          Boolean(
-            this._config?.double_tap_action &&
-              this._config.double_tap_action.action !== "none",
-          ),
+        hasTap: () => hasAction(this._config?.tap_action),
+        hasHold: () => hasAction(this._config?.hold_action),
+        hasDoubleTap: () => hasAction(this._config?.double_tap_action),
       });
       this._gestures.set(entityId, g);
     }
@@ -222,12 +230,16 @@ export class MatteSummaryBar extends LitElement {
     const isAlert =
       severity?.level === "warning" || severity?.level === "critical";
 
+    const interactive =
+      hasAction(this._config.tap_action) ||
+      hasAction(this._config.hold_action) ||
+      hasAction(this._config.double_tap_action);
     const g = this._getGesture(e.entity_id);
     return html`
       <div
-        class="cell ${isUnavailable ? "unavailable" : ""}"
-        role="button"
-        tabindex="0"
+        class="cell ${interactive ? "interactive" : ""} ${isUnavailable ? "unavailable" : ""}"
+        role=${interactive ? "button" : nothing}
+        tabindex=${interactive ? "0" : nothing}
         @pointerdown=${g.onPointerDown}
         @pointermove=${g.onPointerMove}
         @pointercancel=${g.onPointerCancel}

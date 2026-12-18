@@ -1,4 +1,4 @@
-import { LitElement, html, css, PropertyValues } from 'lit';
+import { LitElement, html, css, PropertyValues, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
   ACCENTS,
@@ -15,6 +15,7 @@ import {
   executeAction,
   fireHaptic,
   formatSecondaryInfo,
+  hasAction,
 } from '../utils/actions';
 
 export interface MatteLightCardConfig {
@@ -84,22 +85,15 @@ export class MatteLightCard extends LitElement {
 
   private _gesture = new ActionGestureController({
     onTap: () => {
-      if (!this.hass || !this._config) return;
-      const entity = this.hass.states[this._config.entity];
-      const isUnavailable =
-        !entity || entity.state === 'unavailable' || entity.state === 'unknown';
-      const tapAction: ActionConfig = isUnavailable
-        ? { action: 'more-info' }
-        : (this._config.tap_action ?? { action: 'toggle' });
-      executeAction(this, this.hass, tapAction, this._config.entity, 'light');
+      if (!this.hass || !this._config || !hasAction(this._config.tap_action)) return;
+      executeAction(this, this.hass, this._config.tap_action, this._config.entity, 'light');
     },
     onHold: () => {
-      if (!this.hass || !this._config) return;
-      const holdAction: ActionConfig = this._config.hold_action ?? { action: 'more-info' };
-      executeAction(this, this.hass, holdAction, this._config.entity, 'medium');
+      if (!this.hass || !this._config || !hasAction(this._config.hold_action)) return;
+      executeAction(this, this.hass, this._config.hold_action, this._config.entity, 'medium');
     },
     onDoubleTap: () => {
-      if (!this.hass || !this._config || !this._config.double_tap_action) return;
+      if (!this.hass || !this._config || !hasAction(this._config.double_tap_action)) return;
       executeAction(
         this,
         this.hass,
@@ -108,11 +102,9 @@ export class MatteLightCard extends LitElement {
         'light',
       );
     },
-    hasDoubleTap: () =>
-      Boolean(
-        this._config?.double_tap_action &&
-          this._config.double_tap_action.action !== 'none',
-      ),
+    hasTap: () => hasAction(this._config?.tap_action),
+    hasHold: () => hasAction(this._config?.hold_action),
+    hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
 
   constructor() {
@@ -151,11 +143,14 @@ export class MatteLightCard extends LitElement {
         display: flex;
         align-items: center;
         gap: 12px;
-        cursor: pointer;
+        cursor: default;
         user-select: none;
         outline: none;
       }
-      .header:active .icon-circle {
+      .header.interactive {
+        cursor: pointer;
+      }
+      .header.interactive:active .icon-circle {
         transform: scale(0.93);
       }
       .icon-circle {
@@ -773,15 +768,20 @@ export class MatteLightCard extends LitElement {
     const showColorPanel = colorSupport && (!bothColorModes || activeTab === 'color');
     const showKelvinPanel = colorTemp && (!bothColorModes || activeTab === 'white');
 
+    const headerInteractive =
+      hasAction(this._config.tap_action) ||
+      hasAction(this._config.hold_action) ||
+      hasAction(this._config.double_tap_action);
+
     return html`
       <div
         class="card ${compact ? 'compact' : ''} ${isUnavailable ? 'unavailable' : ''}"
         style=${cardStyle}
       >
         <div
-          class="header"
-          role="button"
-          tabindex="0"
+          class="header ${headerInteractive ? 'interactive' : ''}"
+          role=${headerInteractive ? 'button' : nothing}
+          tabindex=${headerInteractive ? '0' : nothing}
           @pointerdown=${this._gesture.onPointerDown}
           @pointermove=${this._gesture.onPointerMove}
           @pointerup=${this._gesture.onPointerUp}

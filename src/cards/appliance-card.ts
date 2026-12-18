@@ -1,4 +1,4 @@
-import { LitElement, html, css } from "lit";
+import { LitElement, html, css, nothing } from "lit";
 import { matteTokens } from "../styles/tokens";
 import {
   ACCENTS,
@@ -12,6 +12,7 @@ import {
   executeAction,
   fireHaptic,
   formatSecondaryInfo,
+  hasAction,
 } from "../utils/actions";
 import { resolveSensorSeverity, ThresholdStop } from "../utils/thresholds";
 
@@ -47,32 +48,36 @@ export class MatteApplianceCard extends LitElement {
 
   private _ticker: number | null = null;
   private _gestures = new ActionGestureController({
-    onTap: () =>
+    onTap: () => {
+      if (!this.hass || !this._config) return;
       executeAction(
         this,
         this.hass,
-        this._config.tap_action ?? { action: "more-info" },
+        this._config.tap_action,
         this._config.progress_entity,
-      ),
-    onHold: () =>
+      );
+    },
+    onHold: () => {
+      if (!this.hass || !this._config) return;
       executeAction(
         this,
         this.hass,
-        this._config.hold_action ?? { action: "more-info" },
+        this._config.hold_action,
         this._config.progress_entity,
-      ),
-    onDoubleTap: () =>
+      );
+    },
+    onDoubleTap: () => {
+      if (!this.hass || !this._config) return;
       executeAction(
         this,
         this.hass,
         this._config.double_tap_action,
         this._config.progress_entity,
-      ),
-    hasDoubleTap: () =>
-      Boolean(
-        this._config?.double_tap_action &&
-          this._config.double_tap_action.action !== "none",
-      ),
+      );
+    },
+    hasTap: () => hasAction(this._config?.tap_action),
+    hasHold: () => hasAction(this._config?.hold_action),
+    hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
 
   connectedCallback() {
@@ -124,9 +129,19 @@ export class MatteApplianceCard extends LitElement {
         display: flex;
         align-items: center;
         gap: 12px;
-        cursor: pointer;
+        cursor: default;
         user-select: none;
         outline: none;
+      }
+      .top.interactive {
+        cursor: pointer;
+      }
+      .top.interactive:focus-visible {
+        border-radius: 12px;
+        box-shadow: 0 0 0 2px var(--mm-border);
+      }
+      .top.interactive:active .icon-circle {
+        transform: scale(0.94);
       }
       .icon-circle {
         width: 40px;
@@ -142,7 +157,8 @@ export class MatteApplianceCard extends LitElement {
         transition:
           background var(--mm-dur-glow) var(--mm-ease),
           color var(--mm-dur) var(--mm-ease),
-          box-shadow var(--mm-dur-glow) var(--mm-ease);
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
       }
       .info {
         flex: 1;
@@ -352,13 +368,17 @@ export class MatteApplianceCard extends LitElement {
     );
     const useDefaultRunningHtml =
       (!mode || mode === "state") && !isUnavailable && running;
+    const isInteractive =
+      hasAction(this._config.tap_action) ||
+      hasAction(this._config.hold_action) ||
+      hasAction(this._config.double_tap_action);
 
     return html`
       <div class="card ${isUnavailable ? "unavailable" : ""}">
         <div
-          class="top"
-          role="button"
-          tabindex="0"
+          class="top ${isInteractive ? "interactive" : ""}"
+          role=${isInteractive ? "button" : nothing}
+          tabindex=${isInteractive ? "0" : nothing}
           @pointerdown=${this._gestures.onPointerDown}
           @pointermove=${this._gestures.onPointerMove}
           @pointercancel=${this._gestures.onPointerCancel}

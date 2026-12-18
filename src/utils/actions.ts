@@ -148,10 +148,16 @@ export function executeAction(
   }
 }
 
+export function hasAction(cfg?: ActionConfig): boolean {
+  return Boolean(cfg && cfg.action && cfg.action !== 'none');
+}
+
 export interface GestureOptions {
   onTap: () => void;
   onHold?: () => void;
   onDoubleTap?: () => void;
+  hasTap?: () => boolean;
+  hasHold?: () => boolean;
   hasDoubleTap?: () => boolean;
 }
 
@@ -189,7 +195,10 @@ export class ActionGestureController {
     if (this._holdTimer !== null) {
       window.clearTimeout(this._holdTimer);
     }
-    if (this._opts.onHold) {
+    const canHold = Boolean(
+      this._opts.onHold && (this._opts.hasHold ? this._opts.hasHold() : true),
+    );
+    if (canHold) {
       this._holdTimer = window.setTimeout(() => {
         this._holdTimer = null;
         this._held = true;
@@ -234,7 +243,9 @@ export class ActionGestureController {
       return;
     }
 
+    const canTap = this._opts.hasTap ? this._opts.hasTap() : true;
     const useDouble = Boolean(this._opts.onDoubleTap && this._opts.hasDoubleTap?.());
+    if (!canTap && !useDouble) return;
     if (!useDouble) {
       this._opts.onTap();
       return;
@@ -245,7 +256,9 @@ export class ActionGestureController {
       this._tapTimer = window.setTimeout(() => {
         this._tapTimer = null;
         this._tapCount = 0;
-        this._opts.onTap();
+        if (canTap) {
+          this._opts.onTap();
+        }
       }, 240);
     } else if (this._tapCount >= 2) {
       if (this._tapTimer !== null) {
@@ -258,17 +271,21 @@ export class ActionGestureController {
   };
 
   onContextMenu = (e: Event) => {
+    const canHold = Boolean(
+      this._opts.onHold && (this._opts.hasHold ? this._opts.hasHold() : true),
+    );
+    if (!canHold) return;
     e.preventDefault();
     if (this._holdTimer !== null) {
       window.clearTimeout(this._holdTimer);
       this._holdTimer = null;
     }
-    if (this._opts.onHold) {
-      this._opts.onHold();
-    }
+    this._opts.onHold?.();
   };
 
   onKeyDown = (e: KeyboardEvent) => {
+    const canTap = this._opts.hasTap ? this._opts.hasTap() : true;
+    if (!canTap) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       this._opts.onTap();

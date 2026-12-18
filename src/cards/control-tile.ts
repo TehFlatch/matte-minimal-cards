@@ -1,4 +1,4 @@
-import { LitElement, html, svg, css } from "lit";
+import { LitElement, html, svg, css, nothing } from "lit";
 import { matteTokens } from "../styles/tokens";
 import {
   ACCENTS,
@@ -10,6 +10,7 @@ import {
   ActionGestureController,
   executeAction,
   formatSecondaryInfo,
+  hasAction,
 } from "../utils/actions";
 import {
   buildSmoothSvgPath,
@@ -33,23 +34,6 @@ export interface MatteControlTileConfig {
   double_tap_action?: ActionConfig;
 }
 
-const CONTROLLABLE_DOMAINS = new Set([
-  "light",
-  "switch",
-  "fan",
-  "input_boolean",
-  "lock",
-  "cover",
-  "vacuum",
-  "scene",
-  "script",
-  "button",
-  "input_button",
-  "media_player",
-  "climate",
-  "water_heater",
-]);
-
 export class MatteControlTile extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -71,36 +55,27 @@ export class MatteControlTile extends LitElement {
 
   private _gesture = new ActionGestureController({
     onTap: () => {
-      if (!this.hass || !this._config) return;
+      if (!this.hass || !this._config || !hasAction(this._config.tap_action))
+        return;
       const id = this._config.entity;
-      const entity = this.hass.states[id];
       const domain = id.split(".")[0];
       const haptic = domain === "lock" ? "medium" : "light";
-      const isUnavailable =
-        !entity ||
-        entity.state === "unavailable" ||
-        entity.state === "unknown";
-      const defaultTap: ActionConfig =
-        isUnavailable || !CONTROLLABLE_DOMAINS.has(domain)
-          ? { action: "more-info" }
-          : { action: "toggle" };
-      const tapAction: ActionConfig = isUnavailable
-        ? { action: "more-info" }
-        : (this._config.tap_action ?? defaultTap);
-      executeAction(this, this.hass, tapAction, id, haptic);
+      executeAction(this, this.hass, this._config.tap_action, id, haptic);
     },
     onHold: () => {
-      if (!this.hass || !this._config) return;
+      if (!this.hass || !this._config || !hasAction(this._config.hold_action))
+        return;
       const id = this._config.entity;
       const domain = id.split(".")[0];
       const haptic = domain === "lock" ? "medium" : "light";
-      const holdAction: ActionConfig = this._config.hold_action ?? {
-        action: "more-info",
-      };
-      executeAction(this, this.hass, holdAction, id, haptic);
+      executeAction(this, this.hass, this._config.hold_action, id, haptic);
     },
     onDoubleTap: () => {
-      if (!this.hass || !this._config || !this._config.double_tap_action)
+      if (
+        !this.hass ||
+        !this._config ||
+        !hasAction(this._config.double_tap_action)
+      )
         return;
       const id = this._config.entity;
       const domain = id.split(".")[0];
@@ -113,11 +88,9 @@ export class MatteControlTile extends LitElement {
         haptic,
       );
     },
-    hasDoubleTap: () =>
-      Boolean(
-        this._config?.double_tap_action &&
-          this._config.double_tap_action.action !== "none",
-      ),
+    hasTap: () => hasAction(this._config?.tap_action),
+    hasHold: () => hasAction(this._config?.hold_action),
+    hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
 
   static styles = [
@@ -137,7 +110,7 @@ export class MatteControlTile extends LitElement {
         display: flex;
         align-items: center;
         gap: 12px;
-        cursor: pointer;
+        cursor: default;
         user-select: none;
         transition:
           background var(--mm-dur) var(--mm-ease),
@@ -145,7 +118,10 @@ export class MatteControlTile extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) ease;
       }
-      .tile:active {
+      .tile.interactive {
+        cursor: pointer;
+      }
+      .tile.interactive:active {
         transform: scale(0.98);
       }
       .icon-circle {
@@ -426,11 +402,16 @@ export class MatteControlTile extends LitElement {
       entity.attributes.friendly_name ||
       this._config.entity;
 
+    const interactive =
+      hasAction(this._config.tap_action) ||
+      hasAction(this._config.hold_action) ||
+      hasAction(this._config.double_tap_action);
+
     return html`
       <div
-        class="tile ${isUnavailable ? "unavailable" : ""}"
-        role="button"
-        tabindex="0"
+        class="tile ${interactive ? "interactive" : ""} ${isUnavailable ? "unavailable" : ""}"
+        role=${interactive ? "button" : nothing}
+        tabindex=${interactive ? "0" : nothing}
         style=${tileStyle}
         @pointerdown=${this._gesture.onPointerDown}
         @pointermove=${this._gesture.onPointerMove}

@@ -1,4 +1,4 @@
-import { LitElement, html, css } from "lit";
+import { LitElement, html, css, nothing } from "lit";
 import { matteTokens } from "../styles/tokens";
 import {
   ActionConfig,
@@ -15,6 +15,7 @@ import {
   executeAction,
   fireHaptic,
   formatSecondaryInfo,
+  hasAction,
 } from "../utils/actions";
 
 export interface MatteClimateCardConfig {
@@ -56,7 +57,7 @@ export class MatteClimateCard extends LitElement {
       executeAction(
         this,
         this.hass,
-        this._config.tap_action ?? { action: "more-info" },
+        this._config.tap_action,
         this._config.entity,
       );
     },
@@ -65,7 +66,7 @@ export class MatteClimateCard extends LitElement {
       executeAction(
         this,
         this.hass,
-        this._config.hold_action ?? { action: "more-info" },
+        this._config.hold_action,
         this._config.entity,
       );
     },
@@ -78,11 +79,9 @@ export class MatteClimateCard extends LitElement {
         this._config.entity,
       );
     },
-    hasDoubleTap: () =>
-      Boolean(
-        this._config?.double_tap_action &&
-          this._config.double_tap_action.action !== "none",
-      ),
+    hasTap: () => hasAction(this._config?.tap_action),
+    hasHold: () => hasAction(this._config?.hold_action),
+    hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
 
   constructor() {
@@ -112,9 +111,15 @@ export class MatteClimateCard extends LitElement {
         display: flex;
         align-items: center;
         gap: 12px;
-        cursor: pointer;
+        cursor: default;
         user-select: none;
         outline: none;
+      }
+      .header.interactive {
+        cursor: pointer;
+      }
+      .header.interactive:active .icon-circle {
+        transform: scale(0.94);
       }
       .icon-circle {
         width: 40px;
@@ -758,12 +763,17 @@ export class MatteClimateCard extends LitElement {
       defaultStatus,
     );
 
+    const hasHeaderAction =
+      hasAction(this._config.tap_action) ||
+      hasAction(this._config.hold_action) ||
+      hasAction(this._config.double_tap_action);
+
     return html`
       <div class="card ${isUnavailable ? "unavailable" : ""}">
         <div
-          class="header"
-          role="button"
-          tabindex="0"
+          class="header ${hasHeaderAction ? "interactive" : ""}"
+          role=${hasHeaderAction ? "button" : nothing}
+          tabindex=${hasHeaderAction ? "0" : nothing}
           @pointerdown=${this._gesture.onPointerDown}
           @pointermove=${this._gesture.onPointerMove}
           @pointercancel=${this._gesture.onPointerCancel}

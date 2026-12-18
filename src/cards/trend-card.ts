@@ -1,7 +1,7 @@
-import { LitElement, html, svg, css } from 'lit';
+import { LitElement, html, svg, css, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import { ActionConfig, HomeAssistant } from '../types';
-import { ActionGestureController, executeAction } from '../utils/actions';
+import { ActionGestureController, executeAction, hasAction } from '../utils/actions';
 
 export interface MatteTrendCardConfig {
   type: string;
@@ -35,7 +35,7 @@ export class MatteTrendCard extends LitElement {
       executeAction(
         this,
         this.hass,
-        this._config.tap_action ?? { action: 'more-info' },
+        this._config.tap_action,
         this._config.primary_entity,
         'light',
       );
@@ -45,13 +45,13 @@ export class MatteTrendCard extends LitElement {
       executeAction(
         this,
         this.hass,
-        this._config.hold_action ?? { action: 'more-info' },
+        this._config.hold_action,
         this._config.primary_entity,
         'light',
       );
     },
     onDoubleTap: () => {
-      if (!this.hass || !this._config?.double_tap_action) return;
+      if (!this.hass || !this._config) return;
       executeAction(
         this,
         this.hass,
@@ -60,8 +60,9 @@ export class MatteTrendCard extends LitElement {
         'light',
       );
     },
-    hasDoubleTap: () =>
-      Boolean(this._config?.double_tap_action && this._config.double_tap_action.action !== 'none'),
+    hasTap: () => hasAction(this._config?.tap_action),
+    hasHold: () => hasAction(this._config?.hold_action),
+    hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
 
   constructor() {
@@ -88,7 +89,7 @@ export class MatteTrendCard extends LitElement {
         border-radius: 18px;
         padding: 16px;
         box-sizing: border-box;
-        cursor: pointer;
+        cursor: default;
         user-select: none;
         outline: none;
         transition:
@@ -97,10 +98,13 @@ export class MatteTrendCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .card:active {
+      .card.interactive {
+        cursor: pointer;
+      }
+      .card.interactive:active {
         transform: scale(0.99);
       }
-      .card:focus-visible {
+      .card.interactive:focus-visible {
         box-shadow: 0 0 0 2px var(--mm-border);
       }
       .legend {
@@ -273,12 +277,16 @@ export class MatteTrendCard extends LitElement {
 
     const pathA = this._buildSmoothPath(this._seriesA, 8, 36);
     const pathB = this._buildSmoothPath(this._seriesB, 34, 66);
+    const isInteractive =
+      hasAction(this._config.tap_action) ||
+      hasAction(this._config.hold_action) ||
+      hasAction(this._config.double_tap_action);
 
     return html`
       <div
-        class="card ${isUnavailable ? 'unavailable' : ''}"
-        role="button"
-        tabindex="0"
+        class="card ${isInteractive ? 'interactive' : ''} ${isUnavailable ? 'unavailable' : ''}"
+        role=${isInteractive ? 'button' : nothing}
+        tabindex=${isInteractive ? '0' : nothing}
         @pointerdown=${this._gesture.onPointerDown}
         @pointermove=${this._gesture.onPointerMove}
         @pointercancel=${this._gesture.onPointerCancel}

@@ -54,7 +54,7 @@ All cards respect `prefers-reduced-motion: reduce` for transitions and continuou
 
 ## Shared Interaction & Sensor Features
 
-- **Actions & Gestures**: All cards support `tap_action`, `hold_action` (500ms long-press / right-click), and `double_tap_action` (`more-info`, `toggle`, `navigate`, `url`, `call-service` / `perform-action`, `none`), with smart domain defaults and GUI `ui_action` pickers.
+- **Actions & Gestures**: All cards support `tap_action`, `hold_action` (500ms long-press / right-click), and `double_tap_action` (`more-info`, `toggle`, `navigate`, `url`, `call-service` / `perform-action`, `none`) with GUI `ui_action` pickers. Actions are **opt-in**—cards have no default tap/hold actions unless configured (except `matte-room-card`, which defaults `tap_action` to `navigate` when `navigation_path` is set).
 - **Native Haptic Feedback**: Triggers Home Assistant Companion App `haptic` events (`light`, `medium`, `selection`, `warning`) on taps, holds, slider commits, mode switches, and alarm keypad presses.
 - **Secondary Info**: Supported cards accept `secondary_info: state | last-changed | last-updated | none` (with live 30-second relative time updates for `"5m ago"` timestamps).
 - **Dynamic Sensor Thresholds**: `matte-control-tile`, `matte-summary-bar`, `matte-appliance-card`, and `matte-gauge-card` support `auto_color` (automatic `device_class` coloring for battery, CO₂, PM2.5, TVOC, temperature, and humidity) as well as custom `thresholds: [{ value, color }]` stops.
@@ -78,7 +78,7 @@ All cards respect `prefers-reduced-motion: reduce` for transitions and continuou
 ## Usage & Configuration
 
 ### Matte Room Card (`custom:matte-room-card`)
-Room summary tile with optional temperature/humidity sensors, quick-toggle icon circle, extra status `badges`, and tap navigation.
+Room summary tile with optional temperature/humidity sensors, configurable `icon_tap_action` icon circle, visual-only `badges`, and tap navigation.
 
 ```yaml
 type: custom:matte-room-card
@@ -89,26 +89,28 @@ navigation_path: /lovelace/living-room
 temperature_entity: sensor.living_room_temperature
 humidity_entity: sensor.living_room_humidity
 status_entity: light.living_room
-badges:
+badges: # Visual-only mini status indicators
   - binary_sensor.living_room_window
   - binary_sensor.living_room_motion
 secondary_info: state # state | last-changed | last-updated | none
-icon_tap_action:
+icon_tap_action: # Optional; no default unless configured
   action: toggle
 ```
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `name` | string | Required | Room title. |
-| `icon` | string | `mdi:home` | Room icon (tapping icon triggers `icon_tap_action`). |
+| `icon` | string | `mdi:home` | Room icon (tapping icon triggers `icon_tap_action` when configured). |
 | `layout` | string | `vertical` | `vertical` or `horizontal`. |
-| `navigation_path` | string | — | Dashboard path opened on card tap. |
+| `navigation_path` | string | — | Dashboard path opened on card tap (sets default `tap_action` to `navigate`). |
 | `temperature_entity` | string | — | Temperature sensor entity. |
 | `humidity_entity` | string | — | Humidity sensor entity. |
-| `status_entity` | string | — | Entity driving active state highlight & default `icon_tap_action`. |
-| `badges` | list | `[]` | Extra mini status icon badges (tapping opens `more-info`). |
+| `status_entity` | string | — | Entity driving active state highlight and default entity target for `icon_tap_action`. |
+| `badges` | list | `[]` | Visual-only mini status icon indicators (no tap action). |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
-| `icon_tap_action` / `tap_action` / `hold_action` / `double_tap_action` | action | `toggle` / `navigate` / `more-info` | Custom gesture actions. |
+| `icon_tap_action` | action | `none` | Optional gesture action on the room icon (no default unless configured). |
+| `tap_action` | action | `navigate` (if `navigation_path` set), else `none` | Card tap gesture action. |
+| `hold_action` / `double_tap_action` | action | `none` | Optional hold and double-tap gesture actions (opt-in). |
 
 ### Matte Control Tile (`custom:matte-control-tile`)
 Compact tap-to-toggle or sensor tile with automatic `device_class` threshold coloring, optional glowing micro-sparkline, `secondary_info`, and full gesture actions.
@@ -136,7 +138,7 @@ secondary_info: state  # state | last-changed | last-updated | none
 | `show_sparkline` | boolean | `false` | Render a glowing mini history sparkline on the right of the tile. |
 | `sparkline_hours` | number | `12` | Sparkline history lookback window (`1`–`72`). |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
-| `tap_action` / `hold_action` / `double_tap_action` | action | `toggle` / `more-info` | Custom gesture actions. |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` (opt-in) | Custom gesture actions. |
 
 ### Matte Pill Bar (`custom:matte-pill-bar`)
 Horizontal scrolling pill strip for sensors, people, scenes, and conditional active-only alerts.
@@ -248,7 +250,7 @@ secondary_info: state
 | `color_temp` | boolean | `false` | Show glowing warm-to-cool Kelvin temperature slider. |
 | `accent` | string | `amber` | Fallback glow color when `rgb_color` is absent. |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
-| `tap_action` / `hold_action` / `double_tap_action` | action | `toggle` / `more-info` | Custom gesture actions on header. |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` (opt-in) | Custom gesture actions on header. |
 
 ### Matte Appliance Card (`custom:matte-appliance-card`)
 Glowing progress bar, phase/remaining-time readout, and sensor pills for washers, dryers, dishwashers, and UPS units.

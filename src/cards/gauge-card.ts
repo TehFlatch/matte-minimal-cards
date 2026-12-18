@@ -1,4 +1,4 @@
-import { LitElement, html, svg, css } from 'lit';
+import { LitElement, html, svg, css, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
   ACCENTS,
@@ -10,6 +10,7 @@ import {
   ActionGestureController,
   executeAction,
   formatSecondaryInfo,
+  hasAction,
 } from '../utils/actions';
 import { resolveSensorSeverity, ThresholdStop } from '../utils/thresholds';
 
@@ -67,7 +68,7 @@ export class MatteGaugeCard extends LitElement {
       executeAction(
         this,
         this.hass,
-        this._config.tap_action ?? { action: 'more-info' },
+        this._config.tap_action,
         this._config.entity,
         'light',
       );
@@ -77,13 +78,13 @@ export class MatteGaugeCard extends LitElement {
       executeAction(
         this,
         this.hass,
-        this._config.hold_action ?? { action: 'more-info' },
+        this._config.hold_action,
         this._config.entity,
         'light',
       );
     },
     onDoubleTap: () => {
-      if (!this.hass || !this._config?.double_tap_action) return;
+      if (!this.hass || !this._config) return;
       executeAction(
         this,
         this.hass,
@@ -92,11 +93,9 @@ export class MatteGaugeCard extends LitElement {
         'light',
       );
     },
-    hasDoubleTap: () =>
-      Boolean(
-        this._config?.double_tap_action &&
-          this._config.double_tap_action.action !== 'none',
-      ),
+    hasTap: () => hasAction(this._config?.tap_action),
+    hasHold: () => hasAction(this._config?.hold_action),
+    hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
 
   connectedCallback() {
@@ -140,7 +139,7 @@ export class MatteGaugeCard extends LitElement {
         flex-direction: column;
         justify-content: space-between;
         gap: 12px;
-        cursor: pointer;
+        cursor: default;
         user-select: none;
         outline: none;
         transition:
@@ -149,10 +148,13 @@ export class MatteGaugeCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .card:active {
+      .card.interactive {
+        cursor: pointer;
+      }
+      .card.interactive:active {
         transform: scale(0.99);
       }
-      .card:focus-visible {
+      .card.interactive:focus-visible {
         box-shadow: 0 0 0 2px var(--mm-border);
       }
       .header {
@@ -489,12 +491,16 @@ export class MatteGaugeCard extends LitElement {
     const styleMode = this._config.style === 'bar' ? 'bar' : 'arc';
     const dashOffset = ARC_LENGTH * (1 - ratio);
     const showArcFill = !isUnavailable && ratio > 0;
+    const isInteractive =
+      hasAction(this._config.tap_action) ||
+      hasAction(this._config.hold_action) ||
+      hasAction(this._config.double_tap_action);
 
     return html`
       <div
-        class="card ${isUnavailable ? 'unavailable' : ''}"
-        role="button"
-        tabindex="0"
+        class="card ${isInteractive ? 'interactive' : ''} ${isUnavailable ? 'unavailable' : ''}"
+        role=${isInteractive ? 'button' : nothing}
+        tabindex=${isInteractive ? '0' : nothing}
         @pointerdown=${this._gestures.onPointerDown}
         @pointermove=${this._gestures.onPointerMove}
         @pointercancel=${this._gestures.onPointerCancel}
