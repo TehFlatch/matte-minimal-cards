@@ -1,0 +1,998 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Matte Minimal Cards — Kitchen Sink Preview</title>
+    <style>
+      :root {
+        --bg: #0f1115;
+        --surface: #171a21;
+        --border: rgba(255, 255, 255, 0.08);
+        --text: #e5e7eb;
+        --muted: #9ca3af;
+        --accent: #38bdf8;
+        color-scheme: dark;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: radial-gradient(circle at top left, #171b24 0%, var(--bg) 52%);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+        min-height: 100vh;
+      }
+
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 20px;
+        background: rgba(15, 17, 21, 0.85);
+        backdrop-filter: blur(16px);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .brand {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+      }
+
+      .brand h1 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .brand span {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .toolbar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      button {
+        appearance: none;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 500;
+        padding: 6px 12px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: background 140ms ease, border-color 140ms ease;
+      }
+
+      button:hover {
+        background: #1f242e;
+        border-color: rgba(255, 255, 255, 0.18);
+      }
+
+      .service-log {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        color: var(--accent);
+        background: rgba(56, 189, 248, 0.08);
+        border: 1px solid rgba(56, 189, 248, 0.25);
+        padding: 5px 10px;
+        border-radius: 999px;
+        max-width: 360px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      main {
+        max-width: 1220px;
+        margin: 0 auto;
+        padding: 24px 20px 64px;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+      }
+
+      section {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .section-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        margin: 0;
+      }
+
+      .section-title::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        background: var(--border);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 14px;
+        align-items: start;
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+        gap: 14px;
+        align-items: start;
+      }
+
+      .grid-tiles {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 12px;
+      }
+
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .note {
+        font-size: 12px;
+        color: var(--muted);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 12px 14px;
+        line-height: 1.5;
+      }
+
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        background: rgba(255, 255, 255, 0.06);
+        padding: 2px 5px;
+        border-radius: 5px;
+      }
+
+      ha-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--mdc-icon-size, 22px);
+        height: var(--mdc-icon-size, 22px);
+        line-height: 1;
+        font-style: normal;
+        flex-shrink: 0;
+      }
+
+      ha-icon svg {
+        width: 100%;
+        height: 100%;
+        fill: currentColor;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <h1>Matte Minimal Cards</h1>
+        <span>Standalone Kitchen Sink Preview (Mock Home Assistant)</span>
+      </div>
+      <div class="toolbar">
+        <div id="service-log" class="service-log" title="Latest mocked Home Assistant call">
+          Ready — interact with any card
+        </div>
+        <button id="reset-btn" type="button">Reset mock state</button>
+      </div>
+    </header>
+
+    <main id="app">
+      <div class="note">
+        Build first with <code>npm run build:release</code>, then serve this folder (e.g.
+        <code>npx serve .</code> or <code>python3 -m http.server 8080</code>) and open
+        <code>/index.html</code>. All 15 cards below are wired to an in-memory
+        <code>hass</code> mock with live <code>callService</code> state updates and mocked
+        <code>callWS</code> history/forecast responses.
+      </div>
+    </main>
+
+    <script type="module">
+      // Lightweight <ha-icon> shim for standalone preview outside Home Assistant
+      if (!customElements.get('ha-icon')) {
+        const FALLBACK_PATHS = {
+          default:
+            'M12,2A10,10 0 1,0 22,12A10,10 0 0,0 12,2M12,6A2,2 0 1,1 10,8A2,2 0 0,1 12,6M12,18A6,6 0 0,1 7,15.2C7,13.5 10.3,12.5 12,12.5C13.7,12.5 17,13.5 17,15.2A6,6 0 0,1 12,18Z',
+          light:
+            'M12,2A7,7 0 0,0 5,9C5,11.38 6.19,13.47 8,14.74V17A1,1 0 0,0 9,18H15A1,1 0 0,0 16,17V14.74C17.81,13.47 19,11.38 19,9A7,7 0 0,0 12,2M9,21A1,1 0 0,0 10,22H14A1,1 0 0,0 15,21V20H9V21Z',
+          thermostat:
+            'M15,13V5A3,3 0 0,0 9,5V13A5,5 0 1,0 15,13M12,4A1,1 0 0,1 13,5V8H11V5A1,1 0 0,1 12,4Z',
+          water:
+            'M12,3.25C12,3.25 6,10 6,14C6,17.32 8.69,20 12,20A6,6 0 0,0 18,14C18,10 12,3.25 12,3.25Z',
+          fan:
+            'M12,11A1,1 0 0,0 11,12A1,1 0 0,0 12,13A1,1 0 0,0 13,12A1,1 0 0,0 12,11M12.5,2C17,2 17.11,5.57 14.75,6.75C13.76,7.24 13.32,8.29 13.13,9.22C13.61,9.42 14.03,9.73 14.35,10.13C18.05,8.13 22.03,8.92 22.03,12.5C22.03,17 18.46,17.1 17.28,14.73C16.78,13.74 15.72,13.3 14.79,13.11C14.59,13.59 14.28,14 13.88,14.34C15.87,18.03 15.08,22 11.5,22C7,22 6.91,18.42 9.27,17.24C10.25,16.75 10.69,15.71 10.89,14.79C10.4,14.59 9.97,14.27 9.65,13.87C5.96,15.85 2,15.07 2,11.5C2,7 5.56,6.89 6.74,9.26C7.24,10.25 8.29,10.68 9.22,10.87C9.41,10.39 9.73,9.97 10.14,9.65C8.15,5.96 8.94,2 12.5,2Z',
+          shield:
+            'M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1Z',
+          weather:
+            'M19.35,10.04C18.67,6.59 15.64,4 12,4C9.11,4 6.6,5.64 5.35,8.04C2.34,8.36 0,10.91 0,14A6,6 0 0,0 6,20H19A5,5 0 0,0 24,15C24,12.36 21.95,10.22 19.35,10.04Z',
+          play: 'M8,5.14V19.14L19,12.14L8,5.14Z',
+          pause: 'M14,19H18V5H14M6,19H10V5H6V19Z',
+          prev: 'M6,18V6H8V18H6M9.5,12L18,6V18L9.5,12Z',
+          next: 'M16,18H18V6H16M6,18L14.5,12L6,6V18Z',
+          volume:
+            'M14,3.23V5.29C16.89,6.15 19,8.83 19,12C19,15.17 16.89,17.84 14,18.7V20.77C18,19.86 21,16.28 21,12C21,7.72 18,4.14 14,3.23M16.5,12C16.5,10.23 15.5,8.71 14,7.97V16C15.5,15.29 16.5,13.76 16.5,12M3,9V15H7L12,20V4L7,9H3Z',
+          vacuum:
+            'M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,6A3,3 0 0,1 15,9A3,3 0 0,1 12,12A3,3 0 0,1 9,9A3,3 0 0,1 12,6Z',
+          home: 'M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z',
+          blinds:
+            'M20,19V3H4V19H2V21H22V19H20M6,5H18V7H6V5M6,9H18V11H6V9M6,13H18V15H6V13Z',
+          wash:
+            'M18,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V4A2,2 0 0,0 18,2M12,19A5,5 0 0,1 7,14A5,5 0 0,1 12,9A5,5 0 0,1 17,14A5,5 0 0,1 12,19Z',
+          power:
+            'M16.56,5.44L15.11,6.89C16.84,7.94 18,9.83 18,12A6,6 0 0,1 12,18A6,6 0 0,1 6,12C6,9.83 7.16,7.94 8.88,6.88L7.44,5.44C5.36,6.88 4,9.28 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12C20,9.28 18.64,6.88 16.56,5.44M13,3H11V13H13V3Z',
+          lock: 'M12,17A2,2 0 0,0 14,15C14,13.89 13.1,13 12,13A2,2 0 0,0 10,15A2,2 0 0,0 12,17M18,8A2,2 0 0,1 20,10V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V10C4,8.89 4.9,8 6,8H7V6A5,5 0 0,1 12,1A5,5 0 0,1 17,6V8H18M12,3A3,3 0 0,0 9,6V8H15V6A3,3 0 0,0 12,3Z',
+          backspace:
+            'M22,3H7C6.31,3 5.77,3.35 5.41,3.88L0,12L5.41,20.11C5.77,20.64 6.31,21 7,21H22A2,2 0 0,0 24,19V5A2,2 0 0,0 22,3M19,15.59L17.59,17L14,13.41L10.41,17L9,15.59L12.59,12L9,8.41L10.41,7L14,10.59L17.59,7L19,8.41L15.41,12L19,15.59Z',
+          chevron: 'M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z',
+          up: 'M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z',
+          stop: 'M18,18H6V6H18V18Z',
+        };
+
+        function pickPath(icon = '') {
+          const n = String(icon).toLowerCase();
+          if (n.includes('light') || n.includes('lamp') || n.includes('bulb')) return FALLBACK_PATHS.light;
+          if (n.includes('therm')) return FALLBACK_PATHS.thermostat;
+          if (n.includes('water') || n.includes('boiler') || n.includes('drop')) return FALLBACK_PATHS.water;
+          if (n.includes('fan') || n.includes('air')) return FALLBACK_PATHS.fan;
+          if (n.includes('shield') || n.includes('security') || n.includes('alarm')) return FALLBACK_PATHS.shield;
+          if (n.includes('weather') || n.includes('cloud') || n.includes('sun')) return FALLBACK_PATHS.weather;
+          if (n.includes('skip-previous')) return FALLBACK_PATHS.prev;
+          if (n.includes('skip-next')) return FALLBACK_PATHS.next;
+          if (n.includes('pause')) return FALLBACK_PATHS.pause;
+          if (n.includes('play')) return FALLBACK_PATHS.play;
+          if (n.includes('stop')) return FALLBACK_PATHS.stop;
+          if (n.includes('volume') || n.includes('speaker')) return FALLBACK_PATHS.volume;
+          if (n.includes('vacuum') || n.includes('robot')) return FALLBACK_PATHS.vacuum;
+          if (n.includes('blind') || n.includes('curtain') || n.includes('shutter') || n.includes('window'))
+            return FALLBACK_PATHS.blinds;
+          if (n.includes('wash') || n.includes('dry') || n.includes('dish')) return FALLBACK_PATHS.wash;
+          if (n.includes('power')) return FALLBACK_PATHS.power;
+          if (n.includes('lock')) return FALLBACK_PATHS.lock;
+          if (n.includes('backspace')) return FALLBACK_PATHS.backspace;
+          if (n.includes('chevron-up') || n.includes('arrow-up')) return FALLBACK_PATHS.up;
+          if (n.includes('chevron-down') || n.includes('arrow-down')) return FALLBACK_PATHS.chevron;
+          if (n.includes('home') || n.includes('sofa') || n.includes('bed')) return FALLBACK_PATHS.home;
+          return FALLBACK_PATHS.default;
+        }
+
+        class HaIconShim extends HTMLElement {
+          static get observedAttributes() {
+            return ['icon'];
+          }
+          set icon(val) {
+            this._icon = val;
+            this._render();
+          }
+          get icon() {
+            return this._icon ?? this.getAttribute('icon') ?? '';
+          }
+          connectedCallback() {
+            this._render();
+          }
+          attributeChangedCallback() {
+            this._render();
+          }
+          _render() {
+            const path = pickPath(this.icon);
+            this.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"></path></svg>`;
+          }
+        }
+        customElements.define('ha-icon', HaIconShim);
+      }
+
+      // Load the built Matte Minimal Cards bundle
+      await import('./dist/matte-minimal-cards.js');
+
+      function createInitialStates() {
+        return {
+          // Summary & pills
+          'sensor.home_power': {
+            entity_id: 'sensor.home_power',
+            state: '1.42',
+            attributes: { friendly_name: 'Power', unit_of_measurement: 'kW', icon: 'mdi:flash' },
+          },
+          'sensor.home_temp_avg': {
+            entity_id: 'sensor.home_temp_avg',
+            state: '21.8',
+            attributes: { friendly_name: 'Inside', unit_of_measurement: '°C', icon: 'mdi:thermometer' },
+          },
+          'sensor.home_humidity_avg': {
+            entity_id: 'sensor.home_humidity_avg',
+            state: '46',
+            attributes: { friendly_name: 'Humidity', unit_of_measurement: '%', icon: 'mdi:water-percent' },
+          },
+          'sensor.lights_on': {
+            entity_id: 'sensor.lights_on',
+            state: '3',
+            attributes: { friendly_name: 'Lights On', icon: 'mdi:lightbulb-group' },
+          },
+          'person.alex': {
+            entity_id: 'person.alex',
+            state: 'home',
+            attributes: { friendly_name: 'Alex', icon: 'mdi:home-account' },
+          },
+          'binary_sensor.front_door': {
+            entity_id: 'binary_sensor.front_door',
+            state: 'off',
+            attributes: { friendly_name: 'Front Door', device_class: 'door' },
+          },
+          'scene.movie_night': {
+            entity_id: 'scene.movie_night',
+            state: 'scening',
+            attributes: { friendly_name: 'Movie', icon: 'mdi:movie-open' },
+          },
+          'scene.good_morning': {
+            entity_id: 'scene.good_morning',
+            state: 'scening',
+            attributes: { friendly_name: 'Morning', icon: 'mdi:weather-sunset-up' },
+          },
+
+          // Rooms
+          'sensor.living_temp': {
+            entity_id: 'sensor.living_temp',
+            state: '22.1',
+            attributes: { friendly_name: 'Living Temp', unit_of_measurement: '°C' },
+          },
+          'sensor.living_humidity': {
+            entity_id: 'sensor.living_humidity',
+            state: '44',
+            attributes: { friendly_name: 'Living Humidity', unit_of_measurement: '%' },
+          },
+          'light.living_group': {
+            entity_id: 'light.living_group',
+            state: 'on',
+            attributes: { friendly_name: 'Living Room Lights' },
+          },
+          'sensor.bedroom_temp': {
+            entity_id: 'sensor.bedroom_temp',
+            state: '20.4',
+            attributes: { friendly_name: 'Bedroom Temp', unit_of_measurement: '°C' },
+          },
+          'sensor.bedroom_humidity': {
+            entity_id: 'sensor.bedroom_humidity',
+            state: '48',
+            attributes: { friendly_name: 'Bedroom Humidity', unit_of_measurement: '%' },
+          },
+          'light.bedroom_group': {
+            entity_id: 'light.bedroom_group',
+            state: 'off',
+            attributes: { friendly_name: 'Bedroom Lights' },
+          },
+
+          // Lights & switches / locks
+          'light.living_ceiling': {
+            entity_id: 'light.living_ceiling',
+            state: 'on',
+            attributes: {
+              friendly_name: 'Living Ceiling',
+              brightness: 190,
+              rgb_color: [245, 158, 11],
+              supported_color_modes: ['rgb', 'color_temp'],
+              color_mode: 'rgb',
+            },
+          },
+          'light.desk_lamp': {
+            entity_id: 'light.desk_lamp',
+            state: 'on',
+            attributes: {
+              friendly_name: 'Desk Lamp',
+              brightness: 140,
+              supported_color_modes: ['brightness'],
+              color_mode: 'brightness',
+            },
+          },
+          'switch.coffee_maker': {
+            entity_id: 'switch.coffee_maker',
+            state: 'on',
+            attributes: { friendly_name: 'Coffee Maker', icon: 'mdi:coffee' },
+          },
+          'lock.front_door': {
+            entity_id: 'lock.front_door',
+            state: 'locked',
+            attributes: { friendly_name: 'Front Door' },
+          },
+
+          // Climate
+          'climate.living_ac': {
+            entity_id: 'climate.living_ac',
+            state: 'cool',
+            attributes: {
+              friendly_name: 'Living Room AC',
+              current_temperature: 23.5,
+              temperature: 21.5,
+              min_temp: 16,
+              max_temp: 30,
+              hvac_modes: ['off', 'cool', 'heat', 'dry', 'fan_only'],
+              fan_mode: 'auto',
+              fan_modes: ['auto', 'low', 'medium', 'high'],
+            },
+          },
+
+          // Water heater
+          'water_heater.main_boiler': {
+            entity_id: 'water_heater.main_boiler',
+            state: 'electric',
+            attributes: {
+              friendly_name: 'Main Boiler',
+              current_temperature: 48,
+              temperature: 58,
+              min_temp: 35,
+              max_temp: 75,
+            },
+          },
+          'sensor.boiler_power': {
+            entity_id: 'sensor.boiler_power',
+            state: '2150',
+            attributes: { friendly_name: 'Boiler Power', unit_of_measurement: 'W' },
+          },
+          'switch.boiler_boost': {
+            entity_id: 'switch.boiler_boost',
+            state: 'off',
+            attributes: { friendly_name: 'Boost' },
+          },
+          'switch.boiler_eco': {
+            entity_id: 'switch.boiler_eco',
+            state: 'on',
+            attributes: { friendly_name: 'Eco' },
+          },
+          'switch.boiler_schedule': {
+            entity_id: 'switch.boiler_schedule',
+            state: 'on',
+            attributes: { friendly_name: 'Schedule' },
+          },
+          'switch.boiler_vacation': {
+            entity_id: 'switch.boiler_vacation',
+            state: 'off',
+            attributes: { friendly_name: 'Vacation' },
+          },
+
+          // Cover
+          'cover.living_blinds': {
+            entity_id: 'cover.living_blinds',
+            state: 'open',
+            attributes: {
+              friendly_name: 'Living Blinds',
+              current_position: 65,
+              current_tilt_position: 40,
+              supported_features: 255,
+            },
+          },
+
+          // Fan
+          'fan.bedroom_ceiling': {
+            entity_id: 'fan.bedroom_ceiling',
+            state: 'on',
+            attributes: {
+              friendly_name: 'Bedroom Fan',
+              percentage: 55,
+              oscillating: true,
+              direction: 'forward',
+              preset_mode: 'breeze',
+              preset_modes: ['auto', 'breeze', 'sleep'],
+            },
+          },
+
+          // Media Player
+          'media_player.living_tv': {
+            entity_id: 'media_player.living_tv',
+            state: 'playing',
+            attributes: {
+              friendly_name: 'Living Speaker',
+              media_title: 'Midnight City',
+              media_artist: 'M83',
+              volume_level: 0.42,
+              is_volume_muted: false,
+              source: 'Spotify',
+              source_list: ['Spotify', 'AirPlay', 'TV', 'Vinyl'],
+            },
+          },
+
+          // Alarm
+          'alarm_control_panel.home': {
+            entity_id: 'alarm_control_panel.home',
+            state: 'disarmed',
+            attributes: {
+              friendly_name: 'Home Alarm',
+              code_format: 'number',
+            },
+          },
+
+          // Appliance
+          'binary_sensor.washer_running': {
+            entity_id: 'binary_sensor.washer_running',
+            state: 'on',
+            attributes: { friendly_name: 'Washer Running' },
+          },
+          'sensor.washer_progress': {
+            entity_id: 'sensor.washer_progress',
+            state: '64',
+            attributes: { friendly_name: 'Washer Progress', unit_of_measurement: '%' },
+          },
+          'sensor.washer_time_left': {
+            entity_id: 'sensor.washer_time_left',
+            state: '28 min',
+            attributes: { friendly_name: 'Time Left' },
+          },
+          'sensor.washer_phase': {
+            entity_id: 'sensor.washer_phase',
+            state: 'Rinse',
+            attributes: { friendly_name: 'Phase' },
+          },
+          'sensor.washer_mode': {
+            entity_id: 'sensor.washer_mode',
+            state: 'Cotton 40°',
+            attributes: { friendly_name: 'Program' },
+          },
+          'sensor.washer_spin': {
+            entity_id: 'sensor.washer_spin',
+            state: '1200 rpm',
+            attributes: { friendly_name: 'Spin' },
+          },
+
+          // Vacuum
+          'vacuum.roborock': {
+            entity_id: 'vacuum.roborock',
+            state: 'cleaning',
+            attributes: {
+              friendly_name: 'Roborock S8',
+              battery_level: 78,
+              fan_speed: 'balanced',
+              fan_speed_list: ['quiet', 'balanced', 'turbo', 'max'],
+            },
+          },
+          'sensor.vacuum_battery': {
+            entity_id: 'sensor.vacuum_battery',
+            state: '78',
+            attributes: { friendly_name: 'Battery', unit_of_measurement: '%' },
+          },
+          'sensor.vacuum_area': {
+            entity_id: 'sensor.vacuum_area',
+            state: '34',
+            attributes: { friendly_name: 'Area', unit_of_measurement: 'm²' },
+          },
+          'sensor.vacuum_time': {
+            entity_id: 'sensor.vacuum_time',
+            state: '26',
+            attributes: { friendly_name: 'Time', unit_of_measurement: 'min' },
+          },
+          'select.vacuum_fan': {
+            entity_id: 'select.vacuum_fan',
+            state: 'Balanced',
+            attributes: { friendly_name: 'Suction', options: ['Quiet', 'Balanced', 'Turbo', 'Max'] },
+          },
+          'select.vacuum_mop': {
+            entity_id: 'select.vacuum_mop',
+            state: 'Medium',
+            attributes: { friendly_name: 'Mop', options: ['Off', 'Low', 'Medium', 'High'] },
+          },
+          'button.clean_kitchen': {
+            entity_id: 'button.clean_kitchen',
+            state: 'unknown',
+            attributes: { friendly_name: 'Kitchen' },
+          },
+          'button.clean_living': {
+            entity_id: 'button.clean_living',
+            state: 'unknown',
+            attributes: { friendly_name: 'Living Room' },
+          },
+
+          // Weather
+          'weather.home': {
+            entity_id: 'weather.home',
+            state: 'partlycloudy',
+            attributes: {
+              friendly_name: 'Home Weather',
+              temperature: 19,
+              temperature_unit: '°C',
+              humidity: 52,
+              wind_speed: 14,
+              wind_speed_unit: 'km/h',
+              pressure: 1016,
+              pressure_unit: 'hPa',
+              visibility: 16,
+              visibility_unit: 'km',
+              forecast: [
+                { datetime: new Date(Date.now() + 86400000 * 1).toISOString(), condition: 'sunny', temperature: 22, templow: 13 },
+                { datetime: new Date(Date.now() + 86400000 * 2).toISOString(), condition: 'partlycloudy', temperature: 20, templow: 12 },
+                { datetime: new Date(Date.now() + 86400000 * 3).toISOString(), condition: 'rainy', temperature: 17, templow: 11 },
+                { datetime: new Date(Date.now() + 86400000 * 4).toISOString(), condition: 'cloudy', temperature: 18, templow: 10 },
+                { datetime: new Date(Date.now() + 86400000 * 5).toISOString(), condition: 'sunny', temperature: 23, templow: 14 },
+              ],
+            },
+          },
+        };
+      }
+
+      const logEl = document.getElementById('service-log');
+      const cards = [];
+      let states = createInitialStates();
+
+      function logCall(text) {
+        logEl.textContent = text;
+        logEl.title = text;
+      }
+
+      function cloneHass() {
+        return {
+          states: { ...states },
+          callService,
+          callWS,
+        };
+      }
+
+      function syncCards() {
+        const hass = cloneHass();
+        for (const el of cards) {
+          el.hass = hass;
+        }
+      }
+
+      function updateEntity(id, patch) {
+        const cur = states[id];
+        if (!cur) return;
+        states = {
+          ...states,
+          [id]: {
+            ...cur,
+            state: patch.state !== undefined ? patch.state : cur.state,
+            attributes: patch.attributes ? { ...cur.attributes, ...patch.attributes } : cur.attributes,
+          },
+        };
+        syncCards();
+      }
+
+      async function callService(domain, service, data = {}) {
+        const target = Array.isArray(data.entity_id) ? data.entity_id[0] : data.entity_id;
+        logCall(`${domain}.${service}(${JSON.stringify(data)})`);
+        if (!target || !states[target]) return;
+
+        const cur = states[target];
+        if (service === 'toggle') {
+          updateEntity(target, { state: cur.state === 'on' ? 'off' : 'on' });
+        } else if (service === 'turn_on') {
+          const attrs = {};
+          if (data.brightness !== undefined) attrs.brightness = data.brightness;
+          if (data.rgb_color !== undefined) attrs.rgb_color = data.rgb_color;
+          if (data.percentage !== undefined) attrs.percentage = data.percentage;
+          if (data.preset_mode !== undefined) attrs.preset_mode = data.preset_mode;
+          updateEntity(target, { state: 'on', attributes: attrs });
+        } else if (service === 'turn_off') {
+          updateEntity(target, { state: 'off' });
+        } else if (domain === 'lock') {
+          updateEntity(target, { state: service === 'lock' ? 'locked' : 'unlocked' });
+        } else if (domain === 'climate' && service === 'set_temperature') {
+          updateEntity(target, { attributes: { temperature: data.temperature } });
+        } else if (domain === 'climate' && service === 'set_hvac_mode') {
+          updateEntity(target, { state: data.hvac_mode });
+        } else if (domain === 'climate' && service === 'set_fan_mode') {
+          updateEntity(target, { attributes: { fan_mode: data.fan_mode } });
+        } else if (domain === 'water_heater' && service === 'set_temperature') {
+          updateEntity(target, { attributes: { temperature: data.temperature } });
+        } else if (domain === 'cover') {
+          if (service === 'set_cover_position') {
+            updateEntity(target, {
+              state: data.position > 0 ? 'open' : 'closed',
+              attributes: { current_position: data.position },
+            });
+          } else if (service === 'set_cover_tilt_position') {
+            updateEntity(target, { attributes: { current_tilt_position: data.tilt_position } });
+          } else if (service === 'open_cover') {
+            updateEntity(target, { state: 'open', attributes: { current_position: 100 } });
+          } else if (service === 'close_cover') {
+            updateEntity(target, { state: 'closed', attributes: { current_position: 0 } });
+          }
+        } else if (domain === 'fan') {
+          if (service === 'set_percentage') {
+            updateEntity(target, { state: data.percentage > 0 ? 'on' : 'off', attributes: { percentage: data.percentage } });
+          } else if (service === 'oscillate') {
+            updateEntity(target, { attributes: { oscillating: data.oscillating } });
+          } else if (service === 'set_direction') {
+            updateEntity(target, { attributes: { direction: data.direction } });
+          } else if (service === 'set_preset_mode') {
+            updateEntity(target, { attributes: { preset_mode: data.preset_mode } });
+          }
+        } else if (domain === 'media_player') {
+          if (service === 'media_play_pause') {
+            updateEntity(target, { state: cur.state === 'playing' ? 'paused' : 'playing' });
+          } else if (service === 'volume_set') {
+            updateEntity(target, { attributes: { volume_level: data.volume_level } });
+          } else if (service === 'volume_mute') {
+            updateEntity(target, { attributes: { is_volume_muted: data.is_volume_muted } });
+          } else if (service === 'select_source') {
+            updateEntity(target, { attributes: { source: data.source } });
+          }
+        } else if (domain === 'alarm_control_panel') {
+          if (service === 'alarm_disarm') updateEntity(target, { state: 'disarmed' });
+          if (service === 'alarm_arm_home') updateEntity(target, { state: 'armed_home' });
+          if (service === 'alarm_arm_away') updateEntity(target, { state: 'armed_away' });
+          if (service === 'alarm_arm_night') updateEntity(target, { state: 'armed_night' });
+        } else if (domain === 'select' && service === 'select_option') {
+          updateEntity(target, { state: data.option });
+        } else if (domain === 'vacuum') {
+          if (service === 'start') updateEntity(target, { state: 'cleaning' });
+          if (service === 'pause') updateEntity(target, { state: 'paused' });
+          if (service === 'stop') updateEntity(target, { state: 'idle' });
+          if (service === 'return_to_base') updateEntity(target, { state: 'returning' });
+        }
+      }
+
+      async function callWS(msg) {
+        if (msg.type === 'history/history_during_period') {
+          const makeWave = (base, amp, phase) =>
+            Array.from({ length: 24 }, (_, i) => ({
+              s: (base + Math.sin(i / 3 + phase) * amp).toFixed(1),
+            }));
+          const res = {};
+          for (const id of msg.entity_ids || []) {
+            res[id] = id.includes('humidity')
+              ? makeWave(46, 8, 1.1)
+              : makeWave(21.5, 2.2, 0.2);
+          }
+          return res;
+        }
+        if (msg.type === 'call_service' && msg.domain === 'weather' && msg.service === 'get_forecasts') {
+          const id = msg.target?.entity_id;
+          return {
+            response: {
+              [id]: {
+                forecast: states[id]?.attributes?.forecast || [],
+              },
+            },
+          };
+        }
+        return {};
+      }
+
+      function makeCard(tag, config) {
+        const el = document.createElement(tag);
+        el.setConfig(config);
+        el.hass = cloneHass();
+        cards.push(el);
+        return el;
+      }
+
+      function addSection(title, layoutClass, elements) {
+        const section = document.createElement('section');
+        const h = document.createElement('h2');
+        h.className = 'section-title';
+        h.textContent = title;
+        const container = document.createElement('div');
+        container.className = layoutClass;
+        for (const el of elements) container.appendChild(el);
+        section.appendChild(h);
+        section.appendChild(container);
+        document.getElementById('app').appendChild(section);
+      }
+
+      addSection('Summary & Status Bars', 'stack', [
+        makeCard('matte-summary-bar', {
+          type: 'custom:matte-summary-bar',
+          entities: ['sensor.home_power', 'sensor.home_temp_avg', 'sensor.home_humidity_avg', 'sensor.lights_on'],
+        }),
+        makeCard('matte-pill-bar', {
+          type: 'custom:matte-pill-bar',
+          entities: ['person.alex', 'binary_sensor.front_door', 'scene.movie_night', 'scene.good_morning'],
+        }),
+      ]);
+
+      addSection('Rooms & Control Tiles', 'stack', [
+        (() => {
+          const g = document.createElement('div');
+          g.className = 'grid';
+          g.appendChild(
+            makeCard('matte-room-card', {
+              type: 'custom:matte-room-card',
+              name: 'Living Room',
+              icon: 'mdi:sofa',
+              layout: 'vertical',
+              temperature_entity: 'sensor.living_temp',
+              humidity_entity: 'sensor.living_humidity',
+              status_entity: 'light.living_group',
+            }),
+          );
+          g.appendChild(
+            makeCard('matte-room-card', {
+              type: 'custom:matte-room-card',
+              name: 'Bedroom',
+              icon: 'mdi:bed',
+              layout: 'horizontal',
+              temperature_entity: 'sensor.bedroom_temp',
+              humidity_entity: 'sensor.bedroom_humidity',
+              status_entity: 'light.bedroom_group',
+            }),
+          );
+          return g;
+        })(),
+        (() => {
+          const g = document.createElement('div');
+          g.className = 'grid-tiles';
+          g.appendChild(
+            makeCard('matte-control-tile', {
+              type: 'custom:matte-control-tile',
+              entity: 'switch.coffee_maker',
+              name: 'Coffee Maker',
+              accent: 'amber',
+            }),
+          );
+          g.appendChild(
+            makeCard('matte-control-tile', {
+              type: 'custom:matte-control-tile',
+              entity: 'lock.front_door',
+              name: 'Front Door',
+              accent: 'green',
+            }),
+          );
+          g.appendChild(
+            makeCard('matte-control-tile', {
+              type: 'custom:matte-control-tile',
+              entity: 'light.desk_lamp',
+              name: 'Desk Lamp',
+              accent: 'blue',
+            }),
+          );
+          return g;
+        })(),
+      ]);
+
+      addSection('Lighting', 'grid', [
+        makeCard('matte-light-card', {
+          type: 'custom:matte-light-card',
+          entity: 'light.living_ceiling',
+          name: 'Living Ceiling',
+          dimmable: true,
+          color_support: true,
+          accent: 'amber',
+        }),
+        makeCard('matte-light-card', {
+          type: 'custom:matte-light-card',
+          entity: 'light.desk_lamp',
+          name: 'Desk Lamp',
+          dimmable: true,
+          accent: 'cyan',
+        }),
+      ]);
+
+      addSection('Climate & Water Heater', 'grid-2', [
+        makeCard('matte-climate-card', {
+          type: 'custom:matte-climate-card',
+          entity: 'climate.living_ac',
+          name: 'Living Room AC',
+          min_temp: 16,
+          max_temp: 30,
+          step: 0.5,
+        }),
+        makeCard('matte-water-heater-card', {
+          type: 'custom:matte-water-heater-card',
+          entity: 'water_heater.main_boiler',
+          name: 'Main Boiler',
+          power_entity: 'sensor.boiler_power',
+          switches: [
+            'switch.boiler_boost',
+            'switch.boiler_eco',
+            'switch.boiler_schedule',
+            'switch.boiler_vacation',
+          ],
+        }),
+      ]);
+
+      addSection('Covers, Fans & Media', 'grid', [
+        makeCard('matte-cover-card', {
+          type: 'custom:matte-cover-card',
+          entity: 'cover.living_blinds',
+          name: 'Living Blinds',
+          show_position: true,
+          show_tilt: true,
+          accent: 'amber',
+        }),
+        makeCard('matte-fan-card', {
+          type: 'custom:matte-fan-card',
+          entity: 'fan.bedroom_ceiling',
+          name: 'Bedroom Fan',
+          show_percentage: true,
+          show_oscillate: true,
+          show_direction: true,
+          accent: 'cyan',
+        }),
+        makeCard('matte-media-player-card', {
+          type: 'custom:matte-media-player-card',
+          entity: 'media_player.living_tv',
+          name: 'Living Speaker',
+          show_volume: true,
+          show_sources: true,
+          accent: 'blue',
+        }),
+      ]);
+
+      addSection('Appliance, Vacuum & Alarm', 'grid', [
+        makeCard('matte-appliance-card', {
+          type: 'custom:matte-appliance-card',
+          name: 'Washer',
+          icon: 'mdi:washing-machine',
+          running_entity: 'binary_sensor.washer_running',
+          progress_entity: 'sensor.washer_progress',
+          time_left_entity: 'sensor.washer_time_left',
+          phase_entity: 'sensor.washer_phase',
+          accent: 'cyan',
+          pills: ['sensor.washer_mode', 'sensor.washer_spin'],
+        }),
+        makeCard('matte-vacuum-card', {
+          type: 'custom:matte-vacuum-card',
+          entity: 'vacuum.roborock',
+          name: 'Roborock S8',
+          battery_entity: 'sensor.vacuum_battery',
+          area_entity: 'sensor.vacuum_area',
+          time_entity: 'sensor.vacuum_time',
+          fan_speed_entity: 'select.vacuum_fan',
+          mop_entity: 'select.vacuum_mop',
+          shortcuts: ['button.clean_kitchen', 'button.clean_living'],
+          accent: 'green',
+        }),
+        makeCard('matte-alarm-card', {
+          type: 'custom:matte-alarm-card',
+          entity: 'alarm_control_panel.home',
+          name: 'Home Alarm',
+          show_keypad: true,
+        }),
+      ]);
+
+      addSection('Weather & 24h Trend', 'grid-2', [
+        makeCard('matte-weather-card', {
+          type: 'custom:matte-weather-card',
+          entity: 'weather.home',
+          name: 'Home Weather',
+          show_details: true,
+          show_forecast: true,
+          forecast_type: 'daily',
+          forecast_count: 5,
+        }),
+        makeCard('matte-trend-card', {
+          type: 'custom:matte-trend-card',
+          primary_entity: 'sensor.living_temp',
+          primary_label: 'Living °C',
+          secondary_entity: 'sensor.living_humidity',
+          secondary_label: 'Humidity %',
+          hours: 24,
+        }),
+      ]);
+
+      document.getElementById('reset-btn').addEventListener('click', () => {
+        states = createInitialStates();
+        syncCards();
+        logCall('Mock state reset');
+      });
+    </script>
+  </body>
+</html>
