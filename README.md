@@ -91,6 +91,8 @@ name: Living Room AC
 min_temp: 16
 max_temp: 30
 step: 0.5
+cold_color: [56, 189, 248] # Optional RGB or hex (#38BDF8)
+hot_color: [245, 158, 11]  # Optional RGB or hex (#F59E0B)
 power_entity: sensor.living_room_ac_power
 switches:
   - switch.boiler_boost

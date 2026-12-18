@@ -26,6 +26,10 @@ export class MatteSummaryBar extends LitElement {
         border-radius: 18px;
         padding: 14px 4px;
         box-sizing: border-box;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
       }
       .cell {
         display: flex;
@@ -37,6 +41,12 @@ export class MatteSummaryBar extends LitElement {
         border-right: 1px solid var(--mm-border);
         padding: 2px 6px;
         --mdc-icon-size: 18px;
+        transition:
+          background var(--mm-dur-fast) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .cell:active {
+        transform: scale(0.97);
       }
       .cell:last-child {
         border-right: none;
@@ -48,18 +58,20 @@ export class MatteSummaryBar extends LitElement {
         height: 18px;
         display: flex;
         align-items: center;
+        transition: color var(--mm-dur) var(--mm-ease);
       }
       .val {
         color: var(--mm-text);
         font-size: 16px;
         font-weight: 600;
         line-height: 1.2;
+        transition: color var(--mm-dur) var(--mm-ease);
       }
     `,
   ];
 
   setConfig(config: MatteSummaryBarConfig) {
-    this._config = { entities: [], ...config };
+    this._config = { ...config, entities: config.entities ?? [] };
   }
 
   getGridOptions() {

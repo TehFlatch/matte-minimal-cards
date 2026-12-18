@@ -1,4 +1,4 @@
-import { LitElement, html, css } from 'lit';
+import { LitElement, html, svg, css } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import { HomeAssistant } from '../types';
 
@@ -40,6 +40,10 @@ export class MatteTrendCard extends LitElement {
         border-radius: 18px;
         padding: 14px;
         box-sizing: border-box;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
       }
       .legend {
         display: flex;
@@ -54,16 +58,25 @@ export class MatteTrendCard extends LitElement {
         height: 8px;
         border-radius: 50%;
         margin-right: 6px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
       }
       .val {
         color: var(--mm-text);
         font-weight: 500;
+        transition: color var(--mm-dur) var(--mm-ease);
       }
       svg {
         width: 100%;
         height: 76px;
         display: block;
         overflow: visible;
+      }
+      svg path {
+        transition:
+          opacity var(--mm-dur-glow) var(--mm-ease),
+          stroke var(--mm-dur) var(--mm-ease);
       }
       .axis {
         display: flex;
@@ -178,14 +191,14 @@ export class MatteTrendCard extends LitElement {
         <div class="legend">
           ${eA
             ? html`<span>
-                <span class="dot" style="background:#F59E0B;"></span>
+                <span class="dot" style="background:#F59E0B;box-shadow:0 0 8px rgba(245, 158, 11, 0.55);"></span>
                 ${this._config.primary_label} ·
                 <span class="val">${Number(eA.state || 0).toFixed(1)}${eA.attributes.unit_of_measurement || ''}</span>
               </span>`
             : ''}
           ${eB
             ? html`<span>
-                <span class="dot" style="background:#60A5FA;"></span>
+                <span class="dot" style="background:#60A5FA;box-shadow:0 0 8px rgba(96, 165, 250, 0.55);"></span>
                 ${this._config.secondary_label} ·
                 <span class="val">${Math.round(Number(eB.state || 0))}${eB.attributes.unit_of_measurement || ''}</span>
               </span>`
@@ -204,13 +217,13 @@ export class MatteTrendCard extends LitElement {
             </linearGradient>
           </defs>
           ${pathA
-            ? html`
+            ? svg`
                 <path d="${pathA} L 300 72 L 0 72 Z" fill="url(#gA)"></path>
                 <path d=${pathA} fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round"></path>
               `
             : ''}
           ${pathB
-            ? html`
+            ? svg`
                 <path d="${pathB} L 300 72 L 0 72 Z" fill="url(#gB)"></path>
                 <path d=${pathB} fill="none" stroke="#60A5FA" stroke-width="2.5" stroke-linecap="round"></path>
               `

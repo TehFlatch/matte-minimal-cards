@@ -37,7 +37,11 @@ export class MatteControlTile extends LitElement {
         gap: 10px;
         cursor: pointer;
         user-select: none;
-        transition: all 0.15s ease;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) ease;
       }
       .tile:active {
         transform: scale(0.98);
@@ -53,6 +57,11 @@ export class MatteControlTile extends LitElement {
         background: var(--mm-icon-bg);
         color: var(--mm-icon-color);
         --mdc-icon-size: 18px;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
       }
       .text {
         min-width: 0;
@@ -74,6 +83,7 @@ export class MatteControlTile extends LitElement {
         color: var(--mm-muted);
         text-transform: capitalize;
         line-height: 1.2;
+        transition: color var(--mm-dur) ease;
       }
     `,
   ];
@@ -163,7 +173,7 @@ export class MatteControlTile extends LitElement {
       <div
         class="tile"
         style=${isOn
-          ? `border-color:${accent.border};background:color-mix(in srgb, ${accent.hex} 6%, var(--mm-bg));`
+          ? `border-color:${accent.border};background:color-mix(in srgb, ${accent.hex} 6%, var(--mm-bg));box-shadow:0 0 16px color-mix(in srgb, ${accent.hex} 18%, transparent);`
           : ""}
         @click=${this._handleTap}
         @contextmenu=${this._handleContext}

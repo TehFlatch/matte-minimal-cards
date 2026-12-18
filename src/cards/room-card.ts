@@ -41,7 +41,11 @@ export class MatteRoomCard extends LitElement {
         align-items: flex-start;
         cursor: pointer;
         user-select: none;
-        transition: border-color 0.15s ease, transform 0.12s ease;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) ease;
       }
       .card.horizontal {
         height: auto;
@@ -67,6 +71,10 @@ export class MatteRoomCard extends LitElement {
         color: var(--mm-icon-color);
         --mdc-icon-size: 22px;
         margin-bottom: 12px;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
       }
       .card.horizontal .icon-circle {
         width: 40px;
@@ -105,6 +113,10 @@ export class MatteRoomCard extends LitElement {
         display: inline-block;
         align-self: flex-start;
         line-height: 1.2;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
       }
       .badge.muted {
         padding: 4px 0;
@@ -261,7 +273,10 @@ export class MatteRoomCard extends LitElement {
         class="card ${horizontal ? 'horizontal' : ''}"
         @click=${() => navigateTo(this._config.navigation_path)}
       >
-        <div class="icon-circle" style="background:${iconBg};color:${iconColor};">
+        <div
+          class="icon-circle"
+          style="background:${iconBg};color:${iconColor};${status.color ? `box-shadow:0 0 14px ${status.bg};` : ''}"
+        >
           <ha-icon .icon=${this._config.icon || 'mdi:home'}></ha-icon>
         </div>
 
@@ -275,7 +290,7 @@ export class MatteRoomCard extends LitElement {
                   ? html`
                       <span
                         class="badge ${status.color ? '' : 'muted'}"
-                        style=${status.color ? `background:${status.bg};color:${status.color};` : ''}
+                        style=${status.color ? `background:${status.bg};color:${status.color};box-shadow:0 0 10px ${status.bg};` : ''}
                       >
                         ${status.label}
                       </span>

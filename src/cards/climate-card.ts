@@ -1,6 +1,14 @@
 import { LitElement, html, css } from "lit";
 import { matteTokens } from "../styles/tokens";
-import { fireMoreInfo, HomeAssistant } from "../types";
+import {
+  ColorValue,
+  fireMoreInfo,
+  HomeAssistant,
+  interpolateRgb,
+  parseRgb,
+  rgba,
+  rgbToHex,
+} from "../types";
 
 export interface MatteClimateCardConfig {
   type: string;
@@ -12,7 +20,12 @@ export interface MatteClimateCardConfig {
   step?: number;
   power_entity?: string;
   switches?: string[];
+  cold_color?: ColorValue;
+  hot_color?: ColorValue;
 }
+
+const DEFAULT_COLD_RGB: [number, number, number] = [56, 189, 248];
+const DEFAULT_HOT_RGB: [number, number, number] = [245, 158, 11];
 
 export class MatteClimateCard extends LitElement {
   static properties = {
@@ -42,6 +55,10 @@ export class MatteClimateCard extends LitElement {
         display: flex;
         flex-direction: column;
         gap: 14px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
       }
       .header {
         display: flex;
@@ -58,6 +75,11 @@ export class MatteClimateCard extends LitElement {
         justify-content: center;
         flex-shrink: 0;
         --mdc-icon-size: 20px;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
       }
       .title-wrap {
         flex: 1;
@@ -71,16 +93,19 @@ export class MatteClimateCard extends LitElement {
       .sub {
         font-size: 13px;
         color: var(--mm-muted);
+        transition: color var(--mm-dur) var(--mm-ease);
       }
       .right-status {
         font-size: 13px;
         color: var(--mm-muted);
         white-space: nowrap;
+        transition: color var(--mm-dur) var(--mm-ease);
       }
       .big-temp {
         font-size: 24px;
         font-weight: 700;
         color: var(--mm-text);
+        transition: color var(--mm-dur) var(--mm-ease);
       }
       .slider-wrap {
         position: relative;
@@ -94,16 +119,64 @@ export class MatteClimateCard extends LitElement {
         font-weight: 600;
         white-space: nowrap;
         pointer-events: none;
+        transition:
+          left var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur-glow) ease,
+          opacity var(--mm-dur) var(--mm-ease),
+          transform var(--mm-dur) var(--mm-ease),
+          text-shadow var(--mm-dur-glow) ease;
+      }
+      .bubble.hidden {
+        opacity: 0;
+        transform: translateX(-50%) translateY(4px) scale(0.85);
+      }
+      .slider-track-wrap {
+        position: relative;
+        height: 20px;
+        display: flex;
+        align-items: center;
+      }
+      .slider-track {
+        position: relative;
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--mm-track);
+        transition: background var(--mm-dur) var(--mm-ease);
+      }
+      .slider-fill {
+        position: absolute;
+        inset: 0 auto 0 0;
+        border-radius: 999px;
+        pointer-events: none;
+        transition:
+          width var(--mm-dur) var(--mm-ease),
+          background var(--mm-dur-glow) ease,
+          box-shadow var(--mm-dur-glow) ease,
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .slider-wrap.dragging .bubble,
+      .slider-wrap.dragging .slider-fill {
+        transition:
+          color var(--mm-dur-fast) ease,
+          background var(--mm-dur-fast) ease,
+          box-shadow var(--mm-dur-fast) ease,
+          opacity var(--mm-dur) var(--mm-ease);
       }
       input[type="range"] {
         -webkit-appearance: none;
         appearance: none;
+        position: absolute;
+        inset: 0;
         width: 100%;
-        height: 4px;
-        border-radius: 999px;
+        height: 100%;
+        background: transparent;
         outline: none;
         margin: 0;
         cursor: pointer;
+      }
+      input[type="range"]:disabled {
+        cursor: default;
       }
       input[type="range"]::-webkit-slider-thumb {
         -webkit-appearance: none;
@@ -111,13 +184,51 @@ export class MatteClimateCard extends LitElement {
         height: 16px;
         border-radius: 50%;
         background: var(--thumb-color, #f59e0b);
-        box-shadow: 0 0 10px var(--thumb-color, #f59e0b);
+        box-shadow:
+          0 0 10px var(--thumb-color, #f59e0b),
+          0 0 20px var(--thumb-glow, rgba(245, 158, 11, 0.55));
         border: none;
+        transition:
+          background var(--mm-dur-glow) ease,
+          box-shadow var(--mm-dur-glow) ease,
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      input[type="range"]:not(:disabled):hover::-webkit-slider-thumb {
+        transform: scale(1.12);
+      }
+      input[type="range"]:not(:disabled):active::-webkit-slider-thumb {
+        transform: scale(1.2);
+      }
+      input[type="range"].hidden-thumb::-webkit-slider-thumb {
+        opacity: 0;
+        transform: scale(0.5);
+        box-shadow: none;
+      }
+      input[type="range"]::-moz-range-thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--thumb-color, #f59e0b);
+        box-shadow:
+          0 0 10px var(--thumb-color, #f59e0b),
+          0 0 20px var(--thumb-glow, rgba(245, 158, 11, 0.55));
+        border: none;
+        transition:
+          background var(--mm-dur-glow) ease,
+          box-shadow var(--mm-dur-glow) ease,
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      input[type="range"].hidden-thumb::-moz-range-thumb {
+        opacity: 0;
+        transform: scale(0.5);
+        box-shadow: none;
       }
       .range-labels {
         display: flex;
         justify-content: space-between;
-        margin-top: 6px;
+        margin-top: 4px;
         font-size: 12px;
         color: var(--mm-muted);
       }
@@ -140,6 +251,15 @@ export class MatteClimateCard extends LitElement {
         font-weight: 600;
         cursor: pointer;
         --mdc-icon-size: 15px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .mode-btn:active {
+        transform: scale(0.96);
       }
       .switches {
         display: grid;
@@ -155,10 +275,19 @@ export class MatteClimateCard extends LitElement {
         background: var(--mm-bg-inner);
         border: 1px solid rgba(255, 255, 255, 0.07);
         cursor: pointer;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .sw-tile:active {
+        transform: scale(0.97);
       }
       .sw-tile.on {
         border-color: rgba(56, 189, 248, 0.45);
         background: rgba(56, 189, 248, 0.1);
+        box-shadow: 0 0 14px rgba(56, 189, 248, 0.18);
       }
       .sw-icon {
         width: 30px;
@@ -170,10 +299,15 @@ export class MatteClimateCard extends LitElement {
         align-items: center;
         justify-content: center;
         --mdc-icon-size: 16px;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
       }
       .sw-tile.on .sw-icon {
         background: rgba(56, 189, 248, 0.2);
         color: #38bdf8;
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
       }
       .sw-name {
         font-size: 13px;
@@ -185,6 +319,7 @@ export class MatteClimateCard extends LitElement {
         font-size: 11px;
         color: var(--mm-muted);
         text-transform: capitalize;
+        transition: color var(--mm-dur) var(--mm-ease);
       }
       .sw-tile.on .sw-state {
         color: #38bdf8;
@@ -240,12 +375,22 @@ export class MatteClimateCard extends LitElement {
           name: "switches",
           selector: { entity: { domain: "switch", multiple: true } },
         },
+        {
+          name: "cold_color",
+          selector: { color_rgb: {} },
+        },
+        {
+          name: "hot_color",
+          selector: { color_rgb: {} },
+        },
       ],
       computeLabel: (s: { name: string }) => {
         const map: Record<string, string> = {
           entity: "Climate or Water Heater Entity",
           power_entity: "Optional Power Sensor (Water Heater)",
           switches: "Optional Nested Switches (2×2 Grid)",
+          cold_color: "Cold Color (Low Temperature)",
+          hot_color: "Hot Color (High Temperature)",
         };
         return map[s.name] ?? s.name;
       },
@@ -284,32 +429,66 @@ export class MatteClimateCard extends LitElement {
     const max = this._config.max_temp ?? (isWaterHeater ? 75 : 28);
     const step = this._config.step ?? (isWaterHeater ? 1 : 0.5);
 
-    const target =
-      this._draftTemp ?? Number(entity.attributes.temperature ?? min);
-    const clamped = Math.min(max, Math.max(min, target));
-    const pct = ((clamped - min) / (max - min)) * 100;
-    const curr = Number(entity.attributes.current_temperature ?? 0);
+    const rawTarget = entity.attributes.temperature;
+    const hasTargetTemp =
+      rawTarget !== null &&
+      rawTarget !== undefined &&
+      rawTarget !== "" &&
+      !Number.isNaN(Number(rawTarget));
 
     const isCool = entity.state === "cool";
-    const isOff = entity.state === "off";
-    const accent = isWaterHeater
-      ? "#38BDF8"
-      : isCool
-        ? "#60A5FA"
-        : isOff
-          ? "#6B7280"
-          : "#F59E0B";
-    const track = isWaterHeater
-      ? `linear-gradient(to right, #F59E0B 0%, #38BDF8 ${pct}%, var(--mm-track) ${pct}%, var(--mm-track) 100%)`
-      : `linear-gradient(to right, ${accent} 0%, ${accent} ${pct}%, var(--mm-track) ${pct}%, var(--mm-track) 100%)`;
+    const isOff =
+      entity.state === "off" ||
+      entity.state === "unavailable" ||
+      entity.state === "unknown";
+    const showTempSetting = !isOff && (this._draftTemp !== null || hasTargetTemp);
+
+    const target = this._draftTemp ?? (hasTargetTemp ? Number(rawTarget) : min);
+    const clamped = Math.min(max, Math.max(min, target));
+    const span = max - min || 1;
+    const pct = ((clamped - min) / span) * 100;
+
+    const rawCurr = entity.attributes.current_temperature;
+    const hasCurr =
+      rawCurr !== null &&
+      rawCurr !== undefined &&
+      rawCurr !== "" &&
+      !Number.isNaN(Number(rawCurr));
+    const curr = hasCurr ? Number(rawCurr) : null;
+
+    const coldRgb = parseRgb(this._config.cold_color, DEFAULT_COLD_RGB);
+    const hotRgb = parseRgb(this._config.hot_color, DEFAULT_HOT_RGB);
+    const coldHex = rgbToHex(coldRgb);
+    const hotHex = rgbToHex(hotRgb);
+    const activeRgb = interpolateRgb(coldRgb, hotRgb, pct / 100);
+    const activeHex = rgbToHex(activeRgb);
+
+    const accent = isOff
+      ? "#6B7280"
+      : isWaterHeater
+        ? activeHex
+        : isCool
+          ? coldHex
+          : hotHex;
+    const iconGlow = isOff
+      ? "none"
+      : isWaterHeater
+        ? `0 0 14px ${rgba(activeRgb, 0.32)}`
+        : isCool
+          ? `0 0 14px ${rgba(coldRgb, 0.35)}`
+          : `0 0 14px ${rgba(hotRgb, 0.35)}`;
+
+    const fillStyle = showTempSetting
+      ? `width:${pct}%;opacity:1;background:linear-gradient(to right, ${coldHex} 0%, ${activeHex} 100%);box-shadow:0 0 12px ${rgba(activeRgb, 0.6)}, 0 0 24px ${rgba(activeRgb, 0.3)};`
+      : "width:0%;opacity:0;box-shadow:none;";
 
     const iconBg = isWaterHeater
-      ? "linear-gradient(135deg, rgba(56,189,248,0.22), rgba(245,158,11,0.22))"
-      : isCool
-        ? "rgba(96,165,250,0.18)"
-        : isOff
-          ? "rgba(255,255,255,0.06)"
-          : "rgba(245,158,11,0.18)";
+      ? `linear-gradient(135deg, ${rgba(coldRgb, 0.22)}, ${rgba(hotRgb, 0.22)})`
+      : isOff
+        ? "rgba(255,255,255,0.06)"
+        : isCool
+          ? rgba(coldRgb, 0.18)
+          : rgba(hotRgb, 0.18);
 
     const powerVal = this._config.power_entity
       ? Number(this.hass.states[this._config.power_entity]?.state || 0)
@@ -329,17 +508,19 @@ export class MatteClimateCard extends LitElement {
         id: "heat",
         label: "Heat",
         icon: "mdi:fire",
-        col: "#F59E0B",
-        bg: "rgba(245,158,11,0.18)",
-        bdr: "rgba(245,158,11,0.45)",
+        col: hotHex,
+        bg: rgba(hotRgb, 0.18),
+        bdr: rgba(hotRgb, 0.45),
+        glow: rgba(hotRgb, 0.28),
       },
       {
         id: "cool",
         label: "Cool",
         icon: "mdi:snowflake",
-        col: "#60A5FA",
-        bg: "rgba(96,165,250,0.18)",
-        bdr: "rgba(96,165,250,0.45)",
+        col: coldHex,
+        bg: rgba(coldRgb, 0.18),
+        bdr: rgba(coldRgb, 0.45),
+        glow: rgba(coldRgb, 0.28),
       },
       {
         id: thirdMode,
@@ -348,6 +529,7 @@ export class MatteClimateCard extends LitElement {
         col: "#38BDF8",
         bg: "rgba(56,189,248,0.18)",
         bdr: "rgba(56,189,248,0.45)",
+        glow: "rgba(56,189,248,0.28)",
       },
       {
         id: "off",
@@ -356,6 +538,7 @@ export class MatteClimateCard extends LitElement {
         col: "#F3F4F6",
         bg: "rgba(255,255,255,0.12)",
         bdr: "rgba(255,255,255,0.25)",
+        glow: "rgba(255,255,255,0.14)",
       },
     ];
 
@@ -367,7 +550,7 @@ export class MatteClimateCard extends LitElement {
         >
           <div
             class="icon-circle"
-            style="background:${iconBg};color:${accent};"
+            style="background:${iconBg};color:${accent};box-shadow:${iconGlow};"
           >
             <ha-icon
               .icon=${this._config.icon ||
@@ -396,26 +579,42 @@ export class MatteClimateCard extends LitElement {
               : ""}
           </div>
           ${isWaterHeater
-            ? html`<div class="big-temp">${curr.toFixed(1)}°C</div>`
+            ? curr !== null
+              ? html`<div class="big-temp">${curr.toFixed(1)}°C</div>`
+              : ""
             : html`<div class="right-status">
-                ${actionLabel} · ${curr.toFixed(1)}°C
+                ${curr !== null
+                  ? `${actionLabel} · ${curr.toFixed(1)}°C`
+                  : actionLabel}
               </div>`}
         </div>
 
-        <div class="slider-wrap">
-          <div class="bubble" style="left:${pct}%;color:${accent};">
-            ${step < 1 ? target.toFixed(1) : Math.round(target)}°C
+        <div class="slider-wrap ${this._draftTemp !== null ? "dragging" : ""}">
+          <div
+            class="bubble ${showTempSetting ? "" : "hidden"}"
+            style="left:${pct}%;color:${activeHex};text-shadow:0 0 10px ${rgba(activeRgb, 0.45)};"
+          >
+            ${showTempSetting
+              ? `${step < 1 ? target.toFixed(1) : Math.round(target)}°C`
+              : ""}
           </div>
-          <input
-            type="range"
-            min=${min}
-            max=${max}
-            step=${step}
-            .value=${String(clamped)}
-            style="background:${track};--thumb-color:${accent};"
-            @input=${this._onInput}
-            @change=${this._onChange}
-          />
+          <div class="slider-track-wrap">
+            <div class="slider-track">
+              <div class="slider-fill" style=${fillStyle}></div>
+            </div>
+            <input
+              type="range"
+              class=${showTempSetting ? "" : "hidden-thumb"}
+              ?disabled=${!showTempSetting}
+              min=${min}
+              max=${max}
+              step=${step}
+              .value=${String(clamped)}
+              style="--thumb-color:${activeHex};--thumb-glow:${rgba(activeRgb, 0.55)};"
+              @input=${this._onInput}
+              @change=${this._onChange}
+            />
+          </div>
           <div class="range-labels">
             <span>${min}°C</span>
             <span>${max}°C</span>
@@ -431,7 +630,7 @@ export class MatteClimateCard extends LitElement {
                     <div
                       class="mode-btn"
                       style=${active
-                        ? `background:${m.bg};border-color:${m.bdr};color:${m.col};`
+                        ? `background:${m.bg};border-color:${m.bdr};color:${m.col};box-shadow:0 0 14px ${m.glow};`
                         : ""}
                       @click=${() => this._setMode(m.id)}
                     >

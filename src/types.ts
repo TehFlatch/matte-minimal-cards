@@ -39,3 +39,73 @@ export const ACCENTS: Record<string, { hex: string; bg: string; border: string }
   green: { hex: '#34D399', bg: 'rgba(52, 211, 153, 0.16)', border: 'rgba(52, 211, 153, 0.40)' },
   red: { hex: '#F87171', bg: 'rgba(248, 113, 113, 0.18)', border: 'rgba(248, 113, 113, 0.45)' },
 };
+
+export type ColorValue = string | [number, number, number];
+
+function clampChannel(n: number): number {
+  return Math.min(255, Math.max(0, Math.round(n)));
+}
+
+/** Parse an RGB tuple, hex string (#RGB/#RRGGBB), or rgb(...) string into [r, g, b]. */
+export function parseRgb(
+  color: ColorValue | undefined,
+  fallback: [number, number, number],
+): [number, number, number] {
+  if (Array.isArray(color) && color.length >= 3) {
+    const [r, g, b] = color.map(Number);
+    if (![r, g, b].some(Number.isNaN)) {
+      return [clampChannel(r), clampChannel(g), clampChannel(b)];
+    }
+  }
+  if (typeof color === 'string') {
+    const s = color.trim();
+    const hex3 = /^#([0-9a-f]{3})$/i.exec(s);
+    if (hex3) {
+      const [r, g, b] = hex3[1].split('').map((c) => parseInt(c + c, 16));
+      return [r, g, b];
+    }
+    const hex6 = /^#([0-9a-f]{6})$/i.exec(s);
+    if (hex6) {
+      const h = hex6[1];
+      return [
+        parseInt(h.slice(0, 2), 16),
+        parseInt(h.slice(2, 4), 16),
+        parseInt(h.slice(4, 6), 16),
+      ];
+    }
+    const rgbMatch = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(s);
+    if (rgbMatch) {
+      return [
+        clampChannel(Number(rgbMatch[1])),
+        clampChannel(Number(rgbMatch[2])),
+        clampChannel(Number(rgbMatch[3])),
+      ];
+    }
+  }
+  return fallback;
+}
+
+/** Convert an [r, g, b] tuple to a #RRGGBB hex string. */
+export function rgbToHex([r, g, b]: [number, number, number]): string {
+  const toHex = (v: number) => clampChannel(v).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+/** Format an [r, g, b] tuple with alpha as an rgba() CSS string. */
+export function rgba([r, g, b]: [number, number, number], alpha: number): string {
+  return `rgba(${clampChannel(r)}, ${clampChannel(g)}, ${clampChannel(b)}, ${alpha})`;
+}
+
+/** Linearly interpolate between two [r, g, b] tuples by t clamped to [0, 1]. */
+export function interpolateRgb(
+  a: [number, number, number],
+  b: [number, number, number],
+  t: number,
+): [number, number, number] {
+  const k = Math.min(1, Math.max(0, t));
+  return [
+    clampChannel(a[0] + (b[0] - a[0]) * k),
+    clampChannel(a[1] + (b[1] - a[1]) * k),
+    clampChannel(a[2] + (b[2] - a[2]) * k),
+  ];
+}

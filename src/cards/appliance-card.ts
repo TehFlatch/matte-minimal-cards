@@ -38,6 +38,10 @@ export class MatteApplianceCard extends LitElement {
         display: flex;
         flex-direction: column;
         gap: 12px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
       }
       .top {
         display: flex;
@@ -56,6 +60,10 @@ export class MatteApplianceCard extends LitElement {
         justify-content: center;
         flex-shrink: 0;
         --mdc-icon-size: 20px;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
       }
       .info {
         flex: 1;
@@ -70,22 +78,28 @@ export class MatteApplianceCard extends LitElement {
         font-size: 13px;
         color: var(--mm-muted);
         text-transform: capitalize;
+        transition: color var(--mm-dur) var(--mm-ease);
       }
       .pct {
         font-size: 22px;
         font-weight: 700;
+        transition: color var(--mm-dur) var(--mm-ease);
       }
       .track {
         width: 100%;
         height: 10px;
         border-radius: 999px;
         background: var(--mm-border);
-        overflow: hidden;
+        position: relative;
+        transition: background var(--mm-dur) var(--mm-ease);
       }
       .fill {
         height: 100%;
         border-radius: 999px;
-        transition: width 0.4s ease;
+        transition:
+          width 0.45s var(--mm-ease),
+          background var(--mm-dur) ease,
+          box-shadow var(--mm-dur-glow) ease;
       }
       .idle-note {
         font-size: 12px;
@@ -105,10 +119,20 @@ export class MatteApplianceCard extends LitElement {
         font-size: 12px;
         font-weight: 500;
         cursor: pointer;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .pill:active {
+        transform: scale(0.96);
       }
       .pill.on {
         border-color: rgba(96, 165, 250, 0.45);
         color: var(--mm-text);
+        box-shadow: 0 0 12px rgba(96, 165, 250, 0.25);
       }
     `,
   ];
@@ -209,7 +233,7 @@ export class MatteApplianceCard extends LitElement {
           <div
             class="icon-circle"
             style=${showBar
-              ? `background:${accent.bg};color:${accent.hex};`
+              ? `background:${accent.bg};color:${accent.hex};box-shadow:0 0 14px ${accent.bg};`
               : ""}
           >
             <ha-icon
@@ -236,7 +260,7 @@ export class MatteApplianceCard extends LitElement {
               <div class="track">
                 <div
                   class="fill"
-                  style="width:${pct}%;background:${accent.hex};box-shadow:0 0 12px ${accent.bg};"
+                  style="width:${pct}%;background:${accent.hex};box-shadow:0 0 12px color-mix(in srgb, ${accent.hex} 65%, transparent), 0 0 22px ${accent.bg};"
                 ></div>
               </div>
             `

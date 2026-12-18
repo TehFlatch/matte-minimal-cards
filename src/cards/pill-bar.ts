@@ -48,17 +48,36 @@ export class MattePillBar extends LitElement {
         cursor: pointer;
         user-select: none;
         --mdc-icon-size: 16px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .pill:active {
+        transform: scale(0.96);
+      }
+      .pill ha-icon {
+        transition:
+          color var(--mm-dur) var(--mm-ease),
+          filter var(--mm-dur-glow) var(--mm-ease);
       }
       .pill.highlight {
         background: rgba(59, 130, 246, 0.2);
         border-color: rgba(96, 165, 250, 0.65);
         color: #eff6ff;
+        box-shadow: 0 0 12px rgba(96, 165, 250, 0.28);
       }
     `,
   ];
 
   setConfig(config: MattePillBarConfig) {
-    this._config = { entities: [], active_only_entities: [], ...config };
+    this._config = {
+      ...config,
+      entities: config.entities ?? [],
+      active_only_entities: config.active_only_entities ?? [],
+    };
   }
 
   getGridOptions() {
