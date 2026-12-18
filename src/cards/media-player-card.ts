@@ -65,6 +65,7 @@ export class MatteMediaPlayerCard extends LitElement {
     matteTokens,
     css`
       .card {
+        height: 100%;
         background: var(--mm-bg);
         border: 1px solid var(--mm-border);
         border-radius: 18px;

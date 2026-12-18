@@ -32,7 +32,7 @@ export class MatteControlTile extends LitElement {
         background: var(--mm-bg);
         border: 1px solid var(--mm-border);
         border-radius: 18px;
-        padding: 8px 16px;
+        padding: 7px 16px;
         display: flex;
         align-items: center;
         gap: 12px;

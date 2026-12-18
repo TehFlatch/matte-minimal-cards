@@ -52,6 +52,7 @@ export class MatteWaterHeaterCard extends LitElement {
     matteTokens,
     css`
       .card {
+        height: 100%;
         background: var(--mm-bg);
         border: 1px solid var(--mm-border);
         border-radius: 18px;
@@ -581,7 +582,7 @@ export class MatteWaterHeaterCard extends LitElement {
                   const on = sw.state === "on";
                   const shortName = (
                     sw.attributes.friendly_name || swId
-                  ).replace(/^Electric Water Heater\s+/i, "");
+                  ).replace(/^(?:Electric\s+)?Water Heater\s+/i, "");
                   return html`
                     <div
                       class="sw-tile ${on ? "on" : ""}"

@@ -47,6 +47,7 @@ export class MatteFanCard extends LitElement {
     matteTokens,
     css`
       .card {
+        height: 100%;
         background: var(--mm-bg);
         border: 1px solid var(--mm-border);
         border-radius: 18px;
@@ -59,6 +60,12 @@ export class MatteFanCard extends LitElement {
           background var(--mm-dur) var(--mm-ease),
           border-color var(--mm-dur) var(--mm-ease),
           box-shadow var(--mm-dur-glow) var(--mm-ease);
+      }
+      .card.compact {
+        min-height: 56px;
+        padding: 7px 16px;
+        justify-content: center;
+        gap: 0;
       }
       .header {
         display: flex;
@@ -107,6 +114,9 @@ export class MatteFanCard extends LitElement {
       .title-wrap {
         flex: 1;
         min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
       }
       .title {
         font-size: 15px;
@@ -123,6 +133,14 @@ export class MatteFanCard extends LitElement {
         text-transform: capitalize;
         line-height: 1.25;
         transition: color var(--mm-dur) var(--mm-ease);
+      }
+      .card.compact .title {
+        font-size: 14px;
+        line-height: 1.2;
+      }
+      .card.compact .sub {
+        font-size: 12px;
+        line-height: 1.2;
       }
       .right-pct {
         font-size: 14px;
@@ -324,7 +342,13 @@ export class MatteFanCard extends LitElement {
   }
 
   getGridOptions() {
-    return { columns: 12, rows: 'auto' as const, min_columns: 6 };
+    const compact =
+      this._config?.show_percentage === false &&
+      this._config?.show_oscillate === false &&
+      this._config?.show_direction === false;
+    return compact
+      ? { columns: 6, rows: 1, min_columns: 6, min_rows: 1 }
+      : { columns: 12, rows: 'auto' as const, min_columns: 6 };
   }
 
   static getStubConfig(): MatteFanCardConfig {
@@ -524,10 +548,11 @@ export class MatteFanCard extends LitElement {
     const currentPreset = entity.attributes.preset_mode;
 
     const showPills = hasOscillate || hasDirection || presetModes.length > 0;
+    const compact = !showPercentage && !showPills;
 
     return html`
       <div
-        class="card"
+        class="card ${compact ? 'compact' : ''}"
         style=${cardStyle}
         @contextmenu=${this._handleContext}
       >

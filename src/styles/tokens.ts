@@ -16,7 +16,8 @@ export const matteTokens = css`
     --mm-dur: 0.35s;
     --mm-dur-glow: 0.45s;
     display: block;
-    height: auto;
+    width: 100%;
+    height: 100%;
     box-sizing: border-box;
     font-family: var(--ha-font-family-body, system-ui, -apple-system, sans-serif);
   }

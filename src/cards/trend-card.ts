@@ -35,6 +35,10 @@ export class MatteTrendCard extends LitElement {
     matteTokens,
     css`
       .card {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
         background: var(--mm-bg);
         border: 1px solid var(--mm-border);
         border-radius: 18px;

@@ -48,13 +48,13 @@ export class MatteRoomCard extends LitElement {
           transform var(--mm-dur-fast) ease;
       }
       .card.horizontal {
-        height: auto;
+        height: 100%;
         min-height: 56px;
         flex-direction: row;
         align-items: center;
         justify-content: flex-start;
         gap: 12px;
-        padding: 12px 16px;
+        padding: 7px 16px;
         border-radius: 18px;
       }
       .card:active {

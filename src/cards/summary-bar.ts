@@ -20,6 +20,8 @@ export class MatteSummaryBar extends LitElement {
     matteTokens,
     css`
       .bar {
+        height: 100%;
+        align-items: center;
         display: grid;
         background: var(--mm-bg);
         border: 1px solid var(--mm-border);

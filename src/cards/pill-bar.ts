@@ -20,8 +20,12 @@ export class MattePillBar extends LitElement {
   static styles = [
     matteTokens,
     css`
+      :host {
+        height: auto;
+      }
       .row {
         display: flex;
+        align-items: center;
         flex-wrap: nowrap;
         gap: 8px;
         overflow-x: auto;
