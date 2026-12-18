@@ -1,6 +1,7 @@
 import { LitElement, html, svg, css } from 'lit';
 import { matteTokens } from '../styles/tokens';
-import { HomeAssistant } from '../types';
+import { ActionConfig, HomeAssistant } from '../types';
+import { ActionGestureController, executeAction } from '../utils/actions';
 
 export interface MatteTrendCardConfig {
   type: string;
@@ -9,6 +10,9 @@ export interface MatteTrendCardConfig {
   secondary_entity?: string;
   secondary_label?: string;
   hours?: number;
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
 }
 
 export class MatteTrendCard extends LitElement {
@@ -25,10 +29,50 @@ export class MatteTrendCard extends LitElement {
   declare private _seriesB: number[];
   private _lastFetch = 0;
 
+  private _gesture = new ActionGestureController({
+    onTap: () => {
+      if (!this.hass || !this._config) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.tap_action ?? { action: 'more-info' },
+        this._config.primary_entity,
+        'light',
+      );
+    },
+    onHold: () => {
+      if (!this.hass || !this._config) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.hold_action ?? { action: 'more-info' },
+        this._config.primary_entity,
+        'light',
+      );
+    },
+    onDoubleTap: () => {
+      if (!this.hass || !this._config?.double_tap_action) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.double_tap_action,
+        this._config.primary_entity,
+        'light',
+      );
+    },
+    hasDoubleTap: () =>
+      Boolean(this._config?.double_tap_action && this._config.double_tap_action.action !== 'none'),
+  });
+
   constructor() {
     super();
     this._seriesA = [];
     this._seriesB = [];
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._gesture.clear();
   }
 
   static styles = [
@@ -44,10 +88,20 @@ export class MatteTrendCard extends LitElement {
         border-radius: 18px;
         padding: 16px;
         box-sizing: border-box;
+        cursor: pointer;
+        user-select: none;
+        outline: none;
         transition:
           background var(--mm-dur) var(--mm-ease),
           border-color var(--mm-dur) var(--mm-ease),
-          box-shadow var(--mm-dur-glow) var(--mm-ease);
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .card:active {
+        transform: scale(0.99);
+      }
+      .card:focus-visible {
+        box-shadow: 0 0 0 2px var(--mm-border);
       }
       .legend {
         display: flex;
@@ -130,7 +184,23 @@ export class MatteTrendCard extends LitElement {
         { name: 'secondary_entity', selector: { entity: { domain: 'sensor' } } },
         { name: 'secondary_label', selector: { text: {} } },
         { name: 'hours', selector: { number: { min: 6, max: 72, mode: 'box' } } },
+        { name: 'tap_action', selector: { ui_action: {} } },
+        { name: 'hold_action', selector: { ui_action: {} } },
+        { name: 'double_tap_action', selector: { ui_action: {} } },
       ],
+      computeLabel: (s: { name: string }) => {
+        const labels: Record<string, string> = {
+          primary_entity: 'Primary Entity',
+          primary_label: 'Primary Label',
+          secondary_entity: 'Secondary Entity',
+          secondary_label: 'Secondary Label',
+          hours: 'Hours',
+          tap_action: 'Tap Action',
+          hold_action: 'Hold Action',
+          double_tap_action: 'Double Tap Action',
+        };
+        return labels[s.name] ?? s.name;
+      },
     };
   }
 
@@ -205,7 +275,18 @@ export class MatteTrendCard extends LitElement {
     const pathB = this._buildSmoothPath(this._seriesB, 34, 66);
 
     return html`
-      <div class="card ${isUnavailable ? 'unavailable' : ''}">
+      <div
+        class="card ${isUnavailable ? 'unavailable' : ''}"
+        role="button"
+        tabindex="0"
+        @pointerdown=${this._gesture.onPointerDown}
+        @pointermove=${this._gesture.onPointerMove}
+        @pointercancel=${this._gesture.onPointerCancel}
+        @pointerup=${this._gesture.onPointerUp}
+        @click=${this._gesture.onClick}
+        @contextmenu=${this._gesture.onContextMenu}
+        @keydown=${this._gesture.onKeyDown}
+      >
         <div class="legend">
           ${eA
             ? html`<span>

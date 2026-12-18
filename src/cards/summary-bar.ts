@@ -1,10 +1,17 @@
 import { LitElement, html, css } from "lit";
 import { matteTokens } from "../styles/tokens";
-import { fireMoreInfo, HassEntity, HomeAssistant } from "../types";
+import { ActionConfig, HassEntity, HomeAssistant } from "../types";
+import { ActionGestureController, executeAction } from "../utils/actions";
+import { resolveSensorSeverity, ThresholdStop } from "../utils/thresholds";
 
 export interface MatteSummaryBarConfig {
   type: string;
   entities: string[];
+  auto_color?: boolean;
+  thresholds?: Record<string, ThresholdStop[]>;
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
 }
 
 export class MatteSummaryBar extends LitElement {
@@ -15,6 +22,13 @@ export class MatteSummaryBar extends LitElement {
 
   declare hass: HomeAssistant;
   declare private _config: MatteSummaryBarConfig;
+  private _gestures = new Map<string, ActionGestureController>();
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._gestures.forEach((g) => g.clear());
+    this._gestures.clear();
+  }
 
   static styles = [
     matteTokens,
@@ -40,12 +54,18 @@ export class MatteSummaryBar extends LitElement {
         justify-content: center;
         gap: 4px;
         cursor: pointer;
+        user-select: none;
+        outline: none;
         border-right: 1px solid var(--mm-border);
         padding: 2px 6px;
         --mdc-icon-size: 18px;
         transition:
           background var(--mm-dur-fast) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .cell:focus-visible {
+        border-radius: 10px;
+        box-shadow: inset 0 0 0 2px var(--mm-border);
       }
       .cell:active {
         transform: scale(0.97);
@@ -73,7 +93,11 @@ export class MatteSummaryBar extends LitElement {
   ];
 
   setConfig(config: MatteSummaryBarConfig) {
-    this._config = { ...config, entities: config.entities ?? [] };
+    this._config = {
+      auto_color: true,
+      ...config,
+      entities: config.entities ?? [],
+    };
   }
 
   getGridOptions() {
@@ -100,9 +124,67 @@ export class MatteSummaryBar extends LitElement {
           required: true,
           selector: { entity: { multiple: true } },
         },
+        { name: "auto_color", selector: { boolean: {} } },
+        { name: "tap_action", selector: { ui_action: {} } },
+        { name: "hold_action", selector: { ui_action: {} } },
+        { name: "double_tap_action", selector: { ui_action: {} } },
       ],
-      computeLabel: () => "Summary Metrics (2–4 Sensors)",
+      computeLabel: (s: { name: string }) => {
+        const labels: Record<string, string> = {
+          entities: "Summary Metrics (2–4 Sensors)",
+          auto_color: "Auto Color",
+          tap_action: "Tap Action",
+          hold_action: "Hold Action",
+          double_tap_action: "Double Tap Action",
+        };
+        return labels[s.name] ?? s.name;
+      },
     };
+  }
+
+  private _getGesture(entityId: string): ActionGestureController {
+    let g = this._gestures.get(entityId);
+    if (!g) {
+      g = new ActionGestureController({
+        onTap: () => {
+          if (!this.hass || !this._config) return;
+          executeAction(
+            this,
+            this.hass,
+            this._config.tap_action ?? { action: "more-info" },
+            entityId,
+            "light",
+          );
+        },
+        onHold: () => {
+          if (!this.hass || !this._config) return;
+          executeAction(
+            this,
+            this.hass,
+            this._config.hold_action ?? { action: "more-info" },
+            entityId,
+            "light",
+          );
+        },
+        onDoubleTap: () => {
+          if (!this.hass || !this._config?.double_tap_action) return;
+          executeAction(
+            this,
+            this.hass,
+            this._config.double_tap_action,
+            entityId,
+            "light",
+          );
+        },
+        hasDoubleTap: () =>
+          Boolean(
+            this._config?.double_tap_action &&
+              this._config.double_tap_action.action !== "none",
+          ),
+      });
+      this._gestures.set(entityId, g);
+    }
+    return g;
   }
 
   private _renderCell(e: HassEntity) {
@@ -130,13 +212,44 @@ export class MatteSummaryBar extends LitElement {
       val = isUnavailable ? "Unavailable" : `${Number.isNaN(num) ? e.state : Math.round(num)}%`;
     }
 
+    const severity = !isUnavailable
+      ? resolveSensorSeverity(
+          e,
+          this._config.thresholds?.[e.entity_id],
+          this._config.auto_color !== false,
+        )
+      : null;
+    const isAlert =
+      severity?.level === "warning" || severity?.level === "critical";
+
+    const g = this._getGesture(e.entity_id);
     return html`
       <div
         class="cell ${isUnavailable ? "unavailable" : ""}"
-        @click=${() => fireMoreInfo(this, e.entity_id)}
+        role="button"
+        tabindex="0"
+        @pointerdown=${g.onPointerDown}
+        @pointermove=${g.onPointerMove}
+        @pointercancel=${g.onPointerCancel}
+        @pointerup=${g.onPointerUp}
+        @click=${g.onClick}
+        @contextmenu=${g.onContextMenu}
+        @keydown=${g.onKeyDown}
       >
-        <div class="top">${top}</div>
-        <div class="val">${val}</div>
+        <div
+          class="top"
+          style=${severity ? `color:${severity.hex};` : ""}
+        >
+          ${top}
+        </div>
+        <div
+          class="val"
+          style=${severity && isAlert
+            ? `color:${severity.hex};text-shadow:0 0 10px color-mix(in srgb, ${severity.hex} 35%, transparent);`
+            : ""}
+        >
+          ${val}
+        </div>
       </div>
     `;
   }

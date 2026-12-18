@@ -2,12 +2,20 @@ import { LitElement, html, css, PropertyValues } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
   ACCENTS,
-  fireMoreInfo,
+  ActionConfig,
   HomeAssistant,
+  interpolateRgb,
   parseRgb,
   rgba,
   rgbToHex,
+  SecondaryInfoMode,
 } from '../types';
+import {
+  ActionGestureController,
+  executeAction,
+  fireHaptic,
+  formatSecondaryInfo,
+} from '../utils/actions';
 
 export interface MatteLightCardConfig {
   type: string;
@@ -16,6 +24,11 @@ export interface MatteLightCardConfig {
   icon?: string;
   dimmable?: boolean;
   color_support?: boolean;
+  color_temp?: boolean;
+  secondary_info?: SecondaryInfoMode;
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
   accent?: string;
 }
 
@@ -36,6 +49,8 @@ const COLOR_PRESETS: ColorPreset[] = [
 ];
 
 const FALLBACK_AMBER_RGB: [number, number, number] = [245, 158, 11];
+const KELVIN_WARM_RGB: [number, number, number] = [255, 179, 71];
+const KELVIN_COOL_RGB: [number, number, number] = [207, 232, 255];
 
 function isSameRgb(a: [number, number, number], b: [number, number, number]): boolean {
   return Math.abs(a[0] - b[0]) <= 10 && Math.abs(a[1] - b[1]) <= 10 && Math.abs(a[2] - b[2]) <= 10;
@@ -48,21 +63,64 @@ export class MatteLightCard extends LitElement {
     _config: { state: true },
     _draftPct: { state: true },
     _draftRgb: { state: true },
+    _draftKelvin: { state: true },
+    _modeTab: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare private _config: MatteLightCardConfig;
   declare private _draftPct: number | null;
   declare private _draftRgb: [number, number, number] | null;
+  declare private _draftKelvin: number | null;
+  declare private _modeTab: 'color' | 'white' | null;
 
   private _isDragging = false;
+  private _isDraggingKelvin = false;
   private _lastEntityRef: unknown = null;
+  private _lastKelvinEntityRef: unknown = null;
   private _clearDraftTimer: number | null = null;
+  private _clearKelvinDraftTimer: number | null = null;
+  private _relativeTimer: number | null = null;
+
+  private _gesture = new ActionGestureController({
+    onTap: () => {
+      if (!this.hass || !this._config) return;
+      const entity = this.hass.states[this._config.entity];
+      const isUnavailable =
+        !entity || entity.state === 'unavailable' || entity.state === 'unknown';
+      const tapAction: ActionConfig = isUnavailable
+        ? { action: 'more-info' }
+        : (this._config.tap_action ?? { action: 'toggle' });
+      executeAction(this, this.hass, tapAction, this._config.entity, 'light');
+    },
+    onHold: () => {
+      if (!this.hass || !this._config) return;
+      const holdAction: ActionConfig = this._config.hold_action ?? { action: 'more-info' };
+      executeAction(this, this.hass, holdAction, this._config.entity, 'medium');
+    },
+    onDoubleTap: () => {
+      if (!this.hass || !this._config || !this._config.double_tap_action) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.double_tap_action,
+        this._config.entity,
+        'light',
+      );
+    },
+    hasDoubleTap: () =>
+      Boolean(
+        this._config?.double_tap_action &&
+          this._config.double_tap_action.action !== 'none',
+      ),
+  });
 
   constructor() {
     super();
     this._draftPct = null;
     this._draftRgb = null;
+    this._draftKelvin = null;
+    this._modeTab = null;
   }
 
   static styles = [
@@ -343,14 +401,78 @@ export class MatteLightCard extends LitElement {
         border: none;
         cursor: pointer;
       }
+      .mode-toggle {
+        display: inline-flex;
+        align-self: flex-start;
+        align-items: center;
+        gap: 2px;
+        padding: 3px;
+        border-radius: 999px;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+      }
+      .mode-btn {
+        border: none;
+        background: transparent;
+        color: var(--mm-muted);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1;
+        padding: 5px 12px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition:
+          background var(--mm-dur-fast) var(--mm-ease),
+          color var(--mm-dur-fast) var(--mm-ease),
+          box-shadow var(--mm-dur-fast) var(--mm-ease);
+      }
+      .mode-btn:hover {
+        color: var(--mm-text);
+      }
+      .mode-btn.active {
+        background: var(--mm-icon-bg);
+        color: var(--mm-text);
+        box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
+      }
+      .card.unavailable .mode-toggle {
+        pointer-events: none;
+      }
     `,
   ];
 
+  connectedCallback() {
+    super.connectedCallback();
+    this._syncRelativeTimer();
+  }
+
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._gesture.clear();
     if (this._clearDraftTimer !== null) {
       window.clearTimeout(this._clearDraftTimer);
       this._clearDraftTimer = null;
+    }
+    if (this._clearKelvinDraftTimer !== null) {
+      window.clearTimeout(this._clearKelvinDraftTimer);
+      this._clearKelvinDraftTimer = null;
+    }
+    if (this._relativeTimer !== null) {
+      window.clearInterval(this._relativeTimer);
+      this._relativeTimer = null;
+    }
+  }
+
+  private _syncRelativeTimer() {
+    const mode = this._config?.secondary_info;
+    const needsTicker = mode === 'last-changed' || mode === 'last-updated';
+    if (needsTicker && this.isConnected) {
+      if (this._relativeTimer === null) {
+        this._relativeTimer = window.setInterval(() => this.requestUpdate(), 30_000);
+      }
+    } else if (this._relativeTimer !== null) {
+      window.clearInterval(this._relativeTimer);
+      this._relativeTimer = null;
     }
   }
 
@@ -364,6 +486,15 @@ export class MatteLightCard extends LitElement {
     ) {
       this._draftPct = null;
     }
+    if (
+      !this._isDraggingKelvin &&
+      this._draftKelvin !== null &&
+      changedProps.has('hass') &&
+      this._config?.entity &&
+      this.hass?.states[this._config.entity] !== this._lastKelvinEntityRef
+    ) {
+      this._draftKelvin = null;
+    }
   }
 
   setConfig(config: MatteLightCardConfig) {
@@ -372,12 +503,18 @@ export class MatteLightCard extends LitElement {
       ...config,
       dimmable: config.dimmable ?? true,
       color_support: config.color_support ?? false,
+      color_temp: config.color_temp ?? false,
+      secondary_info: config.secondary_info || 'state',
       accent: config.accent || 'amber',
     };
+    this._syncRelativeTimer();
   }
 
   getGridOptions() {
-    const compact = this._config?.dimmable === false && !this._config?.color_support;
+    const compact =
+      this._config?.dimmable === false &&
+      !this._config?.color_support &&
+      !this._config?.color_temp;
     return compact
       ? { columns: 6, rows: 1, min_columns: 6, min_rows: 1 }
       : { columns: 12, rows: 'auto' as const, min_columns: 6 };
@@ -391,6 +528,8 @@ export class MatteLightCard extends LitElement {
       icon: 'mdi:lightbulb',
       dimmable: true,
       color_support: false,
+      color_temp: false,
+      secondary_info: 'state',
       accent: 'amber',
     };
   }
@@ -407,6 +546,16 @@ export class MatteLightCard extends LitElement {
         { name: 'icon', selector: { icon: {} } },
         { name: 'dimmable', selector: { boolean: {} } },
         { name: 'color_support', selector: { boolean: {} } },
+        { name: 'color_temp', selector: { boolean: {} } },
+        {
+          name: 'secondary_info',
+          selector: {
+            select: {
+              options: ['state', 'last-changed', 'last-updated', 'none'],
+              mode: 'dropdown',
+            },
+          },
+        },
         {
           name: 'accent',
           selector: {
@@ -416,6 +565,9 @@ export class MatteLightCard extends LitElement {
             },
           },
         },
+        { name: 'tap_action', selector: { ui_action: {} } },
+        { name: 'hold_action', selector: { ui_action: {} } },
+        { name: 'double_tap_action', selector: { ui_action: {} } },
       ],
       computeLabel: (s: { name: string }) => {
         const map: Record<string, string> = {
@@ -424,34 +576,16 @@ export class MatteLightCard extends LitElement {
           icon: 'Icon',
           dimmable: 'Dimmable (Brightness Slider)',
           color_support: 'Color Support (Swatches & Picker)',
+          color_temp: 'Color Temperature (Kelvin Slider)',
+          secondary_info: 'Secondary Info',
           accent: 'Accent Color',
+          tap_action: 'Tap Action',
+          hold_action: 'Hold Action',
+          double_tap_action: 'Double Tap Action',
         };
         return map[s.name] ?? s.name;
       },
     };
-  }
-
-  private _handleToggle() {
-    const entity = this.hass?.states[this._config.entity];
-    if (!entity || entity.state === 'unavailable' || entity.state === 'unknown') {
-      fireMoreInfo(this, this._config.entity);
-      return;
-    }
-    this.hass.callService('light', 'toggle', {
-      entity_id: this._config.entity,
-    });
-  }
-
-  private _handleHeaderKeydown(e: KeyboardEvent) {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      this._handleToggle();
-    }
-  }
-
-  private _handleContext(e: Event) {
-    e.preventDefault();
-    fireMoreInfo(this, this._config.entity);
   }
 
   private _onBrightnessInput(e: Event) {
@@ -473,14 +607,50 @@ export class MatteLightCard extends LitElement {
       this._clearDraftTimer = null;
     }, 1500);
 
+    fireHaptic(this, 'light');
     this.hass.callService('light', 'turn_on', {
       entity_id: this._config.entity,
       brightness_pct: pct,
     });
   }
 
+  private _onKelvinInput(e: Event) {
+    this._isDraggingKelvin = true;
+    this._draftKelvin = Number((e.target as HTMLInputElement).value);
+  }
+
+  private _onKelvinChange(e: Event, minK: number, maxK: number) {
+    const kelvin = Math.min(
+      maxK,
+      Math.max(minK, Math.round(Number((e.target as HTMLInputElement).value))),
+    );
+    this._isDraggingKelvin = false;
+    this._draftKelvin = kelvin;
+    this._lastKelvinEntityRef = this.hass?.states[this._config.entity] ?? null;
+
+    if (this._clearKelvinDraftTimer !== null) {
+      window.clearTimeout(this._clearKelvinDraftTimer);
+    }
+    this._clearKelvinDraftTimer = window.setTimeout(() => {
+      this._draftKelvin = null;
+      this._clearKelvinDraftTimer = null;
+    }, 1500);
+
+    fireHaptic(this, 'light');
+    this.hass.callService('light', 'turn_on', {
+      entity_id: this._config.entity,
+      color_temp_kelvin: kelvin,
+    });
+  }
+
+  private _setModeTab(tab: 'color' | 'white') {
+    this._modeTab = tab;
+    fireHaptic(this, 'selection');
+  }
+
   private _setRgbColor(rgb: [number, number, number]) {
     this._draftRgb = null;
+    fireHaptic(this, 'selection');
     this.hass.callService('light', 'turn_on', {
       entity_id: this._config.entity,
       rgb_color: rgb,
@@ -507,6 +677,13 @@ export class MatteLightCard extends LitElement {
     const isUnavailable = entity.state === 'unavailable' || entity.state === 'unknown';
     const dimmable = this._config.dimmable !== false;
     const colorSupport = Boolean(this._config.color_support);
+    const colorTemp = Boolean(this._config.color_temp);
+    const bothColorModes = colorSupport && colorTemp;
+    const activeTab: 'color' | 'white' = bothColorModes
+      ? (this._modeTab ?? (entity.attributes.color_mode === 'color_temp' ? 'white' : 'color'))
+      : colorTemp
+        ? 'white'
+        : 'color';
 
     const accentObj = ACCENTS[this._config.accent || 'amber'] || ACCENTS.amber;
     const accentRgb = parseRgb(accentObj.hex, FALLBACK_AMBER_RGB);
@@ -537,7 +714,26 @@ export class MatteLightCard extends LitElement {
         : 0;
     const pct = Math.min(100, Math.max(0, this._draftPct ?? entityPct));
 
-    const showSliderFill = isOn || this._draftPct !== null;
+    const rawMinK = Number(entity.attributes.min_color_temp_kelvin ?? 2000);
+    const rawMaxK = Number(entity.attributes.max_color_temp_kelvin ?? 6500);
+    const minK = !Number.isNaN(rawMinK) && rawMinK > 0 ? rawMinK : 2000;
+    const maxK = !Number.isNaN(rawMaxK) && rawMaxK > minK ? rawMaxK : Math.max(minK + 500, 6500);
+    const rawKelvin = entity.attributes.color_temp_kelvin;
+    const hasKelvin =
+      rawKelvin !== null &&
+      rawKelvin !== undefined &&
+      rawKelvin !== '' &&
+      !Number.isNaN(Number(rawKelvin));
+    const entityKelvin = hasKelvin
+      ? Math.min(maxK, Math.max(minK, Math.round(Number(rawKelvin))))
+      : Math.round((minK + maxK) / 2);
+    const kelvin = Math.min(maxK, Math.max(minK, Math.round(this._draftKelvin ?? entityKelvin)));
+    const kelvinPct = maxK > minK ? Math.min(100, Math.max(0, ((kelvin - minK) / (maxK - minK)) * 100)) : 0;
+    const kelvinRgb = interpolateRgb(KELVIN_WARM_RGB, KELVIN_COOL_RGB, kelvinPct / 100);
+    const kelvinHex = rgbToHex(kelvinRgb);
+
+    const showSliderFill = !isUnavailable && (isOn || this._draftPct !== null);
+    const showKelvinFill = !isUnavailable && (isOn || this._draftKelvin !== null);
     const showCardGlow = isOn || this._draftRgb !== null;
 
     const cardStyle = showCardGlow
@@ -549,6 +745,12 @@ export class MatteLightCard extends LitElement {
     const fillStyle = showSliderFill
       ? `width:${pct}%;opacity:1;background:linear-gradient(to right, ${rgba(activeRgb, 0.65)} 0%, ${activeHex} 100%);box-shadow:0 0 12px ${rgba(activeRgb, 0.55)}, 0 0 24px ${rgba(activeRgb, 0.28)};`
       : 'width:0%;opacity:0;box-shadow:none;';
+    const kelvinFillStyle = showKelvinFill
+      ? `width:${kelvinPct}%;opacity:1;background:linear-gradient(to right, #FFB347 0%, ${kelvinHex} 100%);box-shadow:0 0 12px ${rgba(kelvinRgb, 0.55)}, 0 0 24px ${rgba(kelvinRgb, 0.28)};`
+      : 'width:0%;opacity:0;box-shadow:none;';
+    const kelvinTrackStyle = showKelvinFill
+      ? 'background:linear-gradient(to right, rgba(255, 179, 71, 0.22), rgba(207, 232, 255, 0.22));'
+      : '';
 
     const name =
       this._config.name ||
@@ -563,30 +765,44 @@ export class MatteLightCard extends LitElement {
           ? `On · ${pct}%`
           : 'On'
         : 'Off';
+    const secMode = this._config.secondary_info;
+    const secondaryText = formatSecondaryInfo(entity, secMode, stateLabel);
+    const isRelativeSec = secMode === 'last-changed' || secMode === 'last-updated';
 
-    const compact = !dimmable && !colorSupport;
+    const compact = !dimmable && !colorSupport && !colorTemp;
+    const showColorPanel = colorSupport && (!bothColorModes || activeTab === 'color');
+    const showKelvinPanel = colorTemp && (!bothColorModes || activeTab === 'white');
 
     return html`
       <div
         class="card ${compact ? 'compact' : ''} ${isUnavailable ? 'unavailable' : ''}"
         style=${cardStyle}
-        @contextmenu=${this._handleContext}
       >
         <div
           class="header"
           role="button"
           tabindex="0"
-          @click=${this._handleToggle}
-          @keydown=${this._handleHeaderKeydown}
+          @pointerdown=${this._gesture.onPointerDown}
+          @pointermove=${this._gesture.onPointerMove}
+          @pointerup=${this._gesture.onPointerUp}
+          @pointercancel=${this._gesture.onPointerCancel}
+          @click=${this._gesture.onClick}
+          @contextmenu=${this._gesture.onContextMenu}
+          @keydown=${this._gesture.onKeyDown}
         >
           <div class="icon-circle" style=${iconStyle}>
             <ha-icon .icon=${icon}></ha-icon>
           </div>
           <div class="title-wrap">
             <div class="title">${name}</div>
-            <div class="sub" style=${isOn ? `color:${activeHex};` : ''}>
-              ${stateLabel}
-            </div>
+            ${secondaryText
+              ? html`<div
+                  class="sub"
+                  style=${`${isOn ? `color:${activeHex};` : ''}${isRelativeSec ? 'text-transform:none;' : ''}`}
+                >
+                  ${secondaryText}
+                </div>`
+              : ''}
           </div>
           ${dimmable && showSliderFill
             ? html`<div class="right-pct" style="color:${activeHex};">
@@ -625,7 +841,31 @@ export class MatteLightCard extends LitElement {
               </div>
             `
           : ''}
-        ${colorSupport
+        ${bothColorModes
+          ? html`
+              <div class="mode-toggle" role="tablist" aria-label="Light mode">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected=${activeTab === 'color' ? 'true' : 'false'}
+                  class="mode-btn ${activeTab === 'color' ? 'active' : ''}"
+                  @click=${() => this._setModeTab('color')}
+                >
+                  Color
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected=${activeTab === 'white' ? 'true' : 'false'}
+                  class="mode-btn ${activeTab === 'white' ? 'active' : ''}"
+                  @click=${() => this._setModeTab('white')}
+                >
+                  White
+                </button>
+              </div>
+            `
+          : ''}
+        ${showColorPanel
           ? html`
               <div class="color-row">
                 <div class="swatches">
@@ -664,6 +904,36 @@ export class MatteLightCard extends LitElement {
                     @change=${(e: Event) => this._onColorChange(e, activeRgb)}
                   />
                 </label>
+              </div>
+            `
+          : ''}
+        ${showKelvinPanel
+          ? html`
+              <div class="slider-wrap ${this._isDraggingKelvin ? 'dragging' : ''}">
+                <div
+                  class="bubble ${showKelvinFill ? '' : 'hidden'}"
+                  style="left:${kelvinPct}%;color:${kelvinHex};text-shadow:0 0 10px ${rgba(kelvinRgb, 0.45)};"
+                >
+                  ${showKelvinFill ? `${kelvin}K` : ''}
+                </div>
+                <div class="slider-track-wrap">
+                  <div class="slider-track" style=${kelvinTrackStyle}>
+                    <div class="slider-fill" style=${kelvinFillStyle}></div>
+                  </div>
+                  <input
+                    type="range"
+                    class=${showKelvinFill ? '' : 'hidden-thumb'}
+                    ?disabled=${isUnavailable}
+                    min=${String(minK)}
+                    max=${String(maxK)}
+                    step="1"
+                    .value=${String(kelvin)}
+                    aria-label="Color temperature"
+                    style="--thumb-color:${kelvinHex};--thumb-glow:${rgba(kelvinRgb, 0.55)};"
+                    @input=${this._onKelvinInput}
+                    @change=${(e: Event) => this._onKelvinChange(e, minK, maxK)}
+                  />
+                </div>
               </div>
             `
           : ''}

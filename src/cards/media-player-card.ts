@@ -2,12 +2,20 @@ import { LitElement, html, css, PropertyValues } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
   ACCENTS,
-  fireMoreInfo,
+  ActionConfig,
+  HapticType,
   HomeAssistant,
   parseRgb,
   rgba,
   rgbToHex,
+  SecondaryInfoMode,
 } from '../types';
+import {
+  ActionGestureController,
+  executeAction,
+  fireHaptic,
+  formatSecondaryInfo,
+} from '../utils/actions';
 
 export interface MatteMediaPlayerCardConfig {
   type: string;
@@ -18,6 +26,10 @@ export interface MatteMediaPlayerCardConfig {
   show_artwork?: boolean;
   show_volume?: boolean;
   show_sources?: boolean;
+  secondary_info?: SecondaryInfoMode;
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
 }
 
 const FALLBACK_BLUE_RGB: [number, number, number] = [96, 165, 250];
@@ -54,6 +66,35 @@ export class MatteMediaPlayerCard extends LitElement {
   private _isDragging = false;
   private _lastEntityRef: unknown = null;
   private _clearDraftTimer: number | null = null;
+  private _ticker: number | null = null;
+  private _gestures = new ActionGestureController({
+    onTap: () =>
+      executeAction(
+        this,
+        this.hass,
+        this._config.tap_action ?? { action: 'more-info' },
+        this._config.entity,
+      ),
+    onHold: () =>
+      executeAction(
+        this,
+        this.hass,
+        this._config.hold_action ?? { action: 'more-info' },
+        this._config.entity,
+      ),
+    onDoubleTap: () =>
+      executeAction(
+        this,
+        this.hass,
+        this._config.double_tap_action,
+        this._config.entity,
+      ),
+    hasDoubleTap: () =>
+      Boolean(
+        this._config?.double_tap_action &&
+          this._config.double_tap_action.action !== 'none',
+      ),
+  });
 
   constructor() {
     super();
@@ -438,11 +479,34 @@ export class MatteMediaPlayerCard extends LitElement {
     `,
   ];
 
+  connectedCallback() {
+    super.connectedCallback();
+    this._syncSecondaryTicker();
+  }
+
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._gestures.clear();
+    if (this._ticker !== null) {
+      window.clearInterval(this._ticker);
+      this._ticker = null;
+    }
     if (this._clearDraftTimer !== null) {
       window.clearTimeout(this._clearDraftTimer);
       this._clearDraftTimer = null;
+    }
+  }
+
+  private _syncSecondaryTicker() {
+    const mode = this._config?.secondary_info;
+    const needsTick = mode === 'last-changed' || mode === 'last-updated';
+    if (needsTick && this.isConnected) {
+      if (this._ticker === null) {
+        this._ticker = window.setInterval(() => this.requestUpdate(), 30000);
+      }
+    } else if (this._ticker !== null) {
+      window.clearInterval(this._ticker);
+      this._ticker = null;
     }
   }
 
@@ -470,6 +534,7 @@ export class MatteMediaPlayerCard extends LitElement {
       show_volume: config.show_volume ?? true,
       show_sources: config.show_sources ?? true,
     };
+    this._syncSecondaryTicker();
   }
 
   getGridOptions() {
@@ -511,6 +576,23 @@ export class MatteMediaPlayerCard extends LitElement {
         { name: 'show_artwork', selector: { boolean: {} } },
         { name: 'show_volume', selector: { boolean: {} } },
         { name: 'show_sources', selector: { boolean: {} } },
+        {
+          name: 'secondary_info',
+          selector: {
+            select: {
+              options: [
+                { value: 'state', label: 'State' },
+                { value: 'last-changed', label: 'Last Changed' },
+                { value: 'last-updated', label: 'Last Updated' },
+                { value: 'none', label: 'None' },
+              ],
+              mode: 'dropdown',
+            },
+          },
+        },
+        { name: 'tap_action', selector: { ui_action: {} } },
+        { name: 'hold_action', selector: { ui_action: {} } },
+        { name: 'double_tap_action', selector: { ui_action: {} } },
       ],
       computeLabel: (s: { name: string }) => {
         const map: Record<string, string> = {
@@ -521,25 +603,19 @@ export class MatteMediaPlayerCard extends LitElement {
           show_artwork: 'Show Album / Entity Artwork',
           show_volume: 'Show Volume Slider',
           show_sources: 'Show Source Selector',
+          secondary_info: 'Secondary Info',
+          tap_action: 'Tap Action',
+          hold_action: 'Hold Action',
+          double_tap_action: 'Double Tap Action',
         };
         return map[s.name] ?? s.name;
       },
     };
   }
 
-  private _openMoreInfo() {
-    fireMoreInfo(this, this._config.entity);
-  }
-
-  private _handleHeaderKeydown(e: KeyboardEvent) {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      this._openMoreInfo();
-    }
-  }
-
   private _handlePowerToggle(e: Event) {
     e.stopPropagation();
+    fireHaptic(this, 'light');
     this.hass.callService('media_player', 'toggle', {
       entity_id: this._config.entity,
     });
@@ -551,7 +627,12 @@ export class MatteMediaPlayerCard extends LitElement {
     }
   }
 
-  private _callMediaService(service: string, data?: Record<string, any>) {
+  private _callMediaService(
+    service: string,
+    data?: Record<string, any>,
+    haptic: HapticType = 'light',
+  ) {
+    fireHaptic(this, haptic);
     this.hass.callService('media_player', service, {
       entity_id: this._config.entity,
       ...data,
@@ -657,7 +738,17 @@ export class MatteMediaPlayerCard extends LitElement {
     const name =
       this._config.name || attrs.friendly_name || this._config.entity;
     const icon = this._config.icon || attrs.icon || 'mdi:cast';
-    const subtitle = this._buildSubtitle(state, attrs, isUnavailable, isOff);
+    const defaultSubtitle = this._buildSubtitle(
+      state,
+      attrs,
+      isUnavailable,
+      isOff,
+    );
+    const subtitle = formatSecondaryInfo(
+      entity,
+      this._config.secondary_info,
+      defaultSubtitle,
+    );
 
     const entityPicture =
       typeof attrs.entity_picture === 'string' && attrs.entity_picture.trim()
@@ -730,8 +821,13 @@ export class MatteMediaPlayerCard extends LitElement {
           class="header"
           role="button"
           tabindex="0"
-          @click=${this._openMoreInfo}
-          @keydown=${this._handleHeaderKeydown}
+          @pointerdown=${this._gestures.onPointerDown}
+          @pointermove=${this._gestures.onPointerMove}
+          @pointercancel=${this._gestures.onPointerCancel}
+          @pointerup=${this._gestures.onPointerUp}
+          @click=${this._gestures.onClick}
+          @contextmenu=${this._gestures.onContextMenu}
+          @keydown=${this._gestures.onKeyDown}
         >
           ${renderArtwork
             ? html`
@@ -752,9 +848,11 @@ export class MatteMediaPlayerCard extends LitElement {
               `}
           <div class="title-wrap">
             <div class="title">${name}</div>
-            <div class="sub" style=${isPlaying ? `color:${accentHex};` : ''}>
-              ${subtitle}
-            </div>
+            ${subtitle
+              ? html`<div class="sub" style=${isPlaying ? `color:${accentHex};` : ''}>
+                  ${subtitle}
+                </div>`
+              : ''}
           </div>
           <button
             type="button"
@@ -763,6 +861,8 @@ export class MatteMediaPlayerCard extends LitElement {
             ?disabled=${isUnavailable}
             title=${isOn ? 'Turn off' : 'Turn on'}
             aria-label=${isOn ? 'Turn off' : 'Turn on'}
+            @pointerdown=${(e: Event) => e.stopPropagation()}
+            @contextmenu=${(e: Event) => e.stopPropagation()}
             @click=${this._handlePowerToggle}
             @keydown=${this._handlePowerKeydown}
           >
@@ -871,7 +971,11 @@ export class MatteMediaPlayerCard extends LitElement {
                         class="source-pill"
                         style=${pillStyle}
                         @click=${() =>
-                          this._callMediaService('select_source', { source })}
+                          this._callMediaService(
+                            'select_source',
+                            { source },
+                            'selection',
+                          )}
                       >
                         ${source}
                       </button>

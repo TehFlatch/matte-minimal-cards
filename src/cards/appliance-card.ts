@@ -1,6 +1,19 @@
 import { LitElement, html, css } from "lit";
 import { matteTokens } from "../styles/tokens";
-import { ACCENTS, fireMoreInfo, HomeAssistant } from "../types";
+import {
+  ACCENTS,
+  ActionConfig,
+  fireMoreInfo,
+  HomeAssistant,
+  SecondaryInfoMode,
+} from "../types";
+import {
+  ActionGestureController,
+  executeAction,
+  fireHaptic,
+  formatSecondaryInfo,
+} from "../utils/actions";
+import { resolveSensorSeverity, ThresholdStop } from "../utils/thresholds";
 
 export interface MatteApplianceCardConfig {
   type: string;
@@ -14,7 +27,13 @@ export interface MatteApplianceCardConfig {
   idle_prefix?: string;
   always_show_bar?: boolean;
   accent?: string;
+  auto_color?: boolean;
+  thresholds?: ThresholdStop[];
   pills?: string[];
+  secondary_info?: SecondaryInfoMode;
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
 }
 
 export class MatteApplianceCard extends LitElement {
@@ -25,6 +44,63 @@ export class MatteApplianceCard extends LitElement {
 
   declare hass: HomeAssistant;
   declare private _config: MatteApplianceCardConfig;
+
+  private _ticker: number | null = null;
+  private _gestures = new ActionGestureController({
+    onTap: () =>
+      executeAction(
+        this,
+        this.hass,
+        this._config.tap_action ?? { action: "more-info" },
+        this._config.progress_entity,
+      ),
+    onHold: () =>
+      executeAction(
+        this,
+        this.hass,
+        this._config.hold_action ?? { action: "more-info" },
+        this._config.progress_entity,
+      ),
+    onDoubleTap: () =>
+      executeAction(
+        this,
+        this.hass,
+        this._config.double_tap_action,
+        this._config.progress_entity,
+      ),
+    hasDoubleTap: () =>
+      Boolean(
+        this._config?.double_tap_action &&
+          this._config.double_tap_action.action !== "none",
+      ),
+  });
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._syncSecondaryTicker();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._gestures.clear();
+    if (this._ticker !== null) {
+      window.clearInterval(this._ticker);
+      this._ticker = null;
+    }
+  }
+
+  private _syncSecondaryTicker() {
+    const mode = this._config?.secondary_info;
+    const needsTick = mode === "last-changed" || mode === "last-updated";
+    if (needsTick && this.isConnected) {
+      if (this._ticker === null) {
+        this._ticker = window.setInterval(() => this.requestUpdate(), 30000);
+      }
+    } else if (this._ticker !== null) {
+      window.clearInterval(this._ticker);
+      this._ticker = null;
+    }
+  }
 
   static styles = [
     matteTokens,
@@ -49,6 +125,8 @@ export class MatteApplianceCard extends LitElement {
         align-items: center;
         gap: 12px;
         cursor: pointer;
+        user-select: none;
+        outline: none;
       }
       .icon-circle {
         width: 40px;
@@ -140,7 +218,8 @@ export class MatteApplianceCard extends LitElement {
 
   setConfig(config: MatteApplianceCardConfig) {
     if (!config.progress_entity) throw new Error("Progress entity is required");
-    this._config = { accent: "blue", ...config };
+    this._config = { accent: "blue", auto_color: false, ...config };
+    this._syncSecondaryTicker();
   }
 
   getGridOptions() {
@@ -191,7 +270,25 @@ export class MatteApplianceCard extends LitElement {
             },
           },
         },
+        { name: "auto_color", selector: { boolean: {} } },
         { name: "pills", selector: { entity: { multiple: true } } },
+        {
+          name: "secondary_info",
+          selector: {
+            select: {
+              options: [
+                { value: "state", label: "State" },
+                { value: "last-changed", label: "Last Changed" },
+                { value: "last-updated", label: "Last Updated" },
+                { value: "none", label: "None" },
+              ],
+              mode: "dropdown",
+            },
+          },
+        },
+        { name: "tap_action", selector: { ui_action: {} } },
+        { name: "hold_action", selector: { ui_action: {} } },
+        { name: "double_tap_action", selector: { ui_action: {} } },
       ],
     };
   }
@@ -225,18 +322,50 @@ export class MatteApplianceCard extends LitElement {
     const mins = this._config.time_left_entity
       ? this.hass.states[this._config.time_left_entity]?.state
       : undefined;
-    const accent = ACCENTS[this._config.accent || "blue"] || ACCENTS.blue;
+    const baseAccent = ACCENTS[this._config.accent || "blue"] || ACCENTS.blue;
+    const severity = !isUnavailable
+      ? resolveSensorSeverity(
+          progressEntity,
+          this._config.thresholds,
+          Boolean(this._config.auto_color),
+        )
+      : null;
+    const accent = severity
+      ? { hex: severity.hex, bg: severity.bg, border: severity.border }
+      : baseAccent;
 
     const idleEntity = this._config.idle_text_entity
       ? this.hass.states[this._config.idle_text_entity]
       : undefined;
     const idleUnit = idleEntity?.attributes?.unit_of_measurement || "";
 
+    const stateFallback = isUnavailable
+      ? "Unavailable"
+      : running
+        ? `${phase}${mins ? ` · ${mins} min left` : ""}`
+        : "Idle · Off";
+    const mode = this._config.secondary_info;
+    const secondaryText = formatSecondaryInfo(
+      progressEntity,
+      mode,
+      stateFallback,
+    );
+    const useDefaultRunningHtml =
+      (!mode || mode === "state") && !isUnavailable && running;
+
     return html`
       <div class="card ${isUnavailable ? "unavailable" : ""}">
         <div
           class="top"
-          @click=${() => fireMoreInfo(this, this._config.progress_entity)}
+          role="button"
+          tabindex="0"
+          @pointerdown=${this._gestures.onPointerDown}
+          @pointermove=${this._gestures.onPointerMove}
+          @pointercancel=${this._gestures.onPointerCancel}
+          @pointerup=${this._gestures.onPointerUp}
+          @click=${this._gestures.onClick}
+          @contextmenu=${this._gestures.onContextMenu}
+          @keydown=${this._gestures.onKeyDown}
         >
           <div
             class="icon-circle"
@@ -250,15 +379,15 @@ export class MatteApplianceCard extends LitElement {
           </div>
           <div class="info">
             <div class="name">${this._config.name}</div>
-            <div class="sub">
-              ${isUnavailable
-                ? "Unavailable"
-                : running
-                  ? html`<span style="color:${accent.hex};font-weight:500;"
-                        >${phase}</span
-                      >${mins ? ` · ${mins} min left` : ""}`
-                  : "Idle · Off"}
-            </div>
+            ${secondaryText
+              ? html`<div class="sub">
+                  ${useDefaultRunningHtml
+                    ? html`<span style="color:${accent.hex};font-weight:500;"
+                          >${phase}</span
+                        >${mins ? ` · ${mins} min left` : ""}`
+                    : secondaryText}
+                </div>`
+              : ""}
           </div>
           ${showBar
             ? html`<div class="pct" style="color:${accent.hex};">${pct}%</div>`
@@ -295,12 +424,16 @@ export class MatteApplianceCard extends LitElement {
                   return html`
                     <div
                       class="pill ${on ? "on" : ""} ${pillUnavailable ? "unavailable" : ""}"
-                      @click=${() =>
-                        !pillUnavailable && isSwitch
-                          ? this.hass.callService("switch", "toggle", {
-                              entity_id: id,
-                            })
-                          : fireMoreInfo(this, id)}
+                      @click=${() => {
+                        fireHaptic(this, "light");
+                        if (!pillUnavailable && isSwitch) {
+                          this.hass.callService("switch", "toggle", {
+                            entity_id: id,
+                          });
+                        } else {
+                          fireMoreInfo(this, id);
+                        }
+                      }}
                     >
                       ${isSwitch
                         ? `${clean}: ${pillUnavailable ? "Unavailable" : on ? "On" : "Off"}`

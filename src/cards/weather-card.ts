@@ -1,6 +1,18 @@
 import { LitElement, html, css, PropertyValues } from 'lit';
 import { matteTokens } from '../styles/tokens';
-import { ACCENTS, fireMoreInfo, HomeAssistant, parseRgb, rgba } from '../types';
+import {
+  ACCENTS,
+  ActionConfig,
+  HomeAssistant,
+  parseRgb,
+  rgba,
+  SecondaryInfoMode,
+} from '../types';
+import {
+  ActionGestureController,
+  executeAction,
+  formatSecondaryInfo,
+} from '../utils/actions';
 
 export interface MatteWeatherCardConfig {
   type: string;
@@ -11,6 +23,10 @@ export interface MatteWeatherCardConfig {
   forecast_type?: 'daily' | 'hourly';
   forecast_count?: number;
   accent?: string;
+  secondary_info?: SecondaryInfoMode;
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
 }
 
 interface WeatherForecastItem {
@@ -92,19 +108,85 @@ export class MatteWeatherCard extends LitElement {
     hass: { attribute: false },
     _config: { state: true },
     _forecasts: { state: true },
+    _tick: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare private _config: MatteWeatherCardConfig;
   declare private _forecasts: WeatherForecastItem[];
+  declare private _tick: number;
 
   private _lastFetch = 0;
   private _fetchedKey = '';
   private _fetching = false;
+  private _ticker: number | null = null;
+
+  private _gesture = new ActionGestureController({
+    onTap: () => {
+      if (!this.hass || !this._config) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.tap_action ?? { action: 'more-info' },
+        this._config.entity,
+        'light',
+      );
+    },
+    onHold: () => {
+      if (!this.hass || !this._config) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.hold_action ?? { action: 'more-info' },
+        this._config.entity,
+        'light',
+      );
+    },
+    onDoubleTap: () => {
+      if (!this.hass || !this._config?.double_tap_action) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.double_tap_action,
+        this._config.entity,
+        'light',
+      );
+    },
+    hasDoubleTap: () =>
+      Boolean(this._config?.double_tap_action && this._config.double_tap_action.action !== 'none'),
+  });
 
   constructor() {
     super();
     this._forecasts = [];
+    this._tick = 0;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._syncTicker();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._gesture.clear();
+    if (this._ticker !== null) {
+      window.clearInterval(this._ticker);
+      this._ticker = null;
+    }
+  }
+
+  private _syncTicker() {
+    const mode = this._config?.secondary_info;
+    const needsTicker = this.isConnected && (mode === 'last-changed' || mode === 'last-updated');
+    if (needsTicker && this._ticker === null) {
+      this._ticker = window.setInterval(() => {
+        this._tick = Date.now();
+      }, 30_000);
+    } else if (!needsTicker && this._ticker !== null) {
+      window.clearInterval(this._ticker);
+      this._ticker = null;
+    }
   }
 
   static styles = [
@@ -329,6 +411,7 @@ export class MatteWeatherCard extends LitElement {
       this._fetchedKey = '';
       this._forecasts = [];
     }
+    this._syncTicker();
   }
 
   getGridOptions() {
@@ -380,6 +463,23 @@ export class MatteWeatherCard extends LitElement {
             },
           },
         },
+        {
+          name: 'secondary_info',
+          selector: {
+            select: {
+              options: [
+                { value: 'state', label: 'Condition' },
+                { value: 'last-changed', label: 'Last Changed' },
+                { value: 'last-updated', label: 'Last Updated' },
+                { value: 'none', label: 'None' },
+              ],
+              mode: 'dropdown',
+            },
+          },
+        },
+        { name: 'tap_action', selector: { ui_action: {} } },
+        { name: 'hold_action', selector: { ui_action: {} } },
+        { name: 'double_tap_action', selector: { ui_action: {} } },
       ],
       computeLabel: (s: { name: string }) => {
         const map: Record<string, string> = {
@@ -390,6 +490,10 @@ export class MatteWeatherCard extends LitElement {
           forecast_type: 'Forecast Type',
           forecast_count: 'Forecast Days / Hours (3–7)',
           accent: 'Accent Color',
+          secondary_info: 'Secondary Info',
+          tap_action: 'Tap Action',
+          hold_action: 'Hold Action',
+          double_tap_action: 'Double Tap Action',
         };
         return map[s.name] ?? s.name;
       },
@@ -440,18 +544,6 @@ export class MatteWeatherCard extends LitElement {
       this._lastFetch = Date.now() - (FORECAST_CACHE_MS - FORECAST_RETRY_MS);
     } finally {
       this._fetching = false;
-    }
-  }
-
-  private _handleHeaderClick() {
-    if (!this._config?.entity) return;
-    fireMoreInfo(this, this._config.entity);
-  }
-
-  private _handleHeaderKeydown(e: KeyboardEvent) {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      this._handleHeaderClick();
     }
   }
 
@@ -579,6 +671,8 @@ export class MatteWeatherCard extends LitElement {
     const attrs = entity?.attributes || {};
     const name = this._config.name || attrs.friendly_name || this._config.entity;
     const cond = getConditionMeta(entity?.state, accentRgb);
+    void this._tick;
+    const subtitle = formatSecondaryInfo(entity, this._config.secondary_info, cond.label);
 
     const tempVal = isUnavailable ? '--' : formatTempValue(attrs.temperature);
     const tempUnit = !isUnavailable && tempVal !== '--' ? (attrs.temperature_unit || '°') : '';
@@ -602,15 +696,20 @@ export class MatteWeatherCard extends LitElement {
           class="header"
           role="button"
           tabindex="0"
-          @click=${this._handleHeaderClick}
-          @keydown=${this._handleHeaderKeydown}
+          @pointerdown=${this._gesture.onPointerDown}
+          @pointermove=${this._gesture.onPointerMove}
+          @pointercancel=${this._gesture.onPointerCancel}
+          @pointerup=${this._gesture.onPointerUp}
+          @click=${this._gesture.onClick}
+          @contextmenu=${this._gesture.onContextMenu}
+          @keydown=${this._gesture.onKeyDown}
         >
           <div class="icon-circle" style=${iconCircleStyle}>
             <ha-icon .icon=${cond.icon}></ha-icon>
           </div>
           <div class="title-wrap">
             <div class="name">${name}</div>
-            <div class="condition">${cond.label}</div>
+            ${subtitle ? html`<div class="condition">${subtitle}</div>` : ''}
           </div>
           <div class="temp-readout">
             <span class="temp-val">${tempVal}</span>

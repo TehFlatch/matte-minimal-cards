@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { matteTokens } from "../styles/tokens";
 import {
   ACCENTS,
+  ActionConfig,
   ColorValue,
   fireMoreInfo,
   HomeAssistant,
@@ -9,7 +10,14 @@ import {
   parseRgb,
   rgba,
   rgbToHex,
+  SecondaryInfoMode,
 } from "../types";
+import {
+  ActionGestureController,
+  executeAction,
+  fireHaptic,
+  formatSecondaryInfo,
+} from "../utils/actions";
 
 export interface MatteWaterHeaterCardConfig {
   type: string;
@@ -23,6 +31,10 @@ export interface MatteWaterHeaterCardConfig {
   switches?: string[];
   cold_color?: ColorValue;
   hot_color?: ColorValue;
+  secondary_info?: SecondaryInfoMode;
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
 }
 
 const DEFAULT_COLD_RGB: [number, number, number] = [56, 189, 248];
@@ -42,6 +54,42 @@ export class MatteWaterHeaterCard extends LitElement {
   declare hass: HomeAssistant;
   declare private _config: MatteWaterHeaterCardConfig;
   declare private _draftTemp: number | null;
+
+  private _secTimer: number | null = null;
+  private _gesture = new ActionGestureController({
+    onTap: () => {
+      if (!this.hass || !this._config) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.tap_action ?? { action: "more-info" },
+        this._config.entity,
+      );
+    },
+    onHold: () => {
+      if (!this.hass || !this._config) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.hold_action ?? { action: "more-info" },
+        this._config.entity,
+      );
+    },
+    onDoubleTap: () => {
+      if (!this.hass || !this._config) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.double_tap_action,
+        this._config.entity,
+      );
+    },
+    hasDoubleTap: () =>
+      Boolean(
+        this._config?.double_tap_action &&
+          this._config.double_tap_action.action !== "none",
+      ),
+  });
 
   constructor() {
     super();
@@ -71,6 +119,8 @@ export class MatteWaterHeaterCard extends LitElement {
         align-items: center;
         gap: 12px;
         cursor: pointer;
+        user-select: none;
+        outline: none;
       }
       .icon-circle {
         width: 40px;
@@ -333,11 +383,39 @@ export class MatteWaterHeaterCard extends LitElement {
     `,
   ];
 
+  connectedCallback() {
+    super.connectedCallback();
+    this._syncSecondaryTicker();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._gesture.clear();
+    if (this._secTimer !== null) {
+      window.clearInterval(this._secTimer);
+      this._secTimer = null;
+    }
+  }
+
+  private _syncSecondaryTicker() {
+    const mode = this._config?.secondary_info;
+    const needsTicker = mode === "last-changed" || mode === "last-updated";
+    if (needsTicker && this.isConnected) {
+      if (this._secTimer === null) {
+        this._secTimer = window.setInterval(() => this.requestUpdate(), 30_000);
+      }
+    } else if (this._secTimer !== null) {
+      window.clearInterval(this._secTimer);
+      this._secTimer = null;
+    }
+  }
+
   setConfig(config: MatteWaterHeaterCardConfig) {
     if (!config.entity) {
       throw new Error("Water heater entity is required");
     }
     this._config = { ...config };
+    this._syncSecondaryTicker();
   }
 
   getGridOptions() {
@@ -390,6 +468,23 @@ export class MatteWaterHeaterCard extends LitElement {
           name: "hot_color",
           selector: { color_rgb: {} },
         },
+        {
+          name: "secondary_info",
+          selector: {
+            select: {
+              options: [
+                { value: "state", label: "State" },
+                { value: "last-changed", label: "Last changed" },
+                { value: "last-updated", label: "Last updated" },
+                { value: "none", label: "None" },
+              ],
+              mode: "dropdown",
+            },
+          },
+        },
+        { name: "tap_action", selector: { ui_action: {} } },
+        { name: "hold_action", selector: { ui_action: {} } },
+        { name: "double_tap_action", selector: { ui_action: {} } },
       ],
       computeLabel: (s: { name: string }) => {
         const map: Record<string, string> = {
@@ -398,6 +493,10 @@ export class MatteWaterHeaterCard extends LitElement {
           switches: "Optional Nested Switches (2×2 Grid)",
           cold_color: "Cold Color (Low Temperature)",
           hot_color: "Hot Color (High Temperature)",
+          secondary_info: "Secondary Info",
+          tap_action: "Tap Action",
+          hold_action: "Hold Action",
+          double_tap_action: "Double Tap Action",
         };
         return map[s.name] ?? s.name;
       },
@@ -410,6 +509,7 @@ export class MatteWaterHeaterCard extends LitElement {
 
   private _onChange(e: Event) {
     const val = Number((e.target as HTMLInputElement).value);
+    fireHaptic(this, "light");
     this.hass.callService("water_heater", "set_temperature", {
       entity_id: this._config.entity,
       temperature: val,
@@ -494,15 +594,28 @@ export class MatteWaterHeaterCard extends LitElement {
         ? formatStateLabel(entity.state)
         : "";
 
+    const secMode = this._config.secondary_info;
+    const stateFallback = detailLabel
+      ? `${statusLabel} · ${detailLabel}`
+      : statusLabel;
+    const secondaryText = formatSecondaryInfo(entity, secMode, stateFallback);
+    const isTimeMode =
+      (secMode === "last-changed" || secMode === "last-updated") &&
+      secondaryText !== stateFallback;
+
     return html`
       <div class="card ${isUnavailable ? "unavailable" : ""}">
         <div
           class="header"
-          @click=${() => fireMoreInfo(this, this._config.entity)}
-          @contextmenu=${(e: Event) => {
-            e.preventDefault();
-            fireMoreInfo(this, this._config.entity);
-          }}
+          role="button"
+          tabindex="0"
+          @pointerdown=${this._gesture.onPointerDown}
+          @pointermove=${this._gesture.onPointerMove}
+          @pointercancel=${this._gesture.onPointerCancel}
+          @pointerup=${this._gesture.onPointerUp}
+          @click=${this._gesture.onClick}
+          @contextmenu=${this._gesture.onContextMenu}
+          @keydown=${this._gesture.onKeyDown}
         >
           <div class="icon-circle" style=${iconStyle}>
             <ha-icon
@@ -517,14 +630,20 @@ export class MatteWaterHeaterCard extends LitElement {
               entity.attributes.friendly_name ||
               this._config.entity}
             </div>
-            <div class="sub">
-              <span
-                style="color:${isOff
-                  ? "var(--mm-subtle)"
-                  : ACCENTS.green.hex};font-weight:600;"
-                >${statusLabel}</span
-              >${detailLabel ? ` · ${detailLabel}` : ""}
-            </div>
+            ${secondaryText
+              ? isTimeMode
+                ? html`<div class="sub">${secondaryText}</div>`
+                : html`
+                    <div class="sub">
+                      <span
+                        style="color:${isOff
+                          ? "var(--mm-subtle)"
+                          : ACCENTS.green.hex};font-weight:600;"
+                        >${statusLabel}</span
+                      >${detailLabel ? ` · ${detailLabel}` : ""}
+                    </div>
+                  `
+              : ""}
           </div>
           ${curr !== null
             ? html`<div class="big-temp">${curr.toFixed(1)}°C</div>`
@@ -586,14 +705,20 @@ export class MatteWaterHeaterCard extends LitElement {
                   return html`
                     <div
                       class="sw-tile ${on ? "on" : ""} ${swUnavailable ? "unavailable" : ""}"
-                      @click=${() =>
-                        swUnavailable
-                          ? fireMoreInfo(this, swId)
-                          : this.hass.callService("switch", "toggle", {
-                              entity_id: swId,
-                            })}
+                      @click=${() => {
+                        if (swUnavailable) {
+                          fireHaptic(this, "light");
+                          fireMoreInfo(this, swId);
+                        } else {
+                          fireHaptic(this, "selection");
+                          this.hass.callService("switch", "toggle", {
+                            entity_id: swId,
+                          });
+                        }
+                      }}
                       @contextmenu=${(e: Event) => {
                         e.preventDefault();
+                        fireHaptic(this, "light");
                         fireMoreInfo(this, swId);
                       }}
                     >

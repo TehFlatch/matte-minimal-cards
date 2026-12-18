@@ -1,11 +1,15 @@
 import { LitElement, html, css } from 'lit';
 import { matteTokens } from '../styles/tokens';
-import { fireMoreInfo, HassEntity, HomeAssistant } from '../types';
+import { ActionConfig, HassEntity, HomeAssistant } from '../types';
+import { ActionGestureController, executeAction } from '../utils/actions';
 
 export interface MattePillBarConfig {
   type: string;
   entities: string[];
   active_only_entities?: string[];
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
 }
 
 export class MattePillBar extends LitElement {
@@ -16,6 +20,13 @@ export class MattePillBar extends LitElement {
 
   declare hass: HomeAssistant;
   declare private _config: MattePillBarConfig;
+  private _gestures = new Map<string, ActionGestureController>();
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._gestures.forEach((g) => g.clear());
+    this._gestures.clear();
+  }
 
   static styles = [
     matteTokens,
@@ -62,6 +73,10 @@ export class MattePillBar extends LitElement {
       .pill:active {
         transform: scale(0.96);
       }
+      .pill:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 2px var(--mm-border);
+      }
       .pill ha-icon {
         transition:
           color var(--mm-dur) var(--mm-ease),
@@ -100,11 +115,20 @@ export class MattePillBar extends LitElement {
       schema: [
         { name: 'entities', selector: { entity: { multiple: true } } },
         { name: 'active_only_entities', selector: { entity: { multiple: true } } },
+        { name: 'tap_action', selector: { ui_action: {} } },
+        { name: 'hold_action', selector: { ui_action: {} } },
+        { name: 'double_tap_action', selector: { ui_action: {} } },
       ],
-      computeLabel: (s: { name: string }) =>
-        s.name === 'active_only_entities'
-          ? 'Conditional Pills (only shown when active/on)'
-          : 'Always-Visible Pills (Sensors, People, Locks, Scenes)',
+      computeLabel: (s: { name: string }) => {
+        const labels: Record<string, string> = {
+          entities: 'Always-Visible Pills (Sensors, People, Locks, Scenes)',
+          active_only_entities: 'Conditional Pills (only shown when active/on)',
+          tap_action: 'Tap Action',
+          hold_action: 'Hold Action',
+          double_tap_action: 'Double Tap Action',
+        };
+        return labels[s.name] ?? s.name;
+      },
     };
   }
 
@@ -160,17 +184,63 @@ export class MattePillBar extends LitElement {
     };
   }
 
-  private _tap(e: HassEntity) {
-    if (e.state === 'unavailable') {
-      fireMoreInfo(this, e.entity_id);
-      return;
+  private _defaultTapAction(entity: HassEntity | undefined): ActionConfig {
+    if (!entity || entity.state === 'unavailable') {
+      return { action: 'more-info' };
     }
-    const domain = e.entity_id.split('.')[0];
+    const domain = entity.entity_id.split('.')[0];
     if (domain === 'scene' || domain === 'script') {
-      this.hass.callService(domain, 'turn_on', { entity_id: e.entity_id });
-    } else {
-      fireMoreInfo(this, e.entity_id);
+      return { action: 'call-service', perform_action: `${domain}.turn_on` };
     }
+    return { action: 'more-info' };
+  }
+
+  private _getGesture(entityId: string): ActionGestureController {
+    let g = this._gestures.get(entityId);
+    if (!g) {
+      g = new ActionGestureController({
+        onTap: () => {
+          if (!this.hass || !this._config) return;
+          const entity = this.hass.states[entityId];
+          const actionCfg = this._config.tap_action ?? this._defaultTapAction(entity);
+          executeAction(this, this.hass, actionCfg, entityId, 'light');
+        },
+        onHold: () => {
+          if (!this.hass || !this._config) return;
+          const actionCfg = this._config.hold_action ?? { action: 'more-info' };
+          executeAction(this, this.hass, actionCfg, entityId, 'light');
+        },
+        onDoubleTap: () => {
+          if (!this.hass || !this._config?.double_tap_action) return;
+          executeAction(this, this.hass, this._config.double_tap_action, entityId, 'light');
+        },
+        hasDoubleTap: () =>
+          Boolean(this._config?.double_tap_action && this._config.double_tap_action.action !== 'none'),
+      });
+      this._gestures.set(entityId, g);
+    }
+    return g;
+  }
+
+  private _renderPill(e: HassEntity, cls: string, icon: string, iconColor: string, text: string) {
+    const g = this._getGesture(e.entity_id);
+    return html`
+      <div
+        class=${cls}
+        role="button"
+        tabindex="0"
+        @pointerdown=${g.onPointerDown}
+        @pointermove=${g.onPointerMove}
+        @pointercancel=${g.onPointerCancel}
+        @pointerup=${g.onPointerUp}
+        @click=${g.onClick}
+        @contextmenu=${g.onContextMenu}
+        @keydown=${g.onKeyDown}
+      >
+        <ha-icon .icon=${icon} style="color:${iconColor};"></ha-icon>
+        <span>${text}</span>
+      </div>
+    `;
   }
 
   render() {
@@ -195,21 +265,17 @@ export class MattePillBar extends LitElement {
                 text: e.attributes.friendly_name || e.entity_id,
               }
             : this._describe(e);
-          return html`
-            <div class="pill ${isUnavailable ? 'unavailable' : ''}" @click=${() => this._tap(e)}>
-              <ha-icon .icon=${d.icon} style="color:${d.color};"></ha-icon>
-              <span>${d.text}</span>
-            </div>
-          `;
+          return this._renderPill(
+            e,
+            `pill ${isUnavailable ? 'unavailable' : ''}`,
+            d.icon,
+            d.color,
+            d.text,
+          );
         })}
         ${activeOnly.map((e) => {
           const d = this._describe(e);
-          return html`
-            <div class="pill highlight" @click=${() => this._tap(e)}>
-              <ha-icon .icon=${d.icon} style="color:#60A5FA;"></ha-icon>
-              <span>${d.text}</span>
-            </div>
-          `;
+          return this._renderPill(e, 'pill highlight', d.icon, '#60A5FA', d.text);
         })}
       </div>
     `;

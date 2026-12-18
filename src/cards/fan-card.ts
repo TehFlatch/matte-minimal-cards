@@ -2,12 +2,19 @@ import { LitElement, html, css, PropertyValues } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
   ACCENTS,
-  fireMoreInfo,
+  ActionConfig,
   HomeAssistant,
   parseRgb,
   rgba,
   rgbToHex,
+  SecondaryInfoMode,
 } from '../types';
+import {
+  ActionGestureController,
+  executeAction,
+  fireHaptic,
+  formatSecondaryInfo,
+} from '../utils/actions';
 
 export interface MatteFanCardConfig {
   type: string;
@@ -18,6 +25,10 @@ export interface MatteFanCardConfig {
   show_percentage?: boolean;
   show_oscillate?: boolean;
   show_direction?: boolean;
+  secondary_info?: SecondaryInfoMode;
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
 }
 
 const FALLBACK_CYAN_RGB: [number, number, number] = [56, 189, 248];
@@ -37,6 +48,42 @@ export class MatteFanCard extends LitElement {
   private _isDragging = false;
   private _lastEntityRef: unknown = null;
   private _clearDraftTimer: number | null = null;
+  private _secTimer: number | null = null;
+  private _gesture = new ActionGestureController({
+    onTap: () => {
+      if (!this.hass || !this._config) return;
+      const entity = this.hass.states[this._config.entity];
+      const isUnavailable =
+        !entity || entity.state === 'unavailable' || entity.state === 'unknown';
+      const tapAction: ActionConfig =
+        this._config.tap_action ??
+        (isUnavailable ? { action: 'more-info' } : { action: 'toggle' });
+      executeAction(this, this.hass, tapAction, this._config.entity);
+    },
+    onHold: () => {
+      if (!this.hass || !this._config) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.hold_action ?? { action: 'more-info' },
+        this._config.entity,
+      );
+    },
+    onDoubleTap: () => {
+      if (!this.hass || !this._config) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.double_tap_action,
+        this._config.entity,
+      );
+    },
+    hasDoubleTap: () =>
+      Boolean(
+        this._config?.double_tap_action &&
+          this._config.double_tap_action.action !== 'none',
+      ),
+  });
 
   constructor() {
     super();
@@ -310,11 +357,34 @@ export class MatteFanCard extends LitElement {
     `,
   ];
 
+  connectedCallback() {
+    super.connectedCallback();
+    this._syncSecondaryTicker();
+  }
+
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._gesture.clear();
     if (this._clearDraftTimer !== null) {
       window.clearTimeout(this._clearDraftTimer);
       this._clearDraftTimer = null;
+    }
+    if (this._secTimer !== null) {
+      window.clearInterval(this._secTimer);
+      this._secTimer = null;
+    }
+  }
+
+  private _syncSecondaryTicker() {
+    const mode = this._config?.secondary_info;
+    const needsTicker = mode === 'last-changed' || mode === 'last-updated';
+    if (needsTicker && this.isConnected) {
+      if (this._secTimer === null) {
+        this._secTimer = window.setInterval(() => this.requestUpdate(), 30_000);
+      }
+    } else if (this._secTimer !== null) {
+      window.clearInterval(this._secTimer);
+      this._secTimer = null;
     }
   }
 
@@ -339,6 +409,7 @@ export class MatteFanCard extends LitElement {
       show_oscillate: config.show_oscillate ?? true,
       show_direction: config.show_direction ?? true,
     };
+    this._syncSecondaryTicker();
   }
 
   getGridOptions() {
@@ -386,6 +457,23 @@ export class MatteFanCard extends LitElement {
         { name: 'show_percentage', selector: { boolean: {} } },
         { name: 'show_oscillate', selector: { boolean: {} } },
         { name: 'show_direction', selector: { boolean: {} } },
+        {
+          name: 'secondary_info',
+          selector: {
+            select: {
+              options: [
+                { value: 'state', label: 'State' },
+                { value: 'last-changed', label: 'Last changed' },
+                { value: 'last-updated', label: 'Last updated' },
+                { value: 'none', label: 'None' },
+              ],
+              mode: 'dropdown',
+            },
+          },
+        },
+        { name: 'tap_action', selector: { ui_action: {} } },
+        { name: 'hold_action', selector: { ui_action: {} } },
+        { name: 'double_tap_action', selector: { ui_action: {} } },
       ],
       computeLabel: (s: { name: string }) => {
         const map: Record<string, string> = {
@@ -396,33 +484,14 @@ export class MatteFanCard extends LitElement {
           show_percentage: 'Show Speed Slider',
           show_oscillate: 'Show Oscillate Toggle',
           show_direction: 'Show Direction Toggle',
+          secondary_info: 'Secondary Info',
+          tap_action: 'Tap Action',
+          hold_action: 'Hold Action',
+          double_tap_action: 'Double Tap Action',
         };
         return map[s.name] ?? s.name;
       },
     };
-  }
-
-  private _handleToggle() {
-    const entity = this.hass?.states[this._config.entity];
-    if (!entity || entity.state === 'unavailable' || entity.state === 'unknown') {
-      fireMoreInfo(this, this._config.entity);
-      return;
-    }
-    this.hass.callService('fan', 'toggle', {
-      entity_id: this._config.entity,
-    });
-  }
-
-  private _handleHeaderKeydown(e: KeyboardEvent) {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      this._handleToggle();
-    }
-  }
-
-  private _handleContext(e: Event) {
-    e.preventDefault();
-    fireMoreInfo(this, this._config.entity);
   }
 
   private _onPercentageInput(e: Event) {
@@ -444,6 +513,7 @@ export class MatteFanCard extends LitElement {
       this._clearDraftTimer = null;
     }, 1500);
 
+    fireHaptic(this, 'light');
     this.hass.callService('fan', 'set_percentage', {
       entity_id: this._config.entity,
       percentage: pct,
@@ -451,6 +521,7 @@ export class MatteFanCard extends LitElement {
   }
 
   private _toggleOscillate(current: boolean) {
+    fireHaptic(this, 'selection');
     this.hass.callService('fan', 'oscillate', {
       entity_id: this._config.entity,
       oscillating: !current,
@@ -458,6 +529,7 @@ export class MatteFanCard extends LitElement {
   }
 
   private _toggleDirection(current: string) {
+    fireHaptic(this, 'selection');
     const nextDirection = current === 'reverse' ? 'forward' : 'reverse';
     this.hass.callService('fan', 'set_direction', {
       entity_id: this._config.entity,
@@ -466,6 +538,7 @@ export class MatteFanCard extends LitElement {
   }
 
   private _setPresetMode(mode: string) {
+    fireHaptic(this, 'selection');
     this.hass.callService('fan', 'set_preset_mode', {
       entity_id: this._config.entity,
       preset_mode: mode,
@@ -555,27 +628,46 @@ export class MatteFanCard extends LitElement {
     const showPills = hasOscillate || hasDirection || presetModes.length > 0;
     const compact = !showPercentage && !showPills;
 
+    const secMode = this._config.secondary_info;
+    const secondaryText = formatSecondaryInfo(entity, secMode, stateLabel);
+    const isTimeMode =
+      (secMode === 'last-changed' || secMode === 'last-updated') &&
+      secondaryText !== stateLabel;
+
     return html`
       <div
         class="card ${compact ? 'compact' : ''} ${isUnavailable ? 'unavailable' : ''}"
         style=${cardStyle}
-        @contextmenu=${this._handleContext}
       >
         <div
           class="header"
           role="button"
           tabindex="0"
-          @click=${this._handleToggle}
-          @keydown=${this._handleHeaderKeydown}
+          @pointerdown=${this._gesture.onPointerDown}
+          @pointermove=${this._gesture.onPointerMove}
+          @pointercancel=${this._gesture.onPointerCancel}
+          @pointerup=${this._gesture.onPointerUp}
+          @click=${this._gesture.onClick}
+          @contextmenu=${this._gesture.onContextMenu}
+          @keydown=${this._gesture.onKeyDown}
         >
           <div class="icon-circle ${isOn ? 'spinning' : ''}" style=${iconStyle}>
             <ha-icon .icon=${icon}></ha-icon>
           </div>
           <div class="title-wrap">
             <div class="title">${name}</div>
-            <div class="sub" style=${isOn ? `color:${activeHex};` : ''}>
-              ${stateLabel}
-            </div>
+            ${secondaryText
+              ? html`<div
+                  class="sub"
+                  style=${isTimeMode
+                    ? 'text-transform:none;'
+                    : isOn
+                      ? `color:${activeHex};`
+                      : ''}
+                >
+                  ${secondaryText}
+                </div>`
+              : ''}
           </div>
           ${showPercentage && showSliderFill && (hasPercentage || this._draftPct !== null)
             ? html`<div class="right-pct" style="color:${activeHex};">

@@ -1,0 +1,703 @@
+import { LitElement, html, css } from "lit";
+import { matteTokens } from "../styles/tokens";
+import {
+  ACCENTS,
+  ActionConfig,
+  ColorValue,
+  HassEntity,
+  HomeAssistant,
+  rgba,
+  rgbToHex,
+} from "../types";
+import { ActionGestureController, executeAction } from "../utils/actions";
+import { resolveColorRgb } from "../utils/thresholds";
+
+export interface AttentionRule {
+  entity: string;
+  below?: number;
+  above?: number;
+  state?: string;
+  label?: string;
+  icon?: string;
+  color?: ColorValue;
+}
+
+export interface MatteAttentionCardConfig {
+  type: string;
+  title?: string;
+  entities: string[];
+  rules?: AttentionRule[];
+  battery_threshold?: number;
+  co2_threshold?: number;
+  include_unavailable?: boolean;
+  hide_when_empty?: boolean;
+  columns?: 1 | 2;
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
+}
+
+interface AttentionAlert {
+  entityId: string;
+  name: string;
+  detail: string;
+  icon: string;
+  rgb: [number, number, number];
+  priority: 0 | 1 | 2; // 0 = critical/red, 1 = warning/amber/custom, 2 = unavailable
+  unavailable: boolean;
+}
+
+const RED_RGB: [number, number, number] = [248, 113, 113];
+const AMBER_RGB: [number, number, number] = [245, 158, 11];
+const GREEN_RGB: [number, number, number] = [52, 211, 153];
+
+const RED_BINARY_CLASSES = new Set([
+  "safety",
+  "moisture",
+  "smoke",
+  "gas",
+  "problem",
+  "tamper",
+  "battery",
+]);
+
+const AMBER_BINARY_CLASSES = new Set([
+  "door",
+  "window",
+  "garage_door",
+  "opening",
+]);
+
+const BINARY_CLASS_META: Record<string, { detail: string; icon: string }> = {
+  moisture: { detail: "Moisture detected", icon: "mdi:water-alert" },
+  smoke: { detail: "Smoke detected", icon: "mdi:smoke-detector-alert" },
+  gas: { detail: "Gas detected", icon: "mdi:gas-cylinder" },
+  problem: { detail: "Problem", icon: "mdi:alert-circle" },
+  safety: { detail: "Unsafe", icon: "mdi:shield-alert" },
+  tamper: { detail: "Tampered", icon: "mdi:shield-alert-outline" },
+  battery: { detail: "Low battery", icon: "mdi:battery-alert" },
+  door: { detail: "Open", icon: "mdi:door-open" },
+  window: { detail: "Open", icon: "mdi:window-open" },
+  garage_door: { detail: "Open", icon: "mdi:garage-open" },
+  opening: { detail: "Open", icon: "mdi:door-open" },
+};
+
+export class MatteAttentionCard extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+  };
+
+  declare hass: HomeAssistant;
+  declare private _config: MatteAttentionCardConfig;
+
+  private _gestures = new Map<string, ActionGestureController>();
+
+  static styles = [
+    matteTokens,
+    css`
+      .card {
+        height: 100%;
+        box-sizing: border-box;
+        background: var(--mm-bg);
+        border: 1px solid var(--mm-border);
+        border-radius: 18px;
+        padding: 14px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
+      }
+      .card.empty {
+        padding: 12px 16px;
+        border-radius: 18px;
+        flex-direction: row;
+        align-items: center;
+        gap: 12px;
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .title {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--mm-text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.25;
+      }
+      .count-badge {
+        min-width: 24px;
+        height: 24px;
+        padding: 0 8px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        box-sizing: border-box;
+        border: 1px solid transparent;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
+      }
+      .grid {
+        display: grid;
+        gap: 8px;
+        align-content: start;
+      }
+      .tile {
+        min-width: 0;
+        box-sizing: border-box;
+        padding: 8px 12px;
+        border-radius: 14px;
+        border: 1px solid var(--mm-border);
+        background: var(--mm-bg-inner);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        cursor: pointer;
+        user-select: none;
+        outline: none;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .tile:focus-visible {
+        box-shadow: 0 0 0 2px var(--mm-border);
+      }
+      .tile:active {
+        transform: scale(0.98);
+      }
+      .icon-circle {
+        width: 34px;
+        height: 34px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--mm-icon-bg);
+        color: var(--mm-icon-color);
+        --mdc-icon-size: 18px;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
+      }
+      .card.empty .icon-circle {
+        width: 36px;
+        height: 36px;
+        --mdc-icon-size: 20px;
+      }
+      .text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .name {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--mm-text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.25;
+      }
+      .detail {
+        font-size: 12px;
+        color: var(--mm-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.2;
+        transition: color var(--mm-dur) var(--mm-ease);
+      }
+    `,
+  ];
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._gestures.forEach((g) => g.clear());
+    this._gestures.clear();
+  }
+
+  setConfig(config: MatteAttentionCardConfig) {
+    this._config = {
+      title: "Needs Attention",
+      battery_threshold: 25,
+      co2_threshold: 1000,
+      include_unavailable: true,
+      hide_when_empty: false,
+      columns: 2,
+      ...config,
+      entities: Array.isArray(config.entities) ? config.entities : [],
+      rules: Array.isArray(config.rules) ? config.rules : [],
+    };
+  }
+
+  getGridOptions() {
+    return { columns: 12, rows: "auto" as const, min_columns: 6 };
+  }
+
+  static getStubConfig(): MatteAttentionCardConfig {
+    return {
+      type: "custom:matte-attention-card",
+      title: "Needs Attention",
+      entities: [
+        "lock.front_door",
+        "binary_sensor.front_door_contact",
+        "sensor.living_room_airq_co2",
+      ],
+      battery_threshold: 25,
+      co2_threshold: 1000,
+      include_unavailable: true,
+      hide_when_empty: false,
+      columns: 2,
+    };
+  }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        { name: "title", selector: { text: {} } },
+        {
+          name: "entities",
+          required: true,
+          selector: { entity: { multiple: true } },
+        },
+        {
+          name: "battery_threshold",
+          selector: { number: { min: 1, max: 95, mode: "box" } },
+        },
+        {
+          name: "co2_threshold",
+          selector: { number: { min: 400, max: 5000, mode: "box" } },
+        },
+        {
+          name: "include_unavailable",
+          selector: { boolean: {} },
+        },
+        {
+          name: "hide_when_empty",
+          selector: { boolean: {} },
+        },
+        {
+          name: "columns",
+          selector: {
+            select: {
+              options: [
+                { value: 1, label: "1 Column" },
+                { value: 2, label: "2 Columns" },
+              ],
+              mode: "dropdown",
+            },
+          },
+        },
+        { name: "tap_action", selector: { ui_action: {} } },
+        { name: "hold_action", selector: { ui_action: {} } },
+        { name: "double_tap_action", selector: { ui_action: {} } },
+      ],
+      computeLabel: (s: { name: string }) => {
+        const labels: Record<string, string> = {
+          title: "Title",
+          entities: "Monitored Entities",
+          battery_threshold: "Battery Threshold (%)",
+          co2_threshold: "CO₂ Threshold (ppm)",
+          include_unavailable: "Include Unavailable Entities",
+          hide_when_empty: "Hide When Empty",
+          columns: "Columns",
+          tap_action: "Tap Action",
+          hold_action: "Hold Action",
+          double_tap_action: "Double Tap Action",
+        };
+        return labels[s.name] ?? s.name;
+      },
+    };
+  }
+
+  private _getGesture(entityId: string): ActionGestureController {
+    let g = this._gestures.get(entityId);
+    if (!g) {
+      g = new ActionGestureController({
+        onTap: () => {
+          if (!this.hass || !this._config) return;
+          executeAction(
+            this,
+            this.hass,
+            this._config.tap_action ?? { action: "more-info" },
+            entityId,
+            "light",
+          );
+        },
+        onHold: () => {
+          if (!this.hass || !this._config) return;
+          executeAction(
+            this,
+            this.hass,
+            this._config.hold_action ?? { action: "more-info" },
+            entityId,
+            "light",
+          );
+        },
+        onDoubleTap: () => {
+          if (!this.hass || !this._config?.double_tap_action) return;
+          executeAction(
+            this,
+            this.hass,
+            this._config.double_tap_action,
+            entityId,
+            "light",
+          );
+        },
+        hasDoubleTap: () =>
+          Boolean(
+            this._config?.double_tap_action &&
+              this._config.double_tap_action.action !== "none",
+          ),
+      });
+      this._gestures.set(entityId, g);
+    }
+    return g;
+  }
+
+  private _matchCustomRule(
+    entity: HassEntity,
+    rules: AttentionRule[],
+  ): AttentionAlert | null {
+    const num = Number(entity.state);
+    const isNum = entity.state !== "" && !Number.isNaN(num);
+    const name = entity.attributes.friendly_name || entity.entity_id;
+    const unit = entity.attributes.unit_of_measurement || "";
+
+    for (const rule of rules) {
+      const matchesBelow =
+        rule.below !== undefined && isNum && num < rule.below;
+      const matchesAbove =
+        rule.above !== undefined && isNum && num > rule.above;
+      const matchesState =
+        rule.state !== undefined && entity.state === rule.state;
+
+      if (matchesBelow || matchesAbove || matchesState) {
+        const rgb = resolveColorRgb(rule.color, AMBER_RGB);
+        const isCritical =
+          rgb[0] === RED_RGB[0] &&
+          rgb[1] === RED_RGB[1] &&
+          rgb[2] === RED_RGB[2];
+        const fallbackDetail = isNum
+          ? `${entity.state}${unit ? ` ${unit}` : ""}`
+          : entity.state;
+        return {
+          entityId: entity.entity_id,
+          name,
+          detail: rule.label || fallbackDetail,
+          icon:
+            rule.icon ||
+            entity.attributes.icon ||
+            "mdi:alert-circle-outline",
+          rgb,
+          priority: isCritical ? 0 : 1,
+          unavailable: entity.state === "unavailable",
+        };
+      }
+    }
+    return null;
+  }
+
+  private _evaluateEntity(
+    entity: HassEntity,
+    rules: AttentionRule[],
+    allowAutoDetect: boolean,
+  ): AttentionAlert | null {
+    const ruleMatch = this._matchCustomRule(entity, rules);
+    if (ruleMatch) return ruleMatch;
+
+    const name = entity.attributes.friendly_name || entity.entity_id;
+    const includeUnavailable = this._config.include_unavailable !== false;
+
+    if (entity.state === "unavailable") {
+      if (!includeUnavailable) return null;
+      return {
+        entityId: entity.entity_id,
+        name,
+        detail: "Unavailable",
+        icon: entity.attributes.icon || "mdi:alert-circle-outline",
+        rgb: AMBER_RGB,
+        priority: 2,
+        unavailable: true,
+      };
+    }
+
+    if (!allowAutoDetect) return null;
+
+    const domain = entity.entity_id.split(".")[0];
+    const dc = String(entity.attributes?.device_class || "").toLowerCase();
+    const idLower = entity.entity_id.toLowerCase();
+    const stateLower = entity.state.toLowerCase();
+
+    if (
+      domain === "lock" &&
+      (stateLower === "unlocked" || stateLower === "jammed")
+    ) {
+      const isJammed = stateLower === "jammed";
+      return {
+        entityId: entity.entity_id,
+        name,
+        detail: isJammed ? "Jammed" : "Unlocked",
+        icon:
+          entity.attributes.icon ||
+          (isJammed ? "mdi:lock-alert" : "mdi:lock-open-variant"),
+        rgb: RED_RGB,
+        priority: 0,
+        unavailable: false,
+      };
+    }
+
+    if (domain === "alarm_control_panel" && stateLower === "triggered") {
+      return {
+        entityId: entity.entity_id,
+        name,
+        detail: "Triggered",
+        icon: entity.attributes.icon || "mdi:alarm-light",
+        rgb: RED_RGB,
+        priority: 0,
+        unavailable: false,
+      };
+    }
+
+    if (domain === "vacuum" && stateLower === "error") {
+      return {
+        entityId: entity.entity_id,
+        name,
+        detail: "Error",
+        icon: entity.attributes.icon || "mdi:robot-vacuum-alert",
+        rgb: RED_RGB,
+        priority: 0,
+        unavailable: false,
+      };
+    }
+
+    const isMonitoredBinary =
+      domain === "binary_sensor" &&
+      (RED_BINARY_CLASSES.has(dc) || AMBER_BINARY_CLASSES.has(dc));
+
+    if (
+      (domain === "cover" || isMonitoredBinary) &&
+      (stateLower === "on" || stateLower === "open")
+    ) {
+      const isRed = domain === "binary_sensor" && RED_BINARY_CLASSES.has(dc);
+      const meta = BINARY_CLASS_META[dc] ?? {
+        detail: "Open",
+        icon: domain === "cover" ? "mdi:blinds-open" : "mdi:alert-circle",
+      };
+      return {
+        entityId: entity.entity_id,
+        name,
+        detail: meta.detail,
+        icon: entity.attributes.icon || meta.icon,
+        rgb: isRed ? RED_RGB : AMBER_RGB,
+        priority: isRed ? 0 : 1,
+        unavailable: false,
+      };
+    }
+
+    if (domain !== "binary_sensor") {
+      const num = Number(entity.state);
+      const isNum = entity.state !== "" && !Number.isNaN(num);
+
+      if (
+        isNum &&
+        (dc === "battery" ||
+          idLower.includes("battery") ||
+          idLower.includes("charge_level"))
+      ) {
+        const threshold = this._config.battery_threshold ?? 25;
+        if (num <= threshold) {
+          const isCritical = num <= 15;
+          return {
+            entityId: entity.entity_id,
+            name,
+            detail: `Low battery (${Math.round(num)}%)`,
+            icon:
+              entity.attributes.icon ||
+              (isCritical ? "mdi:battery-alert" : "mdi:battery-20"),
+            rgb: isCritical ? RED_RGB : AMBER_RGB,
+            priority: isCritical ? 0 : 1,
+            unavailable: false,
+          };
+        }
+      }
+
+      if (isNum && (dc === "carbon_dioxide" || idLower.includes("co2"))) {
+        const threshold = this._config.co2_threshold ?? 1000;
+        if (num >= threshold) {
+          const isCritical = num >= 1400;
+          return {
+            entityId: entity.entity_id,
+            name,
+            detail: `CO₂ ${Math.round(num)} ppm`,
+            icon: entity.attributes.icon || "mdi:molecule-co2",
+            rgb: isCritical ? RED_RGB : AMBER_RGB,
+            priority: isCritical ? 0 : 1,
+            unavailable: false,
+          };
+        }
+      }
+    }
+
+    return null;
+  }
+
+  private _collectAlerts(): AttentionAlert[] {
+    const monitoredSet = new Set(this._config.entities || []);
+    const rulesByEntity = new Map<string, AttentionRule[]>();
+
+    for (const rule of this._config.rules || []) {
+      if (!rule?.entity) continue;
+      const list = rulesByEntity.get(rule.entity);
+      if (list) list.push(rule);
+      else rulesByEntity.set(rule.entity, [rule]);
+    }
+
+    const orderedIds: string[] = [];
+    const seen = new Set<string>();
+    for (const id of this._config.entities || []) {
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        orderedIds.push(id);
+      }
+    }
+    for (const id of rulesByEntity.keys()) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        orderedIds.push(id);
+      }
+    }
+
+    const alerts: AttentionAlert[] = [];
+    for (const id of orderedIds) {
+      const entity = this.hass.states[id];
+      if (!entity) continue;
+      const alert = this._evaluateEntity(
+        entity,
+        rulesByEntity.get(id) ?? [],
+        monitoredSet.has(id),
+      );
+      if (alert) alerts.push(alert);
+    }
+
+    alerts.sort((a, b) => a.priority - b.priority);
+    return alerts;
+  }
+
+  private _renderAlertTile(alert: AttentionAlert) {
+    const g = this._getGesture(alert.entityId);
+    const hex = rgbToHex(alert.rgb);
+    const tileStyle = alert.unavailable
+      ? `border-color:${rgba(alert.rgb, 0.28)};background:color-mix(in srgb, ${hex} 4%, var(--mm-bg-inner));`
+      : `border-color:${rgba(alert.rgb, 0.4)};background:color-mix(in srgb, ${hex} 7%, var(--mm-bg-inner));box-shadow:0 0 14px ${rgba(alert.rgb, 0.14)};`;
+    const iconStyle = alert.unavailable
+      ? `background:${rgba(alert.rgb, 0.14)};color:${hex};`
+      : `background:${rgba(alert.rgb, 0.18)};color:${hex};box-shadow:0 0 12px ${rgba(alert.rgb, 0.24)};`;
+
+    return html`
+      <div
+        class="tile ${alert.unavailable ? "unavailable" : ""}"
+        role="button"
+        tabindex="0"
+        style=${tileStyle}
+        @pointerdown=${g.onPointerDown}
+        @pointermove=${g.onPointerMove}
+        @pointerup=${g.onPointerUp}
+        @pointercancel=${g.onPointerCancel}
+        @click=${g.onClick}
+        @contextmenu=${g.onContextMenu}
+        @keydown=${g.onKeyDown}
+      >
+        <div class="icon-circle" style=${iconStyle}>
+          <ha-icon .icon=${alert.icon}></ha-icon>
+        </div>
+        <div class="text">
+          <div class="name">${alert.name}</div>
+          <div
+            class="detail"
+            style=${alert.unavailable ? "" : `color:${hex};`}
+          >
+            ${alert.detail}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  render() {
+    if (!this.hass || !this._config) return html``;
+
+    const alerts = this._collectAlerts();
+    const title = this._config.title || "Needs Attention";
+
+    if (alerts.length === 0) {
+      if (this._config.hide_when_empty) return html``;
+      const green = ACCENTS.green;
+      return html`
+        <div class="card empty">
+          <div
+            class="icon-circle"
+            style="background:${green.bg};color:${green.hex};box-shadow:0 0 14px ${rgba(GREEN_RGB, 0.22)};"
+          >
+            <ha-icon icon="mdi:check-circle-outline"></ha-icon>
+          </div>
+          <div class="text">
+            <div class="name">${title}</div>
+            <div class="detail" style="color:${green.hex};">All clear</div>
+          </div>
+        </div>
+      `;
+    }
+
+    const hasCritical = alerts.some((a) => a.priority === 0);
+    const badgeRgb = hasCritical ? RED_RGB : AMBER_RGB;
+    const badgeHex = rgbToHex(badgeRgb);
+    const cols = Number(this._config.columns) === 1 ? 1 : 2;
+
+    return html`
+      <div class="card">
+        <div class="header">
+          <div class="title">${title}</div>
+          <div
+            class="count-badge"
+            style="background:${rgba(badgeRgb, 0.18)};color:${badgeHex};border-color:${rgba(badgeRgb, 0.42)};box-shadow:0 0 12px ${rgba(badgeRgb, 0.22)};"
+          >
+            ${alerts.length}
+          </div>
+        </div>
+        <div
+          class="grid"
+          style="grid-template-columns: repeat(${cols}, minmax(0, 1fr));"
+        >
+          ${alerts.map((a) => this._renderAlertTile(a))}
+        </div>
+      </div>
+    `;
+  }
+}
+
+if (!customElements.get("matte-attention-card")) {
+  customElements.define("matte-attention-card", MatteAttentionCard);
+}

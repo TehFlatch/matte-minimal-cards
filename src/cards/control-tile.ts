@@ -1,6 +1,21 @@
-import { LitElement, html, css } from "lit";
+import { LitElement, html, svg, css } from "lit";
 import { matteTokens } from "../styles/tokens";
-import { ACCENTS, fireMoreInfo, HomeAssistant } from "../types";
+import {
+  ACCENTS,
+  ActionConfig,
+  HomeAssistant,
+  SecondaryInfoMode,
+} from "../types";
+import {
+  ActionGestureController,
+  executeAction,
+  formatSecondaryInfo,
+} from "../utils/actions";
+import {
+  buildSmoothSvgPath,
+  resolveSensorSeverity,
+  ThresholdStop,
+} from "../utils/thresholds";
 
 export interface MatteControlTileConfig {
   type: string;
@@ -8,16 +23,102 @@ export interface MatteControlTileConfig {
   name?: string;
   icon?: string;
   accent?: string;
+  auto_color?: boolean;
+  thresholds?: ThresholdStop[];
+  show_sparkline?: boolean;
+  sparkline_hours?: number;
+  secondary_info?: SecondaryInfoMode;
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
 }
+
+const CONTROLLABLE_DOMAINS = new Set([
+  "light",
+  "switch",
+  "fan",
+  "input_boolean",
+  "lock",
+  "cover",
+  "vacuum",
+  "scene",
+  "script",
+  "button",
+  "input_button",
+  "media_player",
+  "climate",
+  "water_heater",
+]);
 
 export class MatteControlTile extends LitElement {
   static properties = {
     hass: { attribute: false },
     _config: { state: true },
+    _sparkPoints: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare private _config: MatteControlTileConfig;
+  declare private _sparkPoints: number[];
+
+  private _relativeTimer: number | null = null;
+  private _lastSparkFetch = 0;
+
+  constructor() {
+    super();
+    this._sparkPoints = [];
+  }
+
+  private _gesture = new ActionGestureController({
+    onTap: () => {
+      if (!this.hass || !this._config) return;
+      const id = this._config.entity;
+      const entity = this.hass.states[id];
+      const domain = id.split(".")[0];
+      const haptic = domain === "lock" ? "medium" : "light";
+      const isUnavailable =
+        !entity ||
+        entity.state === "unavailable" ||
+        entity.state === "unknown";
+      const defaultTap: ActionConfig =
+        isUnavailable || !CONTROLLABLE_DOMAINS.has(domain)
+          ? { action: "more-info" }
+          : { action: "toggle" };
+      const tapAction: ActionConfig = isUnavailable
+        ? { action: "more-info" }
+        : (this._config.tap_action ?? defaultTap);
+      executeAction(this, this.hass, tapAction, id, haptic);
+    },
+    onHold: () => {
+      if (!this.hass || !this._config) return;
+      const id = this._config.entity;
+      const domain = id.split(".")[0];
+      const haptic = domain === "lock" ? "medium" : "light";
+      const holdAction: ActionConfig = this._config.hold_action ?? {
+        action: "more-info",
+      };
+      executeAction(this, this.hass, holdAction, id, haptic);
+    },
+    onDoubleTap: () => {
+      if (!this.hass || !this._config || !this._config.double_tap_action)
+        return;
+      const id = this._config.entity;
+      const domain = id.split(".")[0];
+      const haptic = domain === "lock" ? "medium" : "light";
+      executeAction(
+        this,
+        this.hass,
+        this._config.double_tap_action,
+        id,
+        haptic,
+      );
+    },
+    hasDoubleTap: () =>
+      Boolean(
+        this._config?.double_tap_action &&
+          this._config.double_tap_action.action !== "none",
+      ),
+  });
 
   static styles = [
     matteTokens,
@@ -87,12 +188,110 @@ export class MatteControlTile extends LitElement {
         line-height: 1.2;
         transition: color var(--mm-dur) ease;
       }
+      .sparkline {
+        width: 64px;
+        height: 24px;
+        flex-shrink: 0;
+        pointer-events: none;
+        overflow: visible;
+      }
     `,
   ];
 
+  connectedCallback() {
+    super.connectedCallback();
+    this._syncRelativeTimer();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._gesture.clear();
+    if (this._relativeTimer !== null) {
+      window.clearInterval(this._relativeTimer);
+      this._relativeTimer = null;
+    }
+  }
+
+  private _syncRelativeTimer() {
+    const mode = this._config?.secondary_info;
+    const needsTicker = mode === "last-changed" || mode === "last-updated";
+    if (needsTicker && this.isConnected) {
+      if (this._relativeTimer === null) {
+        this._relativeTimer = window.setInterval(
+          () => this.requestUpdate(),
+          30_000,
+        );
+      }
+    } else if (this._relativeTimer !== null) {
+      window.clearInterval(this._relativeTimer);
+      this._relativeTimer = null;
+    }
+  }
+
   setConfig(config: MatteControlTileConfig) {
     if (!config.entity) throw new Error("Entity is required");
-    this._config = { accent: "amber", ...config };
+    this._config = {
+      accent: "amber",
+      secondary_info: "state",
+      auto_color: true,
+      show_sparkline: false,
+      sparkline_hours: 12,
+      ...config,
+    };
+    this._lastSparkFetch = 0;
+    this._sparkPoints = [];
+    this._syncRelativeTimer();
+  }
+
+  updated() {
+    if (!this.hass || !this._config || !this._config.show_sparkline) return;
+    const entity = this.hass.states[this._config.entity];
+    const isUnavailable =
+      !entity || entity.state === "unavailable" || entity.state === "unknown";
+    if (!isUnavailable && Date.now() - this._lastSparkFetch > 300_000) {
+      this._fetchSparkline();
+    }
+  }
+
+  private async _fetchSparkline() {
+    this._lastSparkFetch = Date.now();
+    const hours = this._config.sparkline_hours || 12;
+    const end = new Date();
+    const start = new Date(end.getTime() - hours * 3600 * 1000);
+    const id = this._config.entity;
+
+    try {
+      const res = await this.hass.callWS<
+        Record<string, Array<{ s?: string; state?: string }>>
+      >({
+        type: "history/history_during_period",
+        start_time: start.toISOString(),
+        end_time: end.toISOString(),
+        entity_ids: [id],
+        minimal_response: true,
+        no_attributes: true,
+        significant_changes_only: false,
+      });
+      const raw = res?.[id];
+      if (!raw) {
+        this._sparkPoints = [];
+        return;
+      }
+      const nums = raw
+        .map((p) => Number(p.s ?? p.state))
+        .filter((n) => !Number.isNaN(n));
+      if (nums.length <= 24) {
+        this._sparkPoints = nums;
+      } else {
+        const step = nums.length / 24;
+        this._sparkPoints = Array.from(
+          { length: 24 },
+          (_, i) => nums[Math.floor(i * step)],
+        );
+      }
+    } catch {
+      // Keep previous points if WS call fails transiently
+    }
   }
 
   getGridOptions() {
@@ -104,6 +303,7 @@ export class MatteControlTile extends LitElement {
       type: "custom:matte-control-tile",
       entity: "light.main_living_room_light",
       name: "Main Light",
+      secondary_info: "state",
     };
   }
 
@@ -122,30 +322,42 @@ export class MatteControlTile extends LitElement {
             },
           },
         },
+        { name: "auto_color", selector: { boolean: {} } },
+        { name: "show_sparkline", selector: { boolean: {} } },
+        {
+          name: "sparkline_hours",
+          selector: { number: { min: 1, max: 72, mode: "box" } },
+        },
+        {
+          name: "secondary_info",
+          selector: {
+            select: {
+              options: ["state", "last-changed", "last-updated", "none"],
+              mode: "dropdown",
+            },
+          },
+        },
+        { name: "tap_action", selector: { ui_action: {} } },
+        { name: "hold_action", selector: { ui_action: {} } },
+        { name: "double_tap_action", selector: { ui_action: {} } },
       ],
+      computeLabel: (s: { name: string }) => {
+        const map: Record<string, string> = {
+          entity: "Entity",
+          name: "Name",
+          icon: "Icon",
+          accent: "Accent Color",
+          auto_color: "Auto Color",
+          show_sparkline: "Show Sparkline",
+          sparkline_hours: "Sparkline Hours",
+          secondary_info: "Secondary Info",
+          tap_action: "Tap Action",
+          hold_action: "Hold Action",
+          double_tap_action: "Double Tap Action",
+        };
+        return map[s.name] ?? s.name;
+      },
     };
-  }
-
-  private _handleTap() {
-    const id = this._config.entity;
-    const entity = this.hass?.states[id];
-    if (!entity || entity.state === "unavailable") {
-      fireMoreInfo(this, id);
-      return;
-    }
-    const domain = id.split(".")[0];
-    if (["light", "switch", "fan", "input_boolean"].includes(domain)) {
-      this.hass.callService(domain, "toggle", { entity_id: id });
-    } else if (domain === "scene" || domain === "script") {
-      this.hass.callService(domain, "turn_on", { entity_id: id });
-    } else {
-      fireMoreInfo(this, id);
-    }
-  }
-
-  private _handleContext(e: Event) {
-    e.preventDefault();
-    fireMoreInfo(this, this._config.entity);
   }
 
   render() {
@@ -154,7 +366,8 @@ export class MatteControlTile extends LitElement {
     if (!entity) return html``;
 
     const domain = this._config.entity.split(".")[0];
-    const isUnavailable = entity.state === "unavailable";
+    const isUnavailable =
+      entity.state === "unavailable" || entity.state === "unknown";
     const isOn =
       !isUnavailable &&
       ["on", "playing", "unlocked", "open"].includes(entity.state);
@@ -166,6 +379,35 @@ export class MatteControlTile extends LitElement {
         : this._config.accent || "amber";
     const accent = ACCENTS[accentKey] || ACCENTS.amber;
     const active = isUnavailable ? false : domain === "lock" ? true : isOn;
+    const severity =
+      domain === "sensor" && !isUnavailable
+        ? resolveSensorSeverity(
+            entity,
+            this._config.thresholds,
+            this._config.auto_color !== false,
+          )
+        : null;
+    const isAlert =
+      severity?.level === "warning" || severity?.level === "critical";
+
+    const tileStyle = isOn
+      ? `border-color:${accent.border};background:color-mix(in srgb, ${accent.hex} 6%, var(--mm-bg));box-shadow:0 0 16px color-mix(in srgb, ${accent.hex} 18%, transparent);`
+      : severity && isAlert
+        ? `border-color:${severity.border};background:color-mix(in srgb, ${severity.hex} 6%, var(--mm-bg));box-shadow:0 0 16px color-mix(in srgb, ${severity.hex} 18%, transparent);`
+        : "";
+    const iconStyle = severity
+      ? `background:${severity.bg};color:${severity.hex};${isAlert ? `box-shadow:0 0 12px ${severity.bg};` : ""}`
+      : active
+        ? `background:${accent.bg};color:${accent.hex};${isOn ? `box-shadow:0 0 12px ${accent.bg};` : ""}`
+        : "";
+
+    const sparkPath =
+      this._config.show_sparkline &&
+      !isUnavailable &&
+      this._sparkPoints?.length >= 2
+        ? buildSmoothSvgPath(this._sparkPoints, 64, 24, 3)
+        : "";
+    const sparkColor = severity ? severity.hex : accent.hex;
 
     const unit = entity.attributes.unit_of_measurement || "";
     const stateLabel = isUnavailable
@@ -175,6 +417,10 @@ export class MatteControlTile extends LitElement {
         : unit
           ? `${entity.state}${unit}`
           : entity.state;
+    const secMode = this._config.secondary_info;
+    const secondaryText = formatSecondaryInfo(entity, secMode, stateLabel);
+    const isRelativeSec =
+      secMode === "last-changed" || secMode === "last-updated";
     const name =
       this._config.name ||
       entity.attributes.friendly_name ||
@@ -183,18 +429,18 @@ export class MatteControlTile extends LitElement {
     return html`
       <div
         class="tile ${isUnavailable ? "unavailable" : ""}"
-        style=${isOn
-          ? `border-color:${accent.border};background:color-mix(in srgb, ${accent.hex} 6%, var(--mm-bg));box-shadow:0 0 16px color-mix(in srgb, ${accent.hex} 18%, transparent);`
-          : ""}
-        @click=${this._handleTap}
-        @contextmenu=${this._handleContext}
+        role="button"
+        tabindex="0"
+        style=${tileStyle}
+        @pointerdown=${this._gesture.onPointerDown}
+        @pointermove=${this._gesture.onPointerMove}
+        @pointerup=${this._gesture.onPointerUp}
+        @pointercancel=${this._gesture.onPointerCancel}
+        @click=${this._gesture.onClick}
+        @contextmenu=${this._gesture.onContextMenu}
+        @keydown=${this._gesture.onKeyDown}
       >
-        <div
-          class="icon-circle"
-          style=${active
-            ? `background:${accent.bg};color:${accent.hex};${isOn ? `box-shadow:0 0 12px ${accent.bg};` : ""}`
-            : ""}
-        >
+        <div class="icon-circle" style=${iconStyle}>
           <ha-icon
             .icon=${this._config.icon ||
             entity.attributes.icon ||
@@ -203,10 +449,30 @@ export class MatteControlTile extends LitElement {
         </div>
         <div class="text">
           <div class="name">${name}</div>
-          <div class="state" style=${isOn ? `color:${accent.hex};` : ""}>
-            ${stateLabel}
-          </div>
+          ${secondaryText
+            ? html`<div
+                class="state"
+                style=${`${isOn ? `color:${accent.hex};` : ""}${isRelativeSec ? "text-transform:none;" : ""}`}
+              >
+                ${secondaryText}
+              </div>`
+            : ""}
         </div>
+        ${sparkPath
+          ? html`<svg
+              class="sparkline"
+              viewBox="0 0 64 24"
+              style=${`filter:drop-shadow(0 0 4px color-mix(in srgb, ${sparkColor} 55%, transparent));`}
+            >
+              ${svg`<path
+                d=${sparkPath}
+                fill="none"
+                stroke=${sparkColor}
+                stroke-width="1.8"
+                stroke-linecap="round"
+              ></path>`}
+            </svg>`
+          : ""}
       </div>
     `;
   }

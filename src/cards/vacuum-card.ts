@@ -2,11 +2,20 @@ import { LitElement, html, css } from "lit";
 import { matteTokens } from "../styles/tokens";
 import {
   ACCENTS,
+  ActionConfig,
   fireMoreInfo,
+  HapticType,
   HomeAssistant,
   rgba,
   rgbToHex,
+  SecondaryInfoMode,
 } from "../types";
+import {
+  ActionGestureController,
+  executeAction,
+  fireHaptic,
+  formatSecondaryInfo,
+} from "../utils/actions";
 
 export interface MatteVacuumCardConfig {
   type: string;
@@ -24,6 +33,10 @@ export interface MatteVacuumCardConfig {
   show_spot?: boolean;
   show_locate?: boolean;
   show_stop?: boolean;
+  secondary_info?: SecondaryInfoMode;
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
 }
 
 const VacuumFeature = {
@@ -91,9 +104,66 @@ export class MatteVacuumCard extends LitElement {
   declare private _config: MatteVacuumCardConfig;
   declare private _mapExpanded: boolean;
 
+  private _ticker: number | null = null;
+  private _gestures = new ActionGestureController({
+    onTap: () =>
+      executeAction(
+        this,
+        this.hass,
+        this._config.tap_action ?? { action: "more-info" },
+        this._config.entity,
+      ),
+    onHold: () =>
+      executeAction(
+        this,
+        this.hass,
+        this._config.hold_action ?? { action: "more-info" },
+        this._config.entity,
+      ),
+    onDoubleTap: () =>
+      executeAction(
+        this,
+        this.hass,
+        this._config.double_tap_action,
+        this._config.entity,
+      ),
+    hasDoubleTap: () =>
+      Boolean(
+        this._config?.double_tap_action &&
+          this._config.double_tap_action.action !== "none",
+      ),
+  });
+
   constructor() {
     super();
     this._mapExpanded = false;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._syncSecondaryTicker();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._gestures.clear();
+    if (this._ticker !== null) {
+      window.clearInterval(this._ticker);
+      this._ticker = null;
+    }
+  }
+
+  private _syncSecondaryTicker() {
+    const mode = this._config?.secondary_info;
+    const needsTick = mode === "last-changed" || mode === "last-updated";
+    if (needsTick && this.isConnected) {
+      if (this._ticker === null) {
+        this._ticker = window.setInterval(() => this.requestUpdate(), 30000);
+      }
+    } else if (this._ticker !== null) {
+      window.clearInterval(this._ticker);
+      this._ticker = null;
+    }
   }
 
   static styles = [
@@ -399,6 +469,7 @@ export class MatteVacuumCard extends LitElement {
       show_locate: config.show_locate !== false,
       show_stop: config.show_stop !== false,
     };
+    this._syncSecondaryTicker();
   }
 
   getGridOptions() {
@@ -464,6 +535,23 @@ export class MatteVacuumCard extends LitElement {
         { name: "show_spot", selector: { boolean: {} } },
         { name: "show_locate", selector: { boolean: {} } },
         { name: "show_stop", selector: { boolean: {} } },
+        {
+          name: "secondary_info",
+          selector: {
+            select: {
+              options: [
+                { value: "state", label: "State" },
+                { value: "last-changed", label: "Last Changed" },
+                { value: "last-updated", label: "Last Updated" },
+                { value: "none", label: "None" },
+              ],
+              mode: "dropdown",
+            },
+          },
+        },
+        { name: "tap_action", selector: { ui_action: {} } },
+        { name: "hold_action", selector: { ui_action: {} } },
+        { name: "double_tap_action", selector: { ui_action: {} } },
       ],
       computeLabel: (s: { name: string }) => {
         const map: Record<string, string> = {
@@ -481,13 +569,22 @@ export class MatteVacuumCard extends LitElement {
           show_spot: "Show Spot Clean Button",
           show_locate: "Show Locate Button",
           show_stop: "Show Stop Button",
+          secondary_info: "Secondary Info",
+          tap_action: "Tap Action",
+          hold_action: "Hold Action",
+          double_tap_action: "Double Tap Action",
         };
         return map[s.name] ?? s.name;
       },
     };
   }
 
-  private _callVacuum(service: string, data: Record<string, any> = {}) {
+  private _callVacuum(
+    service: string,
+    data: Record<string, any> = {},
+    haptic: HapticType = "light",
+  ) {
+    fireHaptic(this, haptic);
     this.hass.callService("vacuum", service, {
       entity_id: this._config.entity,
       ...data,
@@ -495,6 +592,7 @@ export class MatteVacuumCard extends LitElement {
   }
 
   private _triggerShortcut(entityId: string) {
+    fireHaptic(this, "light");
     const domain = entityId.split(".")[0];
     if (domain === "script") {
       this.hass.callService("script", "turn_on", { entity_id: entityId });
@@ -506,13 +604,6 @@ export class MatteVacuumCard extends LitElement {
       this.hass.callService(domain, "toggle", { entity_id: entityId });
     } else {
       fireMoreInfo(this, entityId);
-    }
-  }
-
-  private _onHeaderKeyDown(e: KeyboardEvent) {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      fireMoreInfo(this, this._config.entity);
     }
   }
 
@@ -565,9 +656,14 @@ export class MatteVacuumCard extends LitElement {
       rawStatus.length > 0 &&
       rawStatus.toLowerCase() !== state &&
       rawStatus.toLowerCase() !== stateLabel.toLowerCase();
-    const subtitle = showStatusExtra
+    const stateSubtitle = showStatusExtra
       ? `${stateLabel} · ${rawStatus}`
       : stateLabel;
+    const subtitle = formatSecondaryInfo(
+      entity,
+      this._config.secondary_info,
+      stateSubtitle,
+    );
 
     // Battery resolution: explicit battery_entity -> entity.attributes.battery_level
     let batteryPct: number | null = null;
@@ -697,8 +793,13 @@ export class MatteVacuumCard extends LitElement {
           class="header"
           role="button"
           tabindex="0"
-          @click=${() => fireMoreInfo(this, this._config.entity)}
-          @keydown=${this._onHeaderKeyDown}
+          @pointerdown=${this._gestures.onPointerDown}
+          @pointermove=${this._gestures.onPointerMove}
+          @pointercancel=${this._gestures.onPointerCancel}
+          @pointerup=${this._gestures.onPointerUp}
+          @click=${this._gestures.onClick}
+          @contextmenu=${this._gestures.onContextMenu}
+          @keydown=${this._gestures.onKeyDown}
         >
           <div
             class="icon-circle ${isCleaning ? "cleaning" : ""}"
@@ -710,7 +811,11 @@ export class MatteVacuumCard extends LitElement {
           </div>
           <div class="title-wrap">
             <div class="title">${name}</div>
-            <div class="subtitle" style=${subtitleColor}>${subtitle}</div>
+            ${subtitle
+              ? html`<div class="subtitle" style=${subtitleColor}>
+                  ${subtitle}
+                </div>`
+              : ""}
           </div>
           ${battVisual
             ? html`
@@ -718,6 +823,12 @@ export class MatteVacuumCard extends LitElement {
                   class="battery-badge"
                   title=${`Battery: ${Math.round(batteryPct!)}%${isDocked ? " (Charging)" : ""}`}
                   style="background:${rgba(battVisual.rgb, 0.14)};border-color:${rgba(battVisual.rgb, 0.35)};color:color-mix(in srgb, ${battVisual.hex} 88%, var(--mm-text));"
+                  @pointerdown=${(e: Event) => {
+                    if (this._config.battery_entity) e.stopPropagation();
+                  }}
+                  @contextmenu=${(e: Event) => {
+                    if (this._config.battery_entity) e.stopPropagation();
+                  }}
                   @click=${(e: Event) => {
                     if (this._config.battery_entity) {
                       e.stopPropagation();
@@ -834,6 +945,7 @@ export class MatteVacuumCard extends LitElement {
                     ? this._activePillStyle(accentRgb, accentHex)
                     : ""}
                   @click=${() => {
+                    fireHaptic(this, "light");
                     this._mapExpanded = !this._mapExpanded;
                   }}
                 >
@@ -890,15 +1002,21 @@ export class MatteVacuumCard extends LitElement {
                         style=${active
                           ? this._activePillStyle(accentRgb, accentHex)
                           : ""}
-                        @click=${() =>
-                          useFanEntity
-                            ? this.hass.callService("select", "select_option", {
-                                entity_id: this._config.fan_speed_entity!,
-                                option: opt,
-                              })
-                            : this._callVacuum("set_fan_speed", {
-                                fan_speed: opt,
-                              })}
+                        @click=${() => {
+                          if (useFanEntity) {
+                            fireHaptic(this, "selection");
+                            this.hass.callService("select", "select_option", {
+                              entity_id: this._config.fan_speed_entity!,
+                              option: opt,
+                            });
+                          } else {
+                            this._callVacuum(
+                              "set_fan_speed",
+                              { fan_speed: opt },
+                              "selection",
+                            );
+                          }
+                        }}
                       >
                         ${formatLabel(opt)}
                       </button>
@@ -927,11 +1045,13 @@ export class MatteVacuumCard extends LitElement {
                         style=${active
                           ? this._activePillStyle(accentRgb, accentHex)
                           : ""}
-                        @click=${() =>
+                        @click=${() => {
+                          fireHaptic(this, "selection");
                           this.hass.callService("select", "select_option", {
                             entity_id: this._config.mop_entity!,
                             option: opt,
-                          })}
+                          });
+                        }}
                       >
                         ${formatLabel(opt)}
                       </button>

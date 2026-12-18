@@ -1,14 +1,21 @@
 import { LitElement, html, css } from "lit";
 import { matteTokens } from "../styles/tokens";
 import {
+  ActionConfig,
   ColorValue,
-  fireMoreInfo,
   HomeAssistant,
   interpolateRgb,
   parseRgb,
   rgba,
   rgbToHex,
+  SecondaryInfoMode,
 } from "../types";
+import {
+  ActionGestureController,
+  executeAction,
+  fireHaptic,
+  formatSecondaryInfo,
+} from "../utils/actions";
 
 export interface MatteClimateCardConfig {
   type: string;
@@ -20,6 +27,10 @@ export interface MatteClimateCardConfig {
   step?: number;
   cold_color?: ColorValue;
   hot_color?: ColorValue;
+  secondary_info?: SecondaryInfoMode;
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
 }
 
 const DEFAULT_COLD_RGB: [number, number, number] = [56, 189, 248];
@@ -37,6 +48,42 @@ export class MatteClimateCard extends LitElement {
   declare hass: HomeAssistant;
   declare private _config: MatteClimateCardConfig;
   declare private _draftTemp: number | null;
+
+  private _secTimer: number | null = null;
+  private _gesture = new ActionGestureController({
+    onTap: () => {
+      if (!this.hass || !this._config) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.tap_action ?? { action: "more-info" },
+        this._config.entity,
+      );
+    },
+    onHold: () => {
+      if (!this.hass || !this._config) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.hold_action ?? { action: "more-info" },
+        this._config.entity,
+      );
+    },
+    onDoubleTap: () => {
+      if (!this.hass || !this._config) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.double_tap_action,
+        this._config.entity,
+      );
+    },
+    hasDoubleTap: () =>
+      Boolean(
+        this._config?.double_tap_action &&
+          this._config.double_tap_action.action !== "none",
+      ),
+  });
 
   constructor() {
     super();
@@ -66,6 +113,8 @@ export class MatteClimateCard extends LitElement {
         align-items: center;
         gap: 12px;
         cursor: pointer;
+        user-select: none;
+        outline: none;
       }
       .icon-circle {
         width: 40px;
@@ -356,11 +405,39 @@ export class MatteClimateCard extends LitElement {
     `,
   ];
 
+  connectedCallback() {
+    super.connectedCallback();
+    this._syncSecondaryTicker();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._gesture.clear();
+    if (this._secTimer !== null) {
+      window.clearInterval(this._secTimer);
+      this._secTimer = null;
+    }
+  }
+
+  private _syncSecondaryTicker() {
+    const mode = this._config?.secondary_info;
+    const needsTicker = mode === "last-changed" || mode === "last-updated";
+    if (needsTicker && this.isConnected) {
+      if (this._secTimer === null) {
+        this._secTimer = window.setInterval(() => this.requestUpdate(), 30_000);
+      }
+    } else if (this._secTimer !== null) {
+      window.clearInterval(this._secTimer);
+      this._secTimer = null;
+    }
+  }
+
   setConfig(config: MatteClimateCardConfig) {
     if (!config.entity) {
       throw new Error("Climate entity is required");
     }
     this._config = { ...config };
+    this._syncSecondaryTicker();
   }
 
   getGridOptions() {
@@ -405,6 +482,23 @@ export class MatteClimateCard extends LitElement {
           name: "hot_color",
           selector: { color_rgb: {} },
         },
+        {
+          name: "secondary_info",
+          selector: {
+            select: {
+              options: [
+                { value: "state", label: "State" },
+                { value: "last-changed", label: "Last changed" },
+                { value: "last-updated", label: "Last updated" },
+                { value: "none", label: "None" },
+              ],
+              mode: "dropdown",
+            },
+          },
+        },
+        { name: "tap_action", selector: { ui_action: {} } },
+        { name: "hold_action", selector: { ui_action: {} } },
+        { name: "double_tap_action", selector: { ui_action: {} } },
       ],
       computeLabel: (s: { name: string }) => {
         const map: Record<string, string> = {
@@ -416,6 +510,10 @@ export class MatteClimateCard extends LitElement {
           step: "Temperature Step",
           cold_color: "Cold Color (Low Temperature)",
           hot_color: "Hot Color (High Temperature)",
+          secondary_info: "Secondary Info",
+          tap_action: "Tap Action",
+          hold_action: "Hold Action",
+          double_tap_action: "Double Tap Action",
         };
         return map[s.name] ?? s.name;
       },
@@ -428,6 +526,7 @@ export class MatteClimateCard extends LitElement {
 
   private _onChange(e: Event) {
     const val = Number((e.target as HTMLInputElement).value);
+    fireHaptic(this, "light");
     this.hass.callService("climate", "set_temperature", {
       entity_id: this._config.entity,
       temperature: val,
@@ -436,6 +535,7 @@ export class MatteClimateCard extends LitElement {
   }
 
   private _setMode(mode: string) {
+    fireHaptic(this, "selection");
     this.hass.callService("climate", "set_hvac_mode", {
       entity_id: this._config.entity,
       hvac_mode: mode,
@@ -443,13 +543,22 @@ export class MatteClimateCard extends LitElement {
   }
 
   private _setFanMode(fanMode: string) {
+    fireHaptic(this, "selection");
     this.hass.callService("climate", "set_fan_mode", {
       entity_id: this._config.entity,
       fan_mode: fanMode,
     });
   }
 
-  private _formatFanMode(mode: string): string {
+  private _setPresetMode(presetMode: string) {
+    fireHaptic(this, "selection");
+    this.hass.callService("climate", "set_preset_mode", {
+      entity_id: this._config.entity,
+      preset_mode: presetMode,
+    });
+  }
+
+  private _formatOptionLabel(mode: string): string {
     return mode
       .replace(/_/g, " ")
       .replace(/\b\w/g, (c) => c.toUpperCase());
@@ -626,11 +735,42 @@ export class MatteClimateCard extends LitElement {
     const currentFanMode: string | undefined = entity.attributes.fan_mode;
     const showFanModes = fanModes.length > 0 && !isOff;
 
+    const presetModes: string[] = Array.isArray(entity.attributes.preset_modes)
+      ? entity.attributes.preset_modes
+      : [];
+    const currentPresetMode: string | undefined = entity.attributes.preset_mode;
+    const showPresetModes = presetModes.length > 0 && !isOff;
+
+    const modeRgb = isCool
+      ? coldRgb
+      : isFan
+        ? FAN_RGB
+        : isAuto
+          ? AUTO_RGB
+          : hotRgb;
+    const modeHex = rgbToHex(modeRgb);
+
+    const defaultStatus =
+      curr !== null ? `${actionLabel} · ${curr.toFixed(1)}°C` : actionLabel;
+    const rightStatusText = formatSecondaryInfo(
+      entity,
+      this._config.secondary_info,
+      defaultStatus,
+    );
+
     return html`
       <div class="card ${isUnavailable ? "unavailable" : ""}">
         <div
           class="header"
-          @click=${() => fireMoreInfo(this, this._config.entity)}
+          role="button"
+          tabindex="0"
+          @pointerdown=${this._gesture.onPointerDown}
+          @pointermove=${this._gesture.onPointerMove}
+          @pointercancel=${this._gesture.onPointerCancel}
+          @pointerup=${this._gesture.onPointerUp}
+          @click=${this._gesture.onClick}
+          @contextmenu=${this._gesture.onContextMenu}
+          @keydown=${this._gesture.onKeyDown}
         >
           <div
             class="icon-circle"
@@ -645,11 +785,9 @@ export class MatteClimateCard extends LitElement {
               this._config.entity}
             </div>
           </div>
-          <div class="right-status">
-            ${curr !== null
-              ? `${actionLabel} · ${curr.toFixed(1)}°C`
-              : actionLabel}
-          </div>
+          ${rightStatusText
+            ? html`<div class="right-status">${rightStatusText}</div>`
+            : ""}
         </div>
 
         <div class="slider-wrap ${this._draftTemp !== null ? "dragging" : ""}">
@@ -747,7 +885,36 @@ export class MatteClimateCard extends LitElement {
                           : ""}
                         @click=${() => this._setFanMode(fm)}
                       >
-                        ${this._formatFanMode(fm)}
+                        ${this._formatOptionLabel(fm)}
+                      </button>
+                    `;
+                  })}
+                </div>
+              </div>
+            `
+          : ""}
+
+        ${showPresetModes
+          ? html`
+              <div class="fan-row" role="group" aria-label="Preset mode">
+                <span class="fan-label">
+                  <ha-icon icon="mdi:tune-variant"></ha-icon>
+                  <span>Preset</span>
+                </span>
+                <div class="fan-pills">
+                  ${presetModes.map((pm) => {
+                    const active = currentPresetMode === pm;
+                    return html`
+                      <button
+                        type="button"
+                        class="fan-pill ${active ? "active" : ""}"
+                        aria-pressed=${active ? "true" : "false"}
+                        style=${active
+                          ? `background:${rgba(modeRgb, 0.18)};border-color:${rgba(modeRgb, 0.45)};color:color-mix(in srgb, ${modeHex} 85%, var(--mm-text));box-shadow:0 0 10px ${rgba(modeRgb, 0.25)};`
+                          : ""}
+                        @click=${() => this._setPresetMode(pm)}
+                      >
+                        ${this._formatOptionLabel(pm)}
                       </button>
                     `;
                   })}

@@ -1,6 +1,19 @@
 import { LitElement, html, css } from 'lit';
 import { matteTokens } from '../styles/tokens';
-import { fireMoreInfo, HomeAssistant, rgba, rgbToHex } from '../types';
+import {
+  ActionConfig,
+  fireMoreInfo,
+  HomeAssistant,
+  rgba,
+  rgbToHex,
+  SecondaryInfoMode,
+} from '../types';
+import {
+  ActionGestureController,
+  executeAction,
+  fireHaptic,
+  formatSecondaryInfo,
+} from '../utils/actions';
 
 export type AlarmArmState =
   | 'armed_home'
@@ -16,6 +29,10 @@ export interface MatteAlarmCardConfig {
   icon?: string;
   states?: AlarmArmState[];
   show_keypad?: boolean;
+  secondary_info?: SecondaryInfoMode;
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
 }
 
 const FEATURE_ARM_HOME = 1;
@@ -196,6 +213,35 @@ export class MatteAlarmCard extends LitElement {
   declare private _keypadHighlight: boolean;
 
   private _highlightTimer: number | null = null;
+  private _ticker: number | null = null;
+  private _gestures = new ActionGestureController({
+    onTap: () =>
+      executeAction(
+        this,
+        this.hass,
+        this._config.tap_action ?? { action: 'more-info' },
+        this._config.entity,
+      ),
+    onHold: () =>
+      executeAction(
+        this,
+        this.hass,
+        this._config.hold_action ?? { action: 'more-info' },
+        this._config.entity,
+      ),
+    onDoubleTap: () =>
+      executeAction(
+        this,
+        this.hass,
+        this._config.double_tap_action,
+        this._config.entity,
+      ),
+    hasDoubleTap: () =>
+      Boolean(
+        this._config?.double_tap_action &&
+          this._config.double_tap_action.action !== 'none',
+      ),
+  });
 
   constructor() {
     super();
@@ -512,11 +558,34 @@ export class MatteAlarmCard extends LitElement {
     `,
   ];
 
+  connectedCallback() {
+    super.connectedCallback();
+    this._syncSecondaryTicker();
+  }
+
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._gestures.clear();
+    if (this._ticker !== null) {
+      window.clearInterval(this._ticker);
+      this._ticker = null;
+    }
     if (this._highlightTimer !== null) {
       window.clearTimeout(this._highlightTimer);
       this._highlightTimer = null;
+    }
+  }
+
+  private _syncSecondaryTicker() {
+    const mode = this._config?.secondary_info;
+    const needsTick = mode === 'last-changed' || mode === 'last-updated';
+    if (needsTick && this.isConnected) {
+      if (this._ticker === null) {
+        this._ticker = window.setInterval(() => this.requestUpdate(), 30000);
+      }
+    } else if (this._ticker !== null) {
+      window.clearInterval(this._ticker);
+      this._ticker = null;
     }
   }
 
@@ -526,6 +595,7 @@ export class MatteAlarmCard extends LitElement {
       show_keypad: true,
       ...config,
     };
+    this._syncSecondaryTicker();
   }
 
   getCardSize() {
@@ -572,6 +642,23 @@ export class MatteAlarmCard extends LitElement {
           },
         },
         { name: 'show_keypad', selector: { boolean: {} } },
+        {
+          name: 'secondary_info',
+          selector: {
+            select: {
+              options: [
+                { value: 'state', label: 'State' },
+                { value: 'last-changed', label: 'Last Changed' },
+                { value: 'last-updated', label: 'Last Updated' },
+                { value: 'none', label: 'None' },
+              ],
+              mode: 'dropdown',
+            },
+          },
+        },
+        { name: 'tap_action', selector: { ui_action: {} } },
+        { name: 'hold_action', selector: { ui_action: {} } },
+        { name: 'double_tap_action', selector: { ui_action: {} } },
       ],
       computeLabel: (schema: { name: string }) => {
         const labels: Record<string, string> = {
@@ -580,6 +667,10 @@ export class MatteAlarmCard extends LitElement {
           icon: 'Icon Override',
           states: 'Arming Modes (auto-detected if empty)',
           show_keypad: 'Show Numeric Keypad',
+          secondary_info: 'Secondary Info',
+          tap_action: 'Tap Action',
+          hold_action: 'Hold Action',
+          double_tap_action: 'Double Tap Action',
         };
         return labels[schema.name] ?? schema.name;
       },
@@ -621,6 +712,7 @@ export class MatteAlarmCard extends LitElement {
   }
 
   private _onKeyPress(kind: 'digit' | 'clear' | 'backspace', value: string) {
+    fireHaptic(this, 'selection');
     this._keypadHighlight = false;
     if (kind === 'clear') {
       this._code = '';
@@ -654,13 +746,16 @@ export class MatteAlarmCard extends LitElement {
 
     if (requiresCode && this._code.length === 0) {
       if (showKeypad) {
+        fireHaptic(this, 'warning');
         this._triggerKeypadHighlight();
       } else {
+        fireHaptic(this, 'medium');
         fireMoreInfo(this, this._config.entity);
       }
       return;
     }
 
+    fireHaptic(this, 'medium');
     const payload: Record<string, unknown> = { entity_id: this._config.entity };
     if (this._code.length > 0) {
       payload.code = this._code;
@@ -669,13 +764,6 @@ export class MatteAlarmCard extends LitElement {
     this._code = '';
     this._keypadHighlight = false;
     this.hass.callService('alarm_control_panel', service, payload);
-  }
-
-  private _handleHeaderKeydown(e: KeyboardEvent) {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      fireMoreInfo(this, this._config.entity);
-    }
   }
 
   render() {
@@ -714,12 +802,17 @@ export class MatteAlarmCard extends LitElement {
 
     const nextStateRaw = entity.attributes.next_state;
     const changedByRaw = entity.attributes.changed_by;
-    const subtitle =
+    const defaultSubtitle =
       state === 'arming' && typeof nextStateRaw === 'string' && nextStateRaw
         ? `Next: ${formatStateLabel(nextStateRaw)}`
         : typeof changedByRaw === 'string' && changedByRaw.trim()
           ? `By ${changedByRaw.trim()}`
           : '';
+    const subtitle = formatSecondaryInfo(
+      entity,
+      this._config.secondary_info,
+      defaultSubtitle,
+    );
 
     const codeFormat = entity.attributes.code_format;
     const codeArmRequired = Boolean(entity.attributes.code_arm_required);
@@ -740,8 +833,13 @@ export class MatteAlarmCard extends LitElement {
           role="button"
           tabindex="0"
           aria-label=${`${name}: ${visual.label}. Open details`}
-          @click=${() => fireMoreInfo(this, this._config.entity)}
-          @keydown=${this._handleHeaderKeydown}
+          @pointerdown=${this._gestures.onPointerDown}
+          @pointermove=${this._gestures.onPointerMove}
+          @pointercancel=${this._gestures.onPointerCancel}
+          @pointerup=${this._gestures.onPointerUp}
+          @click=${this._gestures.onClick}
+          @contextmenu=${this._gestures.onContextMenu}
+          @keydown=${this._gestures.onKeyDown}
         >
           <div class="icon-circle ${pulseClass}" style=${iconStyle}>
             <ha-icon .icon=${icon}></ha-icon>

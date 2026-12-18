@@ -2,12 +2,19 @@ import { LitElement, html, css, PropertyValues } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
   ACCENTS,
-  fireMoreInfo,
+  ActionConfig,
   HomeAssistant,
   parseRgb,
   rgba,
   rgbToHex,
+  SecondaryInfoMode,
 } from '../types';
+import {
+  ActionGestureController,
+  executeAction,
+  fireHaptic,
+  formatSecondaryInfo,
+} from '../utils/actions';
 
 export interface MatteCoverCardConfig {
   type: string;
@@ -17,6 +24,10 @@ export interface MatteCoverCardConfig {
   accent?: string;
   show_position?: boolean;
   show_tilt?: boolean;
+  secondary_info?: SecondaryInfoMode;
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
 }
 
 const FEATURE_OPEN = 1;
@@ -76,6 +87,41 @@ export class MatteCoverCard extends LitElement {
   private _lastEntityRefTilt: unknown = null;
   private _clearPosTimer: number | null = null;
   private _clearTiltTimer: number | null = null;
+  private _secTimer: number | null = null;
+  private _gesture = new ActionGestureController({
+    onTap: () => {
+      if (!this.hass || !this._config) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.tap_action ?? { action: 'more-info' },
+        this._config.entity,
+      );
+    },
+    onHold: () => {
+      if (!this.hass || !this._config) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.hold_action ?? { action: 'more-info' },
+        this._config.entity,
+      );
+    },
+    onDoubleTap: () => {
+      if (!this.hass || !this._config) return;
+      executeAction(
+        this,
+        this.hass,
+        this._config.double_tap_action,
+        this._config.entity,
+      );
+    },
+    hasDoubleTap: () =>
+      Boolean(
+        this._config?.double_tap_action &&
+          this._config.double_tap_action.action !== 'none',
+      ),
+  });
 
   constructor() {
     super();
@@ -352,9 +398,32 @@ export class MatteCoverCard extends LitElement {
     `,
   ];
 
+  connectedCallback() {
+    super.connectedCallback();
+    this._syncSecondaryTicker();
+  }
+
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._gesture.clear();
     this._clearTimers();
+    if (this._secTimer !== null) {
+      window.clearInterval(this._secTimer);
+      this._secTimer = null;
+    }
+  }
+
+  private _syncSecondaryTicker() {
+    const mode = this._config?.secondary_info;
+    const needsTicker = mode === 'last-changed' || mode === 'last-updated';
+    if (needsTicker && this.isConnected) {
+      if (this._secTimer === null) {
+        this._secTimer = window.setInterval(() => this.requestUpdate(), 30_000);
+      }
+    } else if (this._secTimer !== null) {
+      window.clearInterval(this._secTimer);
+      this._secTimer = null;
+    }
   }
 
   private _clearTimers() {
@@ -388,6 +457,7 @@ export class MatteCoverCard extends LitElement {
       show_position: config.show_position ?? true,
       show_tilt: config.show_tilt ?? false,
     };
+    this._syncSecondaryTicker();
   }
 
   getGridOptions() {
@@ -426,6 +496,23 @@ export class MatteCoverCard extends LitElement {
         },
         { name: 'show_position', selector: { boolean: {} } },
         { name: 'show_tilt', selector: { boolean: {} } },
+        {
+          name: 'secondary_info',
+          selector: {
+            select: {
+              options: [
+                { value: 'state', label: 'State' },
+                { value: 'last-changed', label: 'Last changed' },
+                { value: 'last-updated', label: 'Last updated' },
+                { value: 'none', label: 'None' },
+              ],
+              mode: 'dropdown',
+            },
+          },
+        },
+        { name: 'tap_action', selector: { ui_action: {} } },
+        { name: 'hold_action', selector: { ui_action: {} } },
+        { name: 'double_tap_action', selector: { ui_action: {} } },
       ],
       computeLabel: (s: { name: string }) => {
         const map: Record<string, string> = {
@@ -435,24 +522,18 @@ export class MatteCoverCard extends LitElement {
           accent: 'Accent Color',
           show_position: 'Show Position Slider',
           show_tilt: 'Show Tilt Slider',
+          secondary_info: 'Secondary Info',
+          tap_action: 'Tap Action',
+          hold_action: 'Hold Action',
+          double_tap_action: 'Double Tap Action',
         };
         return map[s.name] ?? s.name;
       },
     };
   }
 
-  private _handleMoreInfo() {
-    fireMoreInfo(this, this._config.entity);
-  }
-
-  private _handleHeaderKeydown(e: KeyboardEvent) {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      this._handleMoreInfo();
-    }
-  }
-
   private _callCoverAction(service: 'open_cover' | 'stop_cover' | 'close_cover') {
+    fireHaptic(this, 'light');
     this.hass.callService('cover', service, {
       entity_id: this._config.entity,
     });
@@ -477,6 +558,7 @@ export class MatteCoverCard extends LitElement {
       this._clearPosTimer = null;
     }, 1500);
 
+    fireHaptic(this, 'light');
     this.hass.callService('cover', 'set_cover_position', {
       entity_id: this._config.entity,
       position: pct,
@@ -502,6 +584,7 @@ export class MatteCoverCard extends LitElement {
       this._clearTiltTimer = null;
     }, 1500);
 
+    fireHaptic(this, 'light');
     this.hass.callService('cover', 'set_cover_tilt_position', {
       entity_id: this._config.entity,
       tilt_position: pct,
@@ -721,23 +804,39 @@ export class MatteCoverCard extends LitElement {
       });
     }
 
+    const secMode = this._config.secondary_info;
+    const secondaryText = formatSecondaryInfo(entity, secMode, stateLabel);
+    const isTimeMode =
+      (secMode === 'last-changed' || secMode === 'last-updated') &&
+      secondaryText !== stateLabel;
+
     return html`
       <div class="card ${isUnavailable ? 'unavailable' : ''}" style=${cardStyle}>
         <div
           class="header"
           role="button"
           tabindex="0"
-          @click=${this._handleMoreInfo}
-          @keydown=${this._handleHeaderKeydown}
+          @pointerdown=${this._gesture.onPointerDown}
+          @pointermove=${this._gesture.onPointerMove}
+          @pointercancel=${this._gesture.onPointerCancel}
+          @pointerup=${this._gesture.onPointerUp}
+          @click=${this._gesture.onClick}
+          @contextmenu=${this._gesture.onContextMenu}
+          @keydown=${this._gesture.onKeyDown}
         >
           <div class="icon-circle ${isMoving ? 'moving' : ''}" style=${iconStyle}>
             <ha-icon .icon=${icon}></ha-icon>
           </div>
           <div class="title-wrap">
             <div class="title">${name}</div>
-            <div class="sub" style=${isOpenOrMoving ? `color:${accentHex};` : ''}>
-              ${stateLabel}
-            </div>
+            ${secondaryText
+              ? html`<div
+                  class="sub"
+                  style=${!isTimeMode && isOpenOrMoving ? `color:${accentHex};` : ''}
+                >
+                  ${secondaryText}
+                </div>`
+              : ''}
           </div>
           ${renderPositionSlider && positionAvailable
             ? html`<div

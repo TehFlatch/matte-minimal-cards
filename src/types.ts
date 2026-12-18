@@ -2,7 +2,44 @@ export interface HassEntity {
   entity_id: string;
   state: string;
   attributes: Record<string, any>;
+  last_changed?: string;
+  last_updated?: string;
 }
+
+export type HapticType =
+  | 'light'
+  | 'medium'
+  | 'heavy'
+  | 'selection'
+  | 'success'
+  | 'warning'
+  | 'failure';
+
+export interface ActionConfig {
+  action:
+    | 'more-info'
+    | 'toggle'
+    | 'navigate'
+    | 'url'
+    | 'call-service'
+    | 'perform-action'
+    | 'none';
+  entity?: string;
+  navigation_path?: string;
+  url_path?: string;
+  service?: string;
+  perform_action?: string;
+  service_data?: Record<string, any>;
+  data?: Record<string, any>;
+  target?: Record<string, any>;
+  confirmation?: { text?: string } | boolean;
+}
+
+export type SecondaryInfoMode =
+  | 'state'
+  | 'last-changed'
+  | 'last-updated'
+  | 'none';
 
 export interface HomeAssistant {
   states: Record<string, HassEntity>;
