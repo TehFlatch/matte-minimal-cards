@@ -1,0 +1,812 @@
+import { LitElement, html, css, PropertyValues } from 'lit';
+import { matteTokens } from '../styles/tokens';
+import {
+  ACCENTS,
+  fireMoreInfo,
+  HomeAssistant,
+  parseRgb,
+  rgba,
+  rgbToHex,
+} from '../types';
+
+export interface MatteCoverCardConfig {
+  type: string;
+  entity: string;
+  name?: string;
+  icon?: string;
+  accent?: string;
+  show_position?: boolean;
+  show_tilt?: boolean;
+}
+
+const FEATURE_OPEN = 1;
+const FEATURE_CLOSE = 2;
+const FEATURE_SET_POSITION = 4;
+const FEATURE_STOP = 8;
+const FEATURE_SET_TILT_POSITION = 128;
+
+const FALLBACK_BLUE_RGB: [number, number, number] = [96, 165, 250];
+
+const DEVICE_CLASS_ICONS: Record<string, { open: string; closed: string }> = {
+  garage: { open: 'mdi:garage-open', closed: 'mdi:garage' },
+  blind: { open: 'mdi:blinds-open', closed: 'mdi:blinds' },
+  shade: { open: 'mdi:roller-shade', closed: 'mdi:roller-shade-closed' },
+  curtain: { open: 'mdi:curtains', closed: 'mdi:curtains-closed' },
+  shutter: { open: 'mdi:window-shutter-open', closed: 'mdi:window-shutter' },
+  gate: { open: 'mdi:gate-open', closed: 'mdi:gate' },
+  window: { open: 'mdi:window-open', closed: 'mdi:window-closed' },
+  door: { open: 'mdi:door-open', closed: 'mdi:door-closed' },
+  awning: { open: 'mdi:awning', closed: 'mdi:awning-outline' },
+  damper: { open: 'mdi:valve-open', closed: 'mdi:valve-closed' },
+};
+
+function getCoverIcon(deviceClass: string | undefined, isOpenOrMoving: boolean): string {
+  const pair = (deviceClass && DEVICE_CLASS_ICONS[deviceClass]) || DEVICE_CLASS_ICONS.shutter;
+  return isOpenOrMoving ? pair.open : pair.closed;
+}
+
+function parsePercentage(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const num = Number(raw);
+  if (Number.isNaN(num)) return null;
+  return Math.min(100, Math.max(0, Math.round(num)));
+}
+
+function clampPct(value: number): number {
+  return Math.min(100, Math.max(0, Math.round(value)));
+}
+
+/** Dedicated minimalist matte card for Home Assistant `cover` entities. */
+export class MatteCoverCard extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+    _draftPos: { state: true },
+    _draftTilt: { state: true },
+  };
+
+  declare hass: HomeAssistant;
+  declare private _config: MatteCoverCardConfig;
+  declare private _draftPos: number | null;
+  declare private _draftTilt: number | null;
+
+  private _isDraggingPos = false;
+  private _isDraggingTilt = false;
+  private _lastEntityRefPos: unknown = null;
+  private _lastEntityRefTilt: unknown = null;
+  private _clearPosTimer: number | null = null;
+  private _clearTiltTimer: number | null = null;
+
+  constructor() {
+    super();
+    this._draftPos = null;
+    this._draftTilt = null;
+  }
+
+  static styles = [
+    matteTokens,
+    css`
+      .card {
+        background: var(--mm-bg);
+        border: 1px solid var(--mm-border);
+        border-radius: 18px;
+        padding: 16px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        cursor: pointer;
+        user-select: none;
+        outline: none;
+      }
+      .header:active .icon-circle {
+        transform: scale(0.93);
+      }
+      .icon-circle {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background: var(--mm-icon-bg);
+        color: var(--mm-icon-color);
+        --mdc-icon-size: 20px;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .icon-circle.moving {
+        animation: mm-cover-pulse 1.8s var(--mm-ease) infinite;
+      }
+      .title-wrap {
+        flex: 1;
+        min-width: 0;
+      }
+      .title {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--mm-text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.25;
+      }
+      .sub {
+        font-size: 13px;
+        color: var(--mm-muted);
+        line-height: 1.25;
+        transition: color var(--mm-dur) var(--mm-ease);
+      }
+      .right-pct {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--mm-muted);
+        white-space: nowrap;
+        transition:
+          color var(--mm-dur) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .slider-block {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .slider-label {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--mm-muted);
+        line-height: 1.2;
+      }
+      .slider-wrap {
+        position: relative;
+        padding-top: 22px;
+      }
+      .bubble {
+        position: absolute;
+        top: 0;
+        transform: translateX(-50%);
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+        pointer-events: none;
+        transition:
+          left var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur-glow) ease,
+          opacity var(--mm-dur) var(--mm-ease),
+          transform var(--mm-dur) var(--mm-ease),
+          text-shadow var(--mm-dur-glow) ease;
+      }
+      .bubble.hidden {
+        opacity: 0;
+        transform: translateX(-50%) translateY(4px) scale(0.85);
+      }
+      .slider-track-wrap {
+        position: relative;
+        height: 20px;
+        display: flex;
+        align-items: center;
+      }
+      .slider-track {
+        position: relative;
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--mm-track);
+        transition: background var(--mm-dur) var(--mm-ease);
+      }
+      .slider-fill {
+        position: absolute;
+        inset: 0 auto 0 0;
+        border-radius: 999px;
+        pointer-events: none;
+        transition:
+          width var(--mm-dur) var(--mm-ease),
+          background var(--mm-dur-glow) ease,
+          box-shadow var(--mm-dur-glow) ease,
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .slider-wrap.dragging .bubble,
+      .slider-wrap.dragging .slider-fill {
+        transition:
+          color var(--mm-dur-fast) ease,
+          background var(--mm-dur-fast) ease,
+          box-shadow var(--mm-dur-fast) ease,
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      input[type='range'] {
+        -webkit-appearance: none;
+        appearance: none;
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        outline: none;
+        margin: 0;
+        cursor: pointer;
+      }
+      input[type='range']:disabled {
+        cursor: default;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--thumb-color);
+        box-shadow:
+          0 0 10px var(--thumb-color),
+          0 0 20px var(--thumb-glow);
+        border: none;
+        transition:
+          background var(--mm-dur-glow) ease,
+          box-shadow var(--mm-dur-glow) ease,
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
+        transform: scale(1.12);
+      }
+      input[type='range']:not(:disabled):active::-webkit-slider-thumb {
+        transform: scale(1.2);
+      }
+      input[type='range'].hidden-thumb::-webkit-slider-thumb {
+        opacity: 0;
+        transform: scale(0.5);
+        box-shadow: none;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--thumb-color);
+        box-shadow:
+          0 0 10px var(--thumb-color),
+          0 0 20px var(--thumb-glow);
+        border: none;
+        transition:
+          background var(--mm-dur-glow) ease,
+          box-shadow var(--mm-dur-glow) ease,
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      input[type='range'].hidden-thumb::-moz-range-thumb {
+        opacity: 0;
+        transform: scale(0.5);
+        box-shadow: none;
+      }
+      .actions {
+        display: grid;
+        gap: 8px;
+      }
+      .action-btn {
+        appearance: none;
+        font-family: inherit;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-width: 0;
+        padding: 10px 8px;
+        border-radius: 12px;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-icon-color);
+        font-size: 12.5px;
+        font-weight: 600;
+        line-height: 1;
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
+        --mdc-icon-size: 16px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .action-btn:not(:disabled):hover {
+        color: var(--mm-text);
+      }
+      .action-btn:not(:disabled):active {
+        transform: scale(0.96);
+      }
+      .action-btn:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      .action-btn.moving {
+        animation: mm-cover-pulse 1.8s var(--mm-ease) infinite;
+      }
+      @keyframes mm-cover-pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.72;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .icon-circle.moving,
+        .action-btn.moving {
+          animation: none;
+        }
+      }
+    `,
+  ];
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._clearTimers();
+  }
+
+  private _clearTimers() {
+    if (this._clearPosTimer !== null) {
+      window.clearTimeout(this._clearPosTimer);
+      this._clearPosTimer = null;
+    }
+    if (this._clearTiltTimer !== null) {
+      window.clearTimeout(this._clearTiltTimer);
+      this._clearTiltTimer = null;
+    }
+  }
+
+  protected willUpdate(changedProps: PropertyValues) {
+    if (changedProps.has('hass') && this._config?.entity) {
+      const currRef = this.hass?.states[this._config.entity];
+      if (!this._isDraggingPos && this._draftPos !== null && currRef !== this._lastEntityRefPos) {
+        this._draftPos = null;
+      }
+      if (!this._isDraggingTilt && this._draftTilt !== null && currRef !== this._lastEntityRefTilt) {
+        this._draftTilt = null;
+      }
+    }
+  }
+
+  setConfig(config: MatteCoverCardConfig) {
+    if (!config.entity) throw new Error('Cover entity is required');
+    this._config = {
+      ...config,
+      accent: config.accent || 'blue',
+      show_position: config.show_position ?? true,
+      show_tilt: config.show_tilt ?? false,
+    };
+  }
+
+  getGridOptions() {
+    return { columns: 12, rows: 'auto' as const, min_columns: 6 };
+  }
+
+  static getStubConfig(): MatteCoverCardConfig {
+    return {
+      type: 'custom:matte-cover-card',
+      entity: 'cover.living_room_blinds',
+      name: 'Living Room Blinds',
+      accent: 'blue',
+      show_position: true,
+      show_tilt: false,
+    };
+  }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        {
+          name: 'entity',
+          required: true,
+          selector: { entity: { domain: 'cover' } },
+        },
+        { name: 'name', selector: { text: {} } },
+        { name: 'icon', selector: { icon: {} } },
+        {
+          name: 'accent',
+          selector: {
+            select: {
+              options: ['blue', 'cyan', 'amber', 'green', 'red'],
+              mode: 'dropdown',
+            },
+          },
+        },
+        { name: 'show_position', selector: { boolean: {} } },
+        { name: 'show_tilt', selector: { boolean: {} } },
+      ],
+      computeLabel: (s: { name: string }) => {
+        const map: Record<string, string> = {
+          entity: 'Cover Entity',
+          name: 'Name',
+          icon: 'Icon',
+          accent: 'Accent Color',
+          show_position: 'Show Position Slider',
+          show_tilt: 'Show Tilt Slider',
+        };
+        return map[s.name] ?? s.name;
+      },
+    };
+  }
+
+  private _handleMoreInfo() {
+    fireMoreInfo(this, this._config.entity);
+  }
+
+  private _handleHeaderKeydown(e: KeyboardEvent) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      this._handleMoreInfo();
+    }
+  }
+
+  private _callCoverAction(service: 'open_cover' | 'stop_cover' | 'close_cover') {
+    this.hass.callService('cover', service, {
+      entity_id: this._config.entity,
+    });
+  }
+
+  private _onPositionInput(e: Event) {
+    this._isDraggingPos = true;
+    this._draftPos = clampPct(Number((e.target as HTMLInputElement).value));
+  }
+
+  private _onPositionChange(e: Event) {
+    const pct = clampPct(Number((e.target as HTMLInputElement).value));
+    this._isDraggingPos = false;
+    this._draftPos = pct;
+    this._lastEntityRefPos = this.hass?.states[this._config.entity] ?? null;
+
+    if (this._clearPosTimer !== null) {
+      window.clearTimeout(this._clearPosTimer);
+    }
+    this._clearPosTimer = window.setTimeout(() => {
+      this._draftPos = null;
+      this._clearPosTimer = null;
+    }, 1500);
+
+    this.hass.callService('cover', 'set_cover_position', {
+      entity_id: this._config.entity,
+      position: pct,
+    });
+  }
+
+  private _onTiltInput(e: Event) {
+    this._isDraggingTilt = true;
+    this._draftTilt = clampPct(Number((e.target as HTMLInputElement).value));
+  }
+
+  private _onTiltChange(e: Event) {
+    const pct = clampPct(Number((e.target as HTMLInputElement).value));
+    this._isDraggingTilt = false;
+    this._draftTilt = pct;
+    this._lastEntityRefTilt = this.hass?.states[this._config.entity] ?? null;
+
+    if (this._clearTiltTimer !== null) {
+      window.clearTimeout(this._clearTiltTimer);
+    }
+    this._clearTiltTimer = window.setTimeout(() => {
+      this._draftTilt = null;
+      this._clearTiltTimer = null;
+    }, 1500);
+
+    this.hass.callService('cover', 'set_cover_tilt_position', {
+      entity_id: this._config.entity,
+      tilt_position: pct,
+    });
+  }
+
+  private _renderSlider(opts: {
+    label?: string;
+    ariaLabel: string;
+    pct: number;
+    isDragging: boolean;
+    available: boolean;
+    interactive: boolean;
+    accentRgb: [number, number, number];
+    accentHex: string;
+    onInput: (e: Event) => void;
+    onChange: (e: Event) => void;
+  }) {
+    const {
+      label,
+      ariaLabel,
+      pct,
+      isDragging,
+      available,
+      interactive,
+      accentRgb,
+      accentHex,
+      onInput,
+      onChange,
+    } = opts;
+
+    const showFill = available && (pct > 0 || isDragging);
+    const showBubble = available && (pct > 0 || isDragging);
+    const showThumb = available && interactive;
+
+    const fillStyle = showFill
+      ? `width:${pct}%;opacity:1;background:linear-gradient(to right, ${rgba(accentRgb, 0.6)} 0%, ${accentHex} 100%);box-shadow:0 0 12px ${rgba(accentRgb, 0.55)}, 0 0 24px ${rgba(accentRgb, 0.25)};`
+      : 'width:0%;opacity:0;box-shadow:none;';
+
+    return html`
+      <div class="slider-block">
+        ${label ? html`<div class="slider-label">${label}</div>` : ''}
+        <div class="slider-wrap ${isDragging ? 'dragging' : ''}">
+          <div
+            class="bubble ${showBubble ? '' : 'hidden'}"
+            style="left:${pct}%;color:${accentHex};text-shadow:0 0 10px ${rgba(accentRgb, 0.45)};"
+          >
+            ${showBubble ? `${pct}%` : ''}
+          </div>
+          <div class="slider-track-wrap">
+            <div class="slider-track">
+              <div class="slider-fill" style=${fillStyle}></div>
+            </div>
+            <input
+              type="range"
+              class=${showThumb ? '' : 'hidden-thumb'}
+              ?disabled=${!available || !interactive}
+              min="0"
+              max="100"
+              step="1"
+              .value=${String(pct)}
+              aria-label=${ariaLabel}
+              style="--thumb-color:${accentHex};--thumb-glow:${rgba(accentRgb, 0.55)};"
+              @input=${onInput}
+              @change=${onChange}
+            />
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private _formatStateLabel(
+    state: string,
+    isUnavailable: boolean,
+    showPosition: boolean,
+    livePosition: number | null,
+    displayPosition: number,
+  ): string {
+    if (isUnavailable) {
+      return state.charAt(0).toUpperCase() + state.slice(1);
+    }
+    const posSuffix =
+      showPosition && livePosition !== null ? ` · ${displayPosition}%` : '';
+
+    switch (state) {
+      case 'open':
+        return `Open${posSuffix}`;
+      case 'closed':
+        return 'Closed';
+      case 'opening':
+        return showPosition && livePosition !== null && displayPosition > 0 && displayPosition < 100
+          ? `Opening · ${displayPosition}%`
+          : 'Opening';
+      case 'closing':
+        return showPosition && livePosition !== null && displayPosition > 0 && displayPosition < 100
+          ? `Closing · ${displayPosition}%`
+          : 'Closing';
+      default:
+        return state ? state.charAt(0).toUpperCase() + state.slice(1) : 'Unknown';
+    }
+  }
+
+  render() {
+    if (!this.hass || !this._config) return html``;
+    const entity = this.hass.states[this._config.entity];
+    if (!entity) return html``;
+
+    const state = entity.state;
+    const isUnavailable = state === 'unavailable' || state === 'unknown';
+    const isMoving = state === 'opening' || state === 'closing';
+    const isOpenOrMoving = state === 'open' || isMoving;
+
+    const accentObj = ACCENTS[this._config.accent || 'blue'] || ACCENTS.blue;
+    const accentRgb = parseRgb(accentObj.hex, FALLBACK_BLUE_RGB);
+    const accentHex = rgbToHex(accentRgb);
+
+    const rawFeatures = entity.attributes.supported_features;
+    const hasFeatures = typeof rawFeatures === 'number';
+    const supportsOpen = !hasFeatures || (rawFeatures & FEATURE_OPEN) !== 0;
+    const supportsClose = !hasFeatures || (rawFeatures & FEATURE_CLOSE) !== 0;
+    const supportsStop = !hasFeatures || (rawFeatures & FEATURE_STOP) !== 0;
+    const supportsSetPosition = !hasFeatures || (rawFeatures & FEATURE_SET_POSITION) !== 0;
+    const supportsSetTilt = !hasFeatures || (rawFeatures & FEATURE_SET_TILT_POSITION) !== 0;
+
+    const livePos = parsePercentage(entity.attributes.current_position);
+    const liveTilt = parsePercentage(entity.attributes.current_tilt_position);
+
+    const showPositionCfg = this._config.show_position !== false;
+    const positionSupported = livePos !== null || (hasFeatures && supportsSetPosition);
+    const renderPositionSlider = showPositionCfg && positionSupported;
+    const positionAvailable = !isUnavailable && (livePos !== null || this._draftPos !== null);
+    const displayPos = this._draftPos ?? livePos ?? (state === 'open' ? 100 : 0);
+
+    const showTiltCfg = Boolean(this._config.show_tilt);
+    const renderTiltSlider = showTiltCfg && (liveTilt !== null || this._draftTilt !== null);
+    const tiltAvailable = !isUnavailable && (liveTilt !== null || this._draftTilt !== null);
+    const displayTilt = this._draftTilt ?? liveTilt ?? 0;
+
+    const cardStyle = isOpenOrMoving
+      ? `border-color:${rgba(accentRgb, 0.42)};background:color-mix(in srgb, ${accentHex} 6%, var(--mm-bg));box-shadow:0 0 18px ${rgba(accentRgb, 0.18)};`
+      : '';
+    const iconStyle = isOpenOrMoving
+      ? `background:${rgba(accentRgb, 0.18)};color:${accentHex};box-shadow:0 0 14px ${rgba(accentRgb, 0.34)};`
+      : '';
+
+    const name =
+      this._config.name ||
+      entity.attributes.friendly_name ||
+      this._config.entity;
+    const deviceClass = entity.attributes.device_class as string | undefined;
+    const icon =
+      this._config.icon ||
+      entity.attributes.icon ||
+      getCoverIcon(deviceClass, isOpenOrMoving);
+
+    const stateLabel = this._formatStateLabel(
+      state,
+      isUnavailable,
+      showPositionCfg,
+      livePos,
+      displayPos,
+    );
+
+    const activeBtnStyle = `background:${rgba(accentRgb, 0.16)};border-color:${rgba(accentRgb, 0.48)};color:${accentHex};box-shadow:0 0 12px ${rgba(accentRgb, 0.24)};`;
+    const movingBtnStyle = `background:${rgba(accentRgb, 0.22)};border-color:${rgba(accentRgb, 0.6)};color:${accentHex};box-shadow:0 0 16px ${rgba(accentRgb, 0.36)};`;
+    const settledCloseStyle = `background:color-mix(in srgb, var(--mm-text) 8%, var(--mm-bg-inner));border-color:color-mix(in srgb, var(--mm-text) 22%, transparent);color:var(--mm-text);`;
+    const readyStopStyle = `border-color:color-mix(in srgb, var(--mm-text) 22%, transparent);color:var(--mm-text);`;
+
+    const actionButtons: Array<{
+      id: 'open' | 'stop' | 'close';
+      label: string;
+      icon: string;
+      service: 'open_cover' | 'stop_cover' | 'close_cover';
+      style: string;
+      moving: boolean;
+    }> = [];
+
+    if (supportsOpen) {
+      actionButtons.push({
+        id: 'open',
+        label: 'Open',
+        icon: 'mdi:arrow-up',
+        service: 'open_cover',
+        style:
+          state === 'opening'
+            ? movingBtnStyle
+            : state === 'open'
+              ? activeBtnStyle
+              : '',
+        moving: state === 'opening',
+      });
+    }
+    if (supportsStop) {
+      actionButtons.push({
+        id: 'stop',
+        label: 'Stop',
+        icon: 'mdi:stop',
+        service: 'stop_cover',
+        style: isMoving ? readyStopStyle : '',
+        moving: false,
+      });
+    }
+    if (supportsClose) {
+      actionButtons.push({
+        id: 'close',
+        label: 'Close',
+        icon: 'mdi:arrow-down',
+        service: 'close_cover',
+        style:
+          state === 'closing'
+            ? movingBtnStyle
+            : state === 'closed'
+              ? settledCloseStyle
+              : '',
+        moving: state === 'closing',
+      });
+    }
+
+    return html`
+      <div class="card" style=${cardStyle}>
+        <div
+          class="header"
+          role="button"
+          tabindex="0"
+          @click=${this._handleMoreInfo}
+          @keydown=${this._handleHeaderKeydown}
+        >
+          <div class="icon-circle ${isMoving ? 'moving' : ''}" style=${iconStyle}>
+            <ha-icon .icon=${icon}></ha-icon>
+          </div>
+          <div class="title-wrap">
+            <div class="title">${name}</div>
+            <div class="sub" style=${isOpenOrMoving ? `color:${accentHex};` : ''}>
+              ${stateLabel}
+            </div>
+          </div>
+          ${renderPositionSlider && positionAvailable
+            ? html`<div
+                class="right-pct"
+                style=${isOpenOrMoving ? `color:${accentHex};` : ''}
+              >
+                ${displayPos}%
+              </div>`
+            : ''}
+        </div>
+
+        ${renderPositionSlider
+          ? this._renderSlider({
+              label: renderTiltSlider ? 'Position' : undefined,
+              ariaLabel: 'Position',
+              pct: displayPos,
+              isDragging: this._isDraggingPos,
+              available: positionAvailable,
+              interactive: supportsSetPosition,
+              accentRgb,
+              accentHex,
+              onInput: this._onPositionInput,
+              onChange: this._onPositionChange,
+            })
+          : ''}
+
+        ${renderTiltSlider
+          ? this._renderSlider({
+              label: 'Tilt',
+              ariaLabel: 'Tilt position',
+              pct: displayTilt,
+              isDragging: this._isDraggingTilt,
+              available: tiltAvailable,
+              interactive: supportsSetTilt,
+              accentRgb,
+              accentHex,
+              onInput: this._onTiltInput,
+              onChange: this._onTiltChange,
+            })
+          : ''}
+
+        ${actionButtons.length > 0
+          ? html`
+              <div
+                class="actions"
+                style="grid-template-columns:repeat(${actionButtons.length}, minmax(0, 1fr));"
+              >
+                ${actionButtons.map(
+                  (btn) => html`
+                    <button
+                      type="button"
+                      class="action-btn ${btn.moving ? 'moving' : ''}"
+                      style=${isUnavailable ? '' : btn.style}
+                      ?disabled=${isUnavailable}
+                      aria-label=${btn.label}
+                      @click=${() => this._callCoverAction(btn.service)}
+                    >
+                      <ha-icon icon=${btn.icon}></ha-icon>
+                      <span>${btn.label}</span>
+                    </button>
+                  `,
+                )}
+              </div>
+            `
+          : ''}
+      </div>
+    `;
+  }
+}
+
+if (!customElements.get('matte-cover-card')) {
+  customElements.define('matte-cover-card', MatteCoverCard);
+}

@@ -7,6 +7,12 @@ import './cards/water-heater-card';
 import './cards/light-card';
 import './cards/appliance-card';
 import './cards/trend-card';
+import './cards/vacuum-card';
+import './cards/media-player-card';
+import './cards/cover-card';
+import './cards/fan-card';
+import './cards/weather-card';
+import './cards/alarm-card';
 
 declare global {
   interface Window {
@@ -30,4 +36,10 @@ window.customCards.push(
   { type: 'matte-light-card', name: 'Matte Light Card', description: 'Toggleable light card with glowing brightness slider & optional color swatches/picker.', preview: true },
   { type: 'matte-appliance-card', name: 'Matte Appliance Card', description: 'Progress bar & status pills for Washer, Dryer, Dishwasher & UPS.', preview: true },
   { type: 'matte-trend-card', name: 'Matte 24h Trend Card', description: 'Luminous glowing dual-line sparkline with live dot legend.', preview: true },
+  { type: 'matte-vacuum-card', name: 'Matte Vacuum Card', description: 'Robot vacuum controls, battery badge, telemetry, collapsible map & suction/mop/shortcut pills.', preview: true },
+  { type: 'matte-media-player-card', name: 'Matte Media Player Card', description: 'Album artwork, playback controls, glowing volume slider & source pills.', preview: true },
+  { type: 'matte-cover-card', name: 'Matte Cover Card', description: 'Blinds, curtains, shutters & garage doors with glowing position/tilt sliders.', preview: true },
+  { type: 'matte-fan-card', name: 'Matte Fan Card', description: 'Spinning fan toggle with glowing speed slider, oscillate, direction & presets.', preview: true },
+  { type: 'matte-weather-card', name: 'Matte Weather Card', description: 'Condition-tinted weather header, hairline metrics strip & daily/hourly forecast.', preview: true },
+  { type: 'matte-alarm-card', name: 'Matte Alarm Card', description: 'Alarm panel with glowing shield status, arm modes & inline PIN keypad.', preview: true },
 );

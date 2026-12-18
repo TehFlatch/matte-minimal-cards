@@ -1,0 +1,636 @@
+import { LitElement, html, css, PropertyValues } from 'lit';
+import { matteTokens } from '../styles/tokens';
+import { ACCENTS, fireMoreInfo, HomeAssistant, parseRgb, rgba } from '../types';
+
+export interface MatteWeatherCardConfig {
+  type: string;
+  entity: string;
+  name?: string;
+  show_details?: boolean;
+  show_forecast?: boolean;
+  forecast_type?: 'daily' | 'hourly';
+  forecast_count?: number;
+  accent?: string;
+}
+
+interface WeatherForecastItem {
+  datetime: string;
+  condition?: string;
+  temperature?: number;
+  templow?: number;
+  precipitation?: number;
+  wind_speed?: number;
+  humidity?: number;
+}
+
+interface ConditionMeta {
+  icon: string;
+  label: string;
+  rgb: [number, number, number];
+}
+
+const FORECAST_CACHE_MS = 15 * 60 * 1000;
+const FORECAST_RETRY_MS = 60 * 1000;
+
+const CONDITION_MAP: Record<string, ConditionMeta> = {
+  sunny: { icon: 'mdi:weather-sunny', label: 'Sunny', rgb: [245, 158, 11] },
+  'clear-night': { icon: 'mdi:weather-night', label: 'Clear Night', rgb: [129, 140, 248] },
+  partlycloudy: { icon: 'mdi:weather-partly-cloudy', label: 'Partly Cloudy', rgb: [245, 158, 11] },
+  cloudy: { icon: 'mdi:weather-cloudy', label: 'Cloudy', rgb: [96, 165, 250] },
+  fog: { icon: 'mdi:weather-fog', label: 'Fog', rgb: [148, 163, 184] },
+  rainy: { icon: 'mdi:weather-rainy', label: 'Rainy', rgb: [56, 189, 248] },
+  pouring: { icon: 'mdi:weather-pouring', label: 'Pouring', rgb: [96, 165, 250] },
+  snowy: { icon: 'mdi:weather-snowy', label: 'Snowy', rgb: [56, 189, 248] },
+  'snowy-rainy': { icon: 'mdi:weather-snowy-rainy', label: 'Snowy & Rainy', rgb: [56, 189, 248] },
+  hail: { icon: 'mdi:weather-hail', label: 'Hail', rgb: [56, 189, 248] },
+  lightning: { icon: 'mdi:weather-lightning', label: 'Lightning', rgb: [245, 158, 11] },
+  'lightning-rainy': { icon: 'mdi:weather-lightning-rainy', label: 'Thunderstorm', rgb: [96, 165, 250] },
+  windy: { icon: 'mdi:weather-windy', label: 'Windy', rgb: [56, 189, 248] },
+  'windy-variant': { icon: 'mdi:weather-windy-variant', label: 'Windy', rgb: [56, 189, 248] },
+  exceptional: { icon: 'mdi:alert-circle-outline', label: 'Exceptional', rgb: [248, 113, 113] },
+};
+
+function getConditionMeta(condition: string | undefined, fallbackRgb: [number, number, number]): ConditionMeta {
+  if (!condition || condition === 'unavailable' || condition === 'unknown') {
+    return {
+      icon: 'mdi:cloud-off-outline',
+      label: condition === 'unknown' ? 'Unknown' : 'Unavailable',
+      rgb: fallbackRgb,
+    };
+  }
+  const hit = CONDITION_MAP[condition];
+  if (hit) return hit;
+  const formatted = condition
+    .replace(/[-_]/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+  return { icon: 'mdi:weather-cloudy', label: formatted, rgb: fallbackRgb };
+}
+
+function formatTempValue(value: unknown): string {
+  const num = Number(value);
+  if (value === undefined || value === null || Number.isNaN(num)) return '--';
+  return Number.isInteger(num) ? `${num}` : num.toFixed(1);
+}
+
+function formatForecastLabel(datetime: string, type: 'daily' | 'hourly'): string {
+  const d = new Date(datetime);
+  if (Number.isNaN(d.getTime())) return '';
+  if (type === 'hourly') {
+    return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+  const now = new Date();
+  const isToday =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (isToday) return 'Today';
+  return d.toLocaleDateString([], { weekday: 'short' });
+}
+
+export class MatteWeatherCard extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+    _forecasts: { state: true },
+  };
+
+  declare hass: HomeAssistant;
+  declare private _config: MatteWeatherCardConfig;
+  declare private _forecasts: WeatherForecastItem[];
+
+  private _lastFetch = 0;
+  private _fetchedKey = '';
+  private _fetching = false;
+
+  constructor() {
+    super();
+    this._forecasts = [];
+  }
+
+  static styles = [
+    matteTokens,
+    css`
+      .card {
+        background: var(--mm-bg);
+        border: 1px solid var(--mm-border);
+        border-radius: 18px;
+        padding: 16px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        cursor: pointer;
+        user-select: none;
+        outline: none;
+      }
+      .header:focus-visible {
+        border-radius: 12px;
+        box-shadow: 0 0 0 2px var(--mm-border);
+      }
+      .header:active .icon-circle {
+        transform: scale(0.94);
+      }
+      .icon-circle {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--mm-icon-bg);
+        color: var(--mm-icon-color);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        --mdc-icon-size: 24px;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .title-wrap {
+        flex: 1;
+        min-width: 0;
+      }
+      .name {
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--mm-text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.25;
+      }
+      .condition {
+        font-size: 13px;
+        color: var(--mm-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.3;
+        transition: color var(--mm-dur) var(--mm-ease);
+      }
+      .temp-readout {
+        display: flex;
+        align-items: baseline;
+        gap: 2px;
+        flex-shrink: 0;
+        line-height: 1;
+      }
+      .temp-val {
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--mm-text);
+        letter-spacing: -0.02em;
+        transition: color var(--mm-dur) var(--mm-ease);
+      }
+      .temp-unit {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--mm-muted);
+        transition: color var(--mm-dur) var(--mm-ease);
+      }
+      .metrics-strip {
+        display: grid;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        border-radius: 14px;
+        padding: 10px 4px;
+        box-sizing: border-box;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease);
+      }
+      .metric-cell {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        padding: 2px 6px;
+        border-right: 1px solid var(--mm-border);
+        min-width: 0;
+      }
+      .metric-cell:last-child {
+        border-right: none;
+      }
+      .metric-label {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--mm-muted);
+        --mdc-icon-size: 14px;
+        white-space: nowrap;
+      }
+      .metric-val {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--mm-text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+        transition: color var(--mm-dur) var(--mm-ease);
+      }
+      .forecast-row {
+        display: grid;
+        gap: 4px;
+        padding-top: 2px;
+      }
+      .forecast-col {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        padding: 8px 4px;
+        border-radius: 12px;
+        background: var(--mm-bg-inner);
+        border: 1px solid transparent;
+        min-width: 0;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .forecast-col.is-first {
+        border-color: var(--mm-border);
+      }
+      .forecast-day {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--mm-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+      }
+      .forecast-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        --mdc-icon-size: 20px;
+        height: 24px;
+        transition: color var(--mm-dur) var(--mm-ease);
+      }
+      .forecast-temps {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1px;
+        line-height: 1.2;
+      }
+      .forecast-high {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--mm-text);
+      }
+      .forecast-low {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--mm-muted);
+      }
+    `,
+  ];
+
+  setConfig(config: MatteWeatherCardConfig) {
+    if (!config.entity) throw new Error('Weather entity is required');
+    const forecastType = config.forecast_type === 'hourly' ? 'hourly' : 'daily';
+    const rawCount = Number(config.forecast_count ?? 5);
+    const forecastCount = Number.isNaN(rawCount)
+      ? 5
+      : Math.min(7, Math.max(3, Math.round(rawCount)));
+
+    const prevKey = this._config ? `${this._config.entity}:${this._config.forecast_type}` : '';
+    const nextKey = `${config.entity}:${forecastType}`;
+
+    this._config = {
+      ...config,
+      show_details: config.show_details ?? true,
+      show_forecast: config.show_forecast ?? true,
+      forecast_type: forecastType,
+      forecast_count: forecastCount,
+      accent: config.accent || 'cyan',
+    };
+
+    if (prevKey !== nextKey) {
+      this._lastFetch = 0;
+      this._fetchedKey = '';
+      this._forecasts = [];
+    }
+  }
+
+  getGridOptions() {
+    return { columns: 12, rows: 'auto' as const, min_columns: 6 };
+  }
+
+  static getStubConfig(): MatteWeatherCardConfig {
+    return {
+      type: 'custom:matte-weather-card',
+      entity: 'weather.forecast_home',
+      show_details: true,
+      show_forecast: true,
+      forecast_type: 'daily',
+      forecast_count: 5,
+      accent: 'cyan',
+    };
+  }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        {
+          name: 'entity',
+          required: true,
+          selector: { entity: { domain: 'weather' } },
+        },
+        { name: 'name', selector: { text: {} } },
+        { name: 'show_details', selector: { boolean: {} } },
+        { name: 'show_forecast', selector: { boolean: {} } },
+        {
+          name: 'forecast_type',
+          selector: {
+            select: {
+              options: ['daily', 'hourly'],
+              mode: 'dropdown',
+            },
+          },
+        },
+        {
+          name: 'forecast_count',
+          selector: { number: { min: 3, max: 7, step: 1, mode: 'box' } },
+        },
+        {
+          name: 'accent',
+          selector: {
+            select: {
+              options: ['cyan', 'blue', 'amber', 'green', 'red'],
+              mode: 'dropdown',
+            },
+          },
+        },
+      ],
+      computeLabel: (s: { name: string }) => {
+        const map: Record<string, string> = {
+          entity: 'Weather Entity',
+          name: 'Name',
+          show_details: 'Show Details Strip',
+          show_forecast: 'Show Forecast',
+          forecast_type: 'Forecast Type',
+          forecast_count: 'Forecast Days / Hours (3–7)',
+          accent: 'Accent Color',
+        };
+        return map[s.name] ?? s.name;
+      },
+    };
+  }
+
+  protected updated(_changedProps: PropertyValues) {
+    if (!this.hass || !this._config || !this._config.show_forecast) return;
+    const entity = this.hass.states[this._config.entity];
+    if (!entity || entity.state === 'unavailable') return;
+
+    const forecastType = this._config.forecast_type === 'hourly' ? 'hourly' : 'daily';
+    const key = `${this._config.entity}:${forecastType}`;
+    const cacheExpired = Date.now() - this._lastFetch > FORECAST_CACHE_MS;
+
+    if (!this._fetching && (this._fetchedKey !== key || cacheExpired)) {
+      this._fetchForecasts(this._config.entity, forecastType, key);
+    }
+  }
+
+  private async _fetchForecasts(
+    entityId: string,
+    forecastType: 'daily' | 'hourly',
+    key: string,
+  ) {
+    this._fetching = true;
+    this._lastFetch = Date.now();
+    try {
+      const res = await this.hass.callWS<Record<string, any>>({
+        type: 'call_service',
+        domain: 'weather',
+        service: 'get_forecasts',
+        service_data: { type: forecastType },
+        target: { entity_id: entityId },
+        return_response: true,
+      });
+
+      const list = res?.response?.[entityId]?.forecast ?? res?.[entityId]?.forecast;
+      if (!this.isConnected) return;
+      if (this._config && `${this._config.entity}:${this._config.forecast_type}` !== key) return;
+
+      this._fetchedKey = key;
+      if (Array.isArray(list)) {
+        this._forecasts = list;
+      }
+    } catch {
+      // Allow earlier retry on transient WS errors while falling back to entity.attributes.forecast
+      this._lastFetch = Date.now() - (FORECAST_CACHE_MS - FORECAST_RETRY_MS);
+    } finally {
+      this._fetching = false;
+    }
+  }
+
+  private _handleHeaderClick() {
+    if (!this._config?.entity) return;
+    fireMoreInfo(this, this._config.entity);
+  }
+
+  private _handleHeaderKeydown(e: KeyboardEvent) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      this._handleHeaderClick();
+    }
+  }
+
+  private _renderDetailsStrip(attrs: Record<string, any>) {
+    const metrics: Array<{ icon: string; label: string; value: string }> = [];
+
+    if (attrs.humidity !== undefined && attrs.humidity !== null && !Number.isNaN(Number(attrs.humidity))) {
+      metrics.push({
+        icon: 'mdi:water-percent',
+        label: 'Humidity',
+        value: `${Math.round(Number(attrs.humidity))}%`,
+      });
+    }
+
+    if (attrs.wind_speed !== undefined && attrs.wind_speed !== null && !Number.isNaN(Number(attrs.wind_speed))) {
+      const speed = Number(attrs.wind_speed);
+      const speedStr = Number.isInteger(speed) ? `${speed}` : speed.toFixed(1);
+      const unit = attrs.wind_speed_unit || '';
+      metrics.push({
+        icon: 'mdi:weather-windy',
+        label: 'Wind',
+        value: unit ? `${speedStr} ${unit}` : speedStr,
+      });
+    }
+
+    if (attrs.pressure !== undefined && attrs.pressure !== null && !Number.isNaN(Number(attrs.pressure))) {
+      const pressure = Number(attrs.pressure);
+      const pressureStr = pressure < 100 ? pressure.toFixed(1) : `${Math.round(pressure)}`;
+      const unit = attrs.pressure_unit || 'hPa';
+      metrics.push({
+        icon: 'mdi:gauge',
+        label: 'Pressure',
+        value: `${pressureStr} ${unit}`,
+      });
+    } else if (
+      attrs.apparent_temperature !== undefined &&
+      attrs.apparent_temperature !== null &&
+      !Number.isNaN(Number(attrs.apparent_temperature))
+    ) {
+      const unit = attrs.temperature_unit || '°';
+      metrics.push({
+        icon: 'mdi:thermometer',
+        label: 'Feels like',
+        value: `${formatTempValue(attrs.apparent_temperature)}${unit}`,
+      });
+    }
+
+    if (!metrics.length) return '';
+
+    return html`
+      <div
+        class="metrics-strip"
+        style="grid-template-columns: repeat(${metrics.length}, minmax(0, 1fr));"
+      >
+        ${metrics.map(
+          (m) => html`
+            <div class="metric-cell">
+              <div class="metric-label">
+                <ha-icon .icon=${m.icon}></ha-icon>
+                <span>${m.label}</span>
+              </div>
+              <div class="metric-val">${m.value}</div>
+            </div>
+          `,
+        )}
+      </div>
+    `;
+  }
+
+  private _renderForecastRow(
+    forecasts: WeatherForecastItem[],
+    forecastType: 'daily' | 'hourly',
+    accentHex: string,
+    accentRgb: [number, number, number],
+  ) {
+    if (!forecasts.length) return '';
+
+    return html`
+      <div
+        class="forecast-row"
+        style="grid-template-columns: repeat(${forecasts.length}, minmax(0, 1fr));"
+      >
+        ${forecasts.map((item, idx) => {
+          const cond = getConditionMeta(item.condition, accentRgb);
+          const hasHigh = item.temperature !== undefined && item.temperature !== null && !Number.isNaN(Number(item.temperature));
+          const hasLow = item.templow !== undefined && item.templow !== null && !Number.isNaN(Number(item.templow));
+          const label = formatForecastLabel(item.datetime, forecastType);
+
+          return html`
+            <div
+              class="forecast-col ${idx === 0 ? 'is-first' : ''}"
+              style=${idx === 0 ? `border-color: ${rgba(accentRgb, 0.3)};` : ''}
+            >
+              <div class="forecast-day" style=${idx === 0 ? `color: ${accentHex};` : ''}>
+                ${label}
+              </div>
+              <div
+                class="forecast-icon"
+                style="color: rgb(${cond.rgb.join(',')});"
+                title=${cond.label}
+              >
+                <ha-icon .icon=${cond.icon}></ha-icon>
+              </div>
+              <div class="forecast-temps">
+                <span class="forecast-high">${hasHigh ? `${Math.round(Number(item.temperature))}°` : '--'}</span>
+                ${hasLow
+                  ? html`<span class="forecast-low">${Math.round(Number(item.templow))}°</span>`
+                  : ''}
+              </div>
+            </div>
+          `;
+        })}
+      </div>
+    `;
+  }
+
+  render() {
+    if (!this.hass || !this._config) return html``;
+
+    const entity = this.hass.states[this._config.entity];
+    const accent = ACCENTS[this._config.accent || 'cyan'] || ACCENTS.cyan;
+    const accentRgb = parseRgb(accent.hex, [56, 189, 248]);
+
+    const isUnavailable = !entity || entity.state === 'unavailable' || entity.state === 'unknown';
+    const attrs = entity?.attributes || {};
+    const name = this._config.name || attrs.friendly_name || this._config.entity;
+    const cond = getConditionMeta(entity?.state, accentRgb);
+
+    const tempVal = isUnavailable ? '--' : formatTempValue(attrs.temperature);
+    const tempUnit = !isUnavailable && tempVal !== '--' ? (attrs.temperature_unit || '°') : '';
+
+    const iconCircleStyle = isUnavailable
+      ? ''
+      : `background: ${rgba(cond.rgb, 0.16)}; color: rgb(${cond.rgb.join(',')}); box-shadow: 0 0 16px ${rgba(cond.rgb, 0.28)}, inset 0 0 8px ${rgba(cond.rgb, 0.12)};`;
+
+    const forecastType = this._config.forecast_type === 'hourly' ? 'hourly' : 'daily';
+    const forecastCount = Math.min(7, Math.max(3, Math.round(Number(this._config.forecast_count ?? 5))));
+    const rawForecasts = this._forecasts.length
+      ? this._forecasts
+      : Array.isArray(attrs.forecast)
+        ? (attrs.forecast as WeatherForecastItem[])
+        : [];
+    const visibleForecasts = rawForecasts.slice(0, forecastCount);
+
+    return html`
+      <div class="card">
+        <div
+          class="header"
+          role="button"
+          tabindex="0"
+          @click=${this._handleHeaderClick}
+          @keydown=${this._handleHeaderKeydown}
+        >
+          <div class="icon-circle" style=${iconCircleStyle}>
+            <ha-icon .icon=${cond.icon}></ha-icon>
+          </div>
+          <div class="title-wrap">
+            <div class="name">${name}</div>
+            <div class="condition">${cond.label}</div>
+          </div>
+          <div class="temp-readout">
+            <span class="temp-val">${tempVal}</span>
+            ${tempUnit
+              ? html`<span class="temp-unit" style="color:${accent.hex};">${tempUnit}</span>`
+              : ''}
+          </div>
+        </div>
+
+        ${this._config.show_details && !isUnavailable
+          ? this._renderDetailsStrip(attrs)
+          : ''}
+
+        ${this._config.show_forecast && !isUnavailable
+          ? this._renderForecastRow(visibleForecasts, forecastType, accent.hex, accentRgb)
+          : ''}
+      </div>
+    `;
+  }
+}
+
+if (!customElements.get('matte-weather-card')) {
+  customElements.define('matte-weather-card', MatteWeatherCard);
+}

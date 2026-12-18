@@ -1,0 +1,984 @@
+import { LitElement, html, css } from "lit";
+import { matteTokens } from "../styles/tokens";
+import {
+  ACCENTS,
+  fireMoreInfo,
+  HomeAssistant,
+  rgba,
+  rgbToHex,
+} from "../types";
+
+export interface MatteVacuumCardConfig {
+  type: string;
+  entity: string;
+  name?: string;
+  icon?: string;
+  battery_entity?: string;
+  area_entity?: string;
+  time_entity?: string;
+  map_entity?: string;
+  fan_speed_entity?: string;
+  mop_entity?: string;
+  shortcuts?: string[];
+  accent?: string;
+  show_spot?: boolean;
+  show_locate?: boolean;
+  show_stop?: boolean;
+}
+
+const VacuumFeature = {
+  TURN_ON: 1,
+  TURN_OFF: 2,
+  PAUSE: 4,
+  STOP: 8,
+  RETURN_HOME: 16,
+  FAN_SPEED: 32,
+  LOCATE: 512,
+  CLEAN_SPOT: 1024,
+  START: 8192,
+} as const;
+
+const ACCENT_RGB: Record<string, [number, number, number]> = {
+  cyan: [56, 189, 248],
+  blue: [96, 165, 250],
+  amber: [245, 158, 11],
+  green: [52, 211, 153],
+  red: [248, 113, 113],
+};
+
+const AMBER_RGB: [number, number, number] = [245, 158, 11];
+const GREEN_RGB: [number, number, number] = [52, 211, 153];
+const RED_RGB: [number, number, number] = [248, 113, 113];
+
+function formatLabel(value: string): string {
+  return value
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function getBatteryVisual(
+  pct: number,
+  charging: boolean,
+): { icon: string; rgb: [number, number, number]; hex: string } {
+  const clamped = Math.min(100, Math.max(0, Math.round(pct)));
+  const rgb =
+    clamped >= 50 ? GREEN_RGB : clamped >= 20 ? AMBER_RGB : RED_RGB;
+  const hex = rgbToHex(rgb);
+  const step = Math.round(clamped / 10) * 10;
+
+  let icon: string;
+  if (charging) {
+    if (step >= 100) icon = "mdi:battery-charging-100";
+    else if (step <= 0) icon = "mdi:battery-charging-outline";
+    else icon = `mdi:battery-charging-${step}`;
+  } else {
+    if (step >= 100) icon = "mdi:battery";
+    else if (step <= 0) icon = "mdi:battery-outline";
+    else icon = `mdi:battery-${step}`;
+  }
+
+  return { icon, rgb, hex };
+}
+
+export class MatteVacuumCard extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+    _mapExpanded: { state: true },
+  };
+
+  declare hass: HomeAssistant;
+  declare private _config: MatteVacuumCardConfig;
+  declare private _mapExpanded: boolean;
+
+  constructor() {
+    super();
+    this._mapExpanded = false;
+  }
+
+  static styles = [
+    matteTokens,
+    css`
+      .card {
+        background: var(--mm-bg);
+        border: 1px solid var(--mm-border);
+        border-radius: 18px;
+        padding: 16px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        cursor: pointer;
+        user-select: none;
+        outline: none;
+      }
+      .header:active .icon-circle {
+        transform: scale(0.94);
+      }
+      .icon-circle {
+        position: relative;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background: var(--mm-icon-bg);
+        color: var(--mm-icon-color);
+        --mdc-icon-size: 20px;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .icon-circle.cleaning {
+        animation: mm-vacuum-pulse 2.2s var(--mm-ease) infinite;
+      }
+      @keyframes mm-vacuum-pulse {
+        0%,
+        100% {
+          box-shadow: 0 0 12px var(--pulse-low, rgba(56, 189, 248, 0.3));
+        }
+        50% {
+          box-shadow: 0 0 22px var(--pulse-high, rgba(56, 189, 248, 0.65));
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .icon-circle.cleaning {
+          animation: none;
+        }
+      }
+      .title-wrap {
+        flex: 1;
+        min-width: 0;
+      }
+      .title {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--mm-text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .subtitle {
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--mm-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-top: 1px;
+        transition: color var(--mm-dur) var(--mm-ease);
+      }
+      .battery-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 5px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--mm-border);
+        background: var(--mm-bg-inner);
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1;
+        white-space: nowrap;
+        flex-shrink: 0;
+        --mdc-icon-size: 15px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
+      }
+      .telemetry-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .telemetry-pill {
+        appearance: none;
+        font-family: inherit;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border-radius: 10px;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-muted);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.2;
+        cursor: pointer;
+        user-select: none;
+        --mdc-icon-size: 15px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .telemetry-pill:hover {
+        color: var(--mm-text);
+      }
+      .telemetry-pill:active {
+        transform: scale(0.97);
+      }
+      .telemetry-val {
+        color: var(--mm-text);
+        font-weight: 600;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .action-btn {
+        appearance: none;
+        font-family: inherit;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        flex: 1 1 0;
+        min-width: 66px;
+        padding: 9px 8px;
+        border-radius: 11px;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-icon-color);
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1;
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
+        --mdc-icon-size: 16px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .action-btn:hover:not(:disabled) {
+        color: var(--mm-text);
+      }
+      .action-btn:active:not(:disabled) {
+        transform: scale(0.96);
+      }
+      .action-btn:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      .map-collapse {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        margin-top: -12px;
+        pointer-events: none;
+        transition:
+          grid-template-rows var(--mm-dur) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease),
+          margin-top var(--mm-dur) var(--mm-ease);
+      }
+      .map-collapse.open {
+        grid-template-rows: 1fr;
+        opacity: 1;
+        margin-top: 0;
+        pointer-events: auto;
+      }
+      .map-collapse-inner {
+        overflow: hidden;
+      }
+      .map-box {
+        border-radius: 12px;
+        overflow: hidden;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        cursor: pointer;
+        transition: border-color var(--mm-dur) var(--mm-ease);
+      }
+      .map-img {
+        display: block;
+        width: 100%;
+        max-height: 280px;
+        object-fit: contain;
+        background: var(--mm-bg-inner);
+      }
+      .map-empty {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 28px 16px;
+        color: var(--mm-muted);
+        font-size: 12.5px;
+        --mdc-icon-size: 18px;
+      }
+      .pill-section {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .section-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--mm-muted);
+        white-space: nowrap;
+        min-width: 62px;
+        --mdc-icon-size: 14px;
+      }
+      .pills {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        flex: 1;
+        min-width: 0;
+      }
+      .pill {
+        appearance: none;
+        font-family: inherit;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 10px;
+        border-radius: 999px;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-muted);
+        font-size: 11.5px;
+        font-weight: 600;
+        line-height: 1.2;
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
+        --mdc-icon-size: 13px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .pill:hover {
+        color: var(--mm-text);
+      }
+      .pill:active {
+        transform: scale(0.95);
+      }
+    `,
+  ];
+
+  setConfig(config: MatteVacuumCardConfig) {
+    if (!config.entity) {
+      throw new Error("Vacuum entity is required");
+    }
+    this._config = {
+      ...config,
+      accent: config.accent || "cyan",
+      show_spot: config.show_spot !== false,
+      show_locate: config.show_locate !== false,
+      show_stop: config.show_stop !== false,
+    };
+  }
+
+  getGridOptions() {
+    return { columns: 12, rows: "auto" as const, min_columns: 12 };
+  }
+
+  static getStubConfig(): MatteVacuumCardConfig {
+    return {
+      type: "custom:matte-vacuum-card",
+      entity: "vacuum.robot_vacuum",
+      name: "Robot Vacuum",
+      accent: "cyan",
+    };
+  }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        {
+          name: "entity",
+          required: true,
+          selector: { entity: { domain: "vacuum" } },
+        },
+        { name: "name", selector: { text: {} } },
+        { name: "icon", selector: { icon: {} } },
+        {
+          name: "battery_entity",
+          selector: { entity: { domain: "sensor", device_class: "battery" } },
+        },
+        {
+          name: "area_entity",
+          selector: { entity: { domain: "sensor" } },
+        },
+        {
+          name: "time_entity",
+          selector: { entity: { domain: "sensor" } },
+        },
+        {
+          name: "map_entity",
+          selector: { entity: { domain: ["camera", "image"] } },
+        },
+        {
+          name: "fan_speed_entity",
+          selector: { entity: { domain: "select" } },
+        },
+        {
+          name: "mop_entity",
+          selector: { entity: { domain: "select" } },
+        },
+        {
+          name: "shortcuts",
+          selector: { entity: { multiple: true } },
+        },
+        {
+          name: "accent",
+          selector: {
+            select: {
+              options: ["cyan", "blue", "amber", "green", "red"],
+              mode: "dropdown",
+            },
+          },
+        },
+        { name: "show_spot", selector: { boolean: {} } },
+        { name: "show_locate", selector: { boolean: {} } },
+        { name: "show_stop", selector: { boolean: {} } },
+      ],
+      computeLabel: (s: { name: string }) => {
+        const map: Record<string, string> = {
+          entity: "Vacuum Entity",
+          name: "Name",
+          icon: "Icon",
+          battery_entity: "Battery Sensor",
+          area_entity: "Cleaned Area Sensor",
+          time_entity: "Cleaning Time Sensor",
+          map_entity: "Map Entity",
+          fan_speed_entity: "Suction Speed Selector",
+          mop_entity: "Mop Intensity Selector",
+          shortcuts: "Room / Zone Shortcuts",
+          accent: "Accent Color",
+          show_spot: "Show Spot Clean Button",
+          show_locate: "Show Locate Button",
+          show_stop: "Show Stop Button",
+        };
+        return map[s.name] ?? s.name;
+      },
+    };
+  }
+
+  private _callVacuum(service: string, data: Record<string, any> = {}) {
+    this.hass.callService("vacuum", service, {
+      entity_id: this._config.entity,
+      ...data,
+    });
+  }
+
+  private _triggerShortcut(entityId: string) {
+    const domain = entityId.split(".")[0];
+    if (domain === "script") {
+      this.hass.callService("script", "turn_on", { entity_id: entityId });
+    } else if (domain === "button" || domain === "input_button") {
+      this.hass.callService(domain, "press", { entity_id: entityId });
+    } else if (domain === "scene") {
+      this.hass.callService("scene", "turn_on", { entity_id: entityId });
+    } else if (domain === "switch" || domain === "input_boolean") {
+      this.hass.callService(domain, "toggle", { entity_id: entityId });
+    } else {
+      fireMoreInfo(this, entityId);
+    }
+  }
+
+  private _onHeaderKeyDown(e: KeyboardEvent) {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      fireMoreInfo(this, this._config.entity);
+    }
+  }
+
+  private _activePillStyle(rgb: [number, number, number], hex: string): string {
+    return `background:${rgba(rgb, 0.18)};border-color:${rgba(rgb, 0.45)};color:color-mix(in srgb, ${hex} 85%, var(--mm-text));box-shadow:0 0 12px ${rgba(rgb, 0.25)};`;
+  }
+
+  render() {
+    if (!this.hass || !this._config) return html``;
+    const entity = this.hass.states[this._config.entity];
+    if (!entity) return html``;
+
+    const state = (entity.state || "unknown").toLowerCase();
+    const isCleaning = state === "cleaning";
+    const isReturning = state === "returning";
+    const isPaused = state === "paused";
+    const isError = state === "error";
+    const isDocked = state === "docked";
+    const isUnavailable = state === "unavailable" || state === "unknown";
+
+    const accentKey = this._config.accent || "cyan";
+    const accentRgb = ACCENT_RGB[accentKey] ?? ACCENT_RGB.cyan;
+    const accentHex = ACCENTS[accentKey]?.hex ?? rgbToHex(accentRgb);
+    const amberHex = rgbToHex(AMBER_RGB);
+    const redHex = rgbToHex(RED_RGB);
+
+    let iconStyle = "";
+    let subtitleColor = "";
+    if (isCleaning) {
+      iconStyle = `background:${rgba(accentRgb, 0.18)};color:color-mix(in srgb, ${accentHex} 88%, var(--mm-text));box-shadow:0 0 16px ${rgba(accentRgb, 0.4)};--pulse-low:${rgba(accentRgb, 0.28)};--pulse-high:${rgba(accentRgb, 0.65)};`;
+      subtitleColor = `color:color-mix(in srgb, ${accentHex} 85%, var(--mm-text));`;
+    } else if (isReturning || isPaused) {
+      iconStyle = `background:${rgba(AMBER_RGB, 0.18)};color:color-mix(in srgb, ${amberHex} 88%, var(--mm-text));box-shadow:0 0 14px ${rgba(AMBER_RGB, 0.35)};`;
+      subtitleColor = `color:color-mix(in srgb, ${amberHex} 85%, var(--mm-text));`;
+    } else if (isError) {
+      iconStyle = `background:${rgba(RED_RGB, 0.18)};color:color-mix(in srgb, ${redHex} 88%, var(--mm-text));box-shadow:0 0 14px ${rgba(RED_RGB, 0.4)};`;
+      subtitleColor = `color:color-mix(in srgb, ${redHex} 85%, var(--mm-text));`;
+    }
+
+    const name =
+      this._config.name ||
+      entity.attributes.friendly_name ||
+      this._config.entity;
+    const stateLabel = formatLabel(state);
+    const rawStatus =
+      typeof entity.attributes.status === "string"
+        ? entity.attributes.status.trim()
+        : "";
+    const showStatusExtra =
+      rawStatus.length > 0 &&
+      rawStatus.toLowerCase() !== state &&
+      rawStatus.toLowerCase() !== stateLabel.toLowerCase();
+    const subtitle = showStatusExtra
+      ? `${stateLabel} · ${rawStatus}`
+      : stateLabel;
+
+    // Battery resolution: explicit battery_entity -> entity.attributes.battery_level
+    let batteryPct: number | null = null;
+    const battEntity = this._config.battery_entity
+      ? this.hass.states[this._config.battery_entity]
+      : undefined;
+    if (
+      battEntity &&
+      battEntity.state !== "unavailable" &&
+      battEntity.state !== "unknown" &&
+      !Number.isNaN(Number(battEntity.state))
+    ) {
+      batteryPct = Number(battEntity.state);
+    } else if (
+      entity.attributes.battery_level !== null &&
+      entity.attributes.battery_level !== undefined &&
+      entity.attributes.battery_level !== "" &&
+      !Number.isNaN(Number(entity.attributes.battery_level))
+    ) {
+      batteryPct = Number(entity.attributes.battery_level);
+    }
+
+    const battVisual =
+      batteryPct !== null ? getBatteryVisual(batteryPct, isDocked) : null;
+
+    // Telemetry pills (area_entity, time_entity)
+    const telemetryItems: {
+      id: string;
+      icon: string;
+      text: string;
+      title: string;
+    }[] = [];
+    for (const cfg of [
+      { id: this._config.area_entity, fallbackIcon: "mdi:floor-plan" },
+      { id: this._config.time_entity, fallbackIcon: "mdi:timer-outline" },
+    ]) {
+      if (!cfg.id) continue;
+      const e = this.hass.states[cfg.id];
+      if (!e || e.state === "unavailable" || e.state === "unknown") continue;
+      const unit = e.attributes.unit_of_measurement || "";
+      const text = unit ? `${e.state} ${unit}` : e.state;
+      telemetryItems.push({
+        id: cfg.id,
+        icon: e.attributes.icon || cfg.fallbackIcon,
+        text,
+        title: e.attributes.friendly_name || cfg.id,
+      });
+    }
+
+    // Supported features bitmask (when > 0)
+    const sf = Number(entity.attributes.supported_features ?? 0);
+    const supports = (bit: number) => (sf > 0 ? (sf & bit) !== 0 : true);
+
+    const canStart =
+      sf === 0 || (sf & (VacuumFeature.START | VacuumFeature.TURN_ON)) !== 0;
+    const canPause = supports(VacuumFeature.PAUSE);
+    const canStop = supports(VacuumFeature.STOP);
+    const canReturn = supports(VacuumFeature.RETURN_HOME);
+    const canSpot = supports(VacuumFeature.CLEAN_SPOT);
+    const canLocate = supports(VacuumFeature.LOCATE);
+
+    const showPrimary = isCleaning ? canPause : canStart;
+    const showStop =
+      this._config.show_stop !== false &&
+      (isCleaning || isPaused || isReturning) &&
+      canStop;
+    const showDock = canReturn;
+    const showSpot = this._config.show_spot !== false && canSpot;
+    const showLocate = this._config.show_locate !== false && canLocate;
+    const hasMap = Boolean(this._config.map_entity);
+    const mapEntity = this._config.map_entity
+      ? this.hass.states[this._config.map_entity]
+      : undefined;
+    const mapUrl: string | undefined = mapEntity?.attributes?.entity_picture;
+
+    const handlePrimary = () => {
+      if (isCleaning) {
+        this._callVacuum("pause");
+      } else if (
+        sf > 0 &&
+        !(sf & VacuumFeature.START) &&
+        (sf & VacuumFeature.TURN_ON) !== 0
+      ) {
+        this._callVacuum("turn_on");
+      } else {
+        this._callVacuum("start");
+      }
+    };
+
+    // Fan speed pills: fan_speed_entity override/fallback -> attributes.fan_speed_list
+    const fanSelectEntity = this._config.fan_speed_entity
+      ? this.hass.states[this._config.fan_speed_entity]
+      : undefined;
+    const useFanEntity =
+      Boolean(fanSelectEntity) &&
+      Array.isArray(fanSelectEntity?.attributes?.options) &&
+      fanSelectEntity!.attributes.options.length > 0;
+
+    const fanOptions: string[] = useFanEntity
+      ? fanSelectEntity!.attributes.options
+      : Array.isArray(entity.attributes.fan_speed_list) &&
+          supports(VacuumFeature.FAN_SPEED)
+        ? entity.attributes.fan_speed_list
+        : [];
+    const currentFan: string | undefined = useFanEntity
+      ? fanSelectEntity!.state
+      : entity.attributes.fan_speed;
+
+    // Mop selector pills
+    const mopEntity = this._config.mop_entity
+      ? this.hass.states[this._config.mop_entity]
+      : undefined;
+    const mopOptions: string[] =
+      mopEntity && Array.isArray(mopEntity.attributes?.options)
+        ? mopEntity.attributes.options
+        : [];
+    const currentMop: string | undefined = mopEntity?.state;
+
+    // Shortcuts pills
+    const shortcutEntities = (this._config.shortcuts ?? [])
+      .map((id) => this.hass.states[id])
+      .filter((e): e is NonNullable<typeof e> => Boolean(e));
+
+    return html`
+      <div class="card">
+        <div
+          class="header"
+          role="button"
+          tabindex="0"
+          @click=${() => fireMoreInfo(this, this._config.entity)}
+          @keydown=${this._onHeaderKeyDown}
+        >
+          <div
+            class="icon-circle ${isCleaning ? "cleaning" : ""}"
+            style=${iconStyle}
+          >
+            <ha-icon
+              .icon=${this._config.icon || "mdi:robot-vacuum"}
+            ></ha-icon>
+          </div>
+          <div class="title-wrap">
+            <div class="title">${name}</div>
+            <div class="subtitle" style=${subtitleColor}>${subtitle}</div>
+          </div>
+          ${battVisual
+            ? html`
+                <div
+                  class="battery-badge"
+                  title=${`Battery: ${Math.round(batteryPct!)}%${isDocked ? " (Charging)" : ""}`}
+                  style="background:${rgba(battVisual.rgb, 0.14)};border-color:${rgba(battVisual.rgb, 0.35)};color:color-mix(in srgb, ${battVisual.hex} 88%, var(--mm-text));"
+                  @click=${(e: Event) => {
+                    if (this._config.battery_entity) {
+                      e.stopPropagation();
+                      fireMoreInfo(this, this._config.battery_entity);
+                    }
+                  }}
+                >
+                  <ha-icon .icon=${battVisual.icon}></ha-icon>
+                  <span>${Math.round(batteryPct!)}%</span>
+                </div>
+              `
+            : ""}
+        </div>
+
+        ${telemetryItems.length > 0
+          ? html`
+              <div class="telemetry-row">
+                ${telemetryItems.map(
+                  (item) => html`
+                    <button
+                      type="button"
+                      class="telemetry-pill"
+                      title=${item.title}
+                      @click=${() => fireMoreInfo(this, item.id)}
+                    >
+                      <ha-icon .icon=${item.icon}></ha-icon>
+                      <span class="telemetry-val">${item.text}</span>
+                    </button>
+                  `,
+                )}
+              </div>
+            `
+          : ""}
+
+        <div class="actions" role="group" aria-label="Vacuum controls">
+          ${showPrimary
+            ? html`
+                <button
+                  type="button"
+                  class="action-btn"
+                  ?disabled=${isUnavailable}
+                  style=${this._activePillStyle(accentRgb, accentHex)}
+                  @click=${handlePrimary}
+                >
+                  <ha-icon
+                    .icon=${isCleaning ? "mdi:pause" : "mdi:play"}
+                  ></ha-icon>
+                  <span>${isCleaning ? "Pause" : isPaused ? "Resume" : "Start"}</span>
+                </button>
+              `
+            : ""}
+          ${showStop
+            ? html`
+                <button
+                  type="button"
+                  class="action-btn"
+                  ?disabled=${isUnavailable}
+                  @click=${() => this._callVacuum("stop")}
+                >
+                  <ha-icon icon="mdi:stop"></ha-icon>
+                  <span>Stop</span>
+                </button>
+              `
+            : ""}
+          ${showDock
+            ? html`
+                <button
+                  type="button"
+                  class="action-btn"
+                  ?disabled=${isUnavailable}
+                  style=${isReturning
+                    ? this._activePillStyle(AMBER_RGB, amberHex)
+                    : ""}
+                  @click=${() => this._callVacuum("return_to_base")}
+                >
+                  <ha-icon icon="mdi:home"></ha-icon>
+                  <span>Dock</span>
+                </button>
+              `
+            : ""}
+          ${showSpot
+            ? html`
+                <button
+                  type="button"
+                  class="action-btn"
+                  ?disabled=${isUnavailable}
+                  @click=${() => this._callVacuum("clean_spot")}
+                >
+                  <ha-icon icon="mdi:target"></ha-icon>
+                  <span>Spot</span>
+                </button>
+              `
+            : ""}
+          ${showLocate
+            ? html`
+                <button
+                  type="button"
+                  class="action-btn"
+                  ?disabled=${isUnavailable}
+                  @click=${() => this._callVacuum("locate")}
+                >
+                  <ha-icon icon="mdi:map-marker-radius"></ha-icon>
+                  <span>Locate</span>
+                </button>
+              `
+            : ""}
+          ${hasMap
+            ? html`
+                <button
+                  type="button"
+                  class="action-btn"
+                  aria-expanded=${this._mapExpanded ? "true" : "false"}
+                  style=${this._mapExpanded
+                    ? this._activePillStyle(accentRgb, accentHex)
+                    : ""}
+                  @click=${() => {
+                    this._mapExpanded = !this._mapExpanded;
+                  }}
+                >
+                  <ha-icon icon="mdi:map-outline"></ha-icon>
+                  <span>Map</span>
+                </button>
+              `
+            : ""}
+        </div>
+
+        ${hasMap
+          ? html`
+              <div class="map-collapse ${this._mapExpanded ? "open" : ""}">
+                <div class="map-collapse-inner">
+                  <div
+                    class="map-box"
+                    @click=${() => fireMoreInfo(this, this._config.map_entity!)}
+                  >
+                    ${mapUrl
+                      ? html`
+                          <img
+                            class="map-img"
+                            src=${mapUrl}
+                            alt=${`${name} map`}
+                          />
+                        `
+                      : html`
+                          <div class="map-empty">
+                            <ha-icon icon="mdi:map-search-outline"></ha-icon>
+                            <span>Map preview unavailable</span>
+                          </div>
+                        `}
+                  </div>
+                </div>
+              </div>
+            `
+          : ""}
+
+        ${fanOptions.length > 0
+          ? html`
+              <div class="pill-section" role="group" aria-label="Suction speed">
+                <span class="section-label">
+                  <ha-icon icon="mdi:fan"></ha-icon>
+                  <span>Suction</span>
+                </span>
+                <div class="pills">
+                  ${fanOptions.map((opt) => {
+                    const active = currentFan === opt;
+                    return html`
+                      <button
+                        type="button"
+                        class="pill"
+                        aria-pressed=${active ? "true" : "false"}
+                        style=${active
+                          ? this._activePillStyle(accentRgb, accentHex)
+                          : ""}
+                        @click=${() =>
+                          useFanEntity
+                            ? this.hass.callService("select", "select_option", {
+                                entity_id: this._config.fan_speed_entity!,
+                                option: opt,
+                              })
+                            : this._callVacuum("set_fan_speed", {
+                                fan_speed: opt,
+                              })}
+                      >
+                        ${formatLabel(opt)}
+                      </button>
+                    `;
+                  })}
+                </div>
+              </div>
+            `
+          : ""}
+
+        ${mopOptions.length > 0
+          ? html`
+              <div class="pill-section" role="group" aria-label="Mop intensity">
+                <span class="section-label">
+                  <ha-icon icon="mdi:water-outline"></ha-icon>
+                  <span>Mop</span>
+                </span>
+                <div class="pills">
+                  ${mopOptions.map((opt) => {
+                    const active = currentMop === opt;
+                    return html`
+                      <button
+                        type="button"
+                        class="pill"
+                        aria-pressed=${active ? "true" : "false"}
+                        style=${active
+                          ? this._activePillStyle(accentRgb, accentHex)
+                          : ""}
+                        @click=${() =>
+                          this.hass.callService("select", "select_option", {
+                            entity_id: this._config.mop_entity!,
+                            option: opt,
+                          })}
+                      >
+                        ${formatLabel(opt)}
+                      </button>
+                    `;
+                  })}
+                </div>
+              </div>
+            `
+          : ""}
+
+        ${shortcutEntities.length > 0
+          ? html`
+              <div class="pill-section" role="group" aria-label="Shortcuts">
+                <span class="section-label">
+                  <ha-icon icon="mdi:lightning-bolt-outline"></ha-icon>
+                  <span>Shortcuts</span>
+                </span>
+                <div class="pills">
+                  ${shortcutEntities.map((e) => {
+                    const active = e.state === "on";
+                    const label =
+                      e.attributes.friendly_name ||
+                      formatLabel(e.entity_id.split(".")[1] || e.entity_id);
+                    return html`
+                      <button
+                        type="button"
+                        class="pill"
+                        style=${active
+                          ? this._activePillStyle(accentRgb, accentHex)
+                          : ""}
+                        @click=${() => this._triggerShortcut(e.entity_id)}
+                      >
+                        ${e.attributes.icon
+                          ? html`<ha-icon .icon=${e.attributes.icon}></ha-icon>`
+                          : ""}
+                        <span>${label}</span>
+                      </button>
+                    `;
+                  })}
+                </div>
+              </div>
+            `
+          : ""}
+      </div>
+    `;
+  }
+}
+
+if (!customElements.get("matte-vacuum-card")) {
+  customElements.define("matte-vacuum-card", MatteVacuumCard);
+}

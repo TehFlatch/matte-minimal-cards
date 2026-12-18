@@ -1,0 +1,646 @@
+import { LitElement, html, css, PropertyValues } from 'lit';
+import { matteTokens } from '../styles/tokens';
+import {
+  ACCENTS,
+  fireMoreInfo,
+  HomeAssistant,
+  parseRgb,
+  rgba,
+  rgbToHex,
+} from '../types';
+
+export interface MatteFanCardConfig {
+  type: string;
+  entity: string;
+  name?: string;
+  icon?: string;
+  accent?: 'cyan' | 'blue' | 'amber' | 'green' | 'red' | string;
+  show_percentage?: boolean;
+  show_oscillate?: boolean;
+  show_direction?: boolean;
+}
+
+const FALLBACK_CYAN_RGB: [number, number, number] = [56, 189, 248];
+
+/** Dedicated minimalist matte card for Home Assistant `fan` entities. */
+export class MatteFanCard extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+    _draftPct: { state: true },
+  };
+
+  declare hass: HomeAssistant;
+  declare private _config: MatteFanCardConfig;
+  declare private _draftPct: number | null;
+
+  private _isDragging = false;
+  private _lastEntityRef: unknown = null;
+  private _clearDraftTimer: number | null = null;
+
+  constructor() {
+    super();
+    this._draftPct = null;
+  }
+
+  static styles = [
+    matteTokens,
+    css`
+      .card {
+        background: var(--mm-bg);
+        border: 1px solid var(--mm-border);
+        border-radius: 18px;
+        padding: 16px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        cursor: pointer;
+        user-select: none;
+        outline: none;
+      }
+      .header:active .icon-circle {
+        transform: scale(0.93);
+      }
+      .icon-circle {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background: var(--mm-icon-bg);
+        color: var(--mm-icon-color);
+        --mdc-icon-size: 20px;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .icon-circle.spinning ha-icon {
+        animation: mm-fan-spin 2.2s linear infinite;
+      }
+      @keyframes mm-fan-spin {
+        from {
+          transform: rotate(0deg);
+        }
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .icon-circle.spinning ha-icon {
+          animation: none;
+        }
+      }
+      .title-wrap {
+        flex: 1;
+        min-width: 0;
+      }
+      .title {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--mm-text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.25;
+      }
+      .sub {
+        font-size: 13px;
+        color: var(--mm-muted);
+        text-transform: capitalize;
+        line-height: 1.25;
+        transition: color var(--mm-dur) var(--mm-ease);
+      }
+      .right-pct {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--mm-muted);
+        white-space: nowrap;
+        transition:
+          color var(--mm-dur) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .slider-wrap {
+        position: relative;
+        padding-top: 22px;
+      }
+      .bubble {
+        position: absolute;
+        top: 0;
+        transform: translateX(-50%);
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+        pointer-events: none;
+        transition:
+          left var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur-glow) ease,
+          opacity var(--mm-dur) var(--mm-ease),
+          transform var(--mm-dur) var(--mm-ease),
+          text-shadow var(--mm-dur-glow) ease;
+      }
+      .bubble.hidden {
+        opacity: 0;
+        transform: translateX(-50%) translateY(4px) scale(0.85);
+      }
+      .slider-track-wrap {
+        position: relative;
+        height: 20px;
+        display: flex;
+        align-items: center;
+      }
+      .slider-track {
+        position: relative;
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--mm-track);
+        transition: background var(--mm-dur) var(--mm-ease);
+      }
+      .slider-fill {
+        position: absolute;
+        inset: 0 auto 0 0;
+        border-radius: 999px;
+        pointer-events: none;
+        transition:
+          width var(--mm-dur) var(--mm-ease),
+          background var(--mm-dur-glow) ease,
+          box-shadow var(--mm-dur-glow) ease,
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .slider-wrap.dragging .bubble,
+      .slider-wrap.dragging .slider-fill {
+        transition:
+          color var(--mm-dur-fast) ease,
+          background var(--mm-dur-fast) ease,
+          box-shadow var(--mm-dur-fast) ease,
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      input[type='range'] {
+        -webkit-appearance: none;
+        appearance: none;
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        outline: none;
+        margin: 0;
+        cursor: pointer;
+      }
+      input[type='range']:disabled {
+        cursor: default;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--thumb-color);
+        box-shadow:
+          0 0 10px var(--thumb-color),
+          0 0 20px var(--thumb-glow);
+        border: none;
+        transition:
+          background var(--mm-dur-glow) ease,
+          box-shadow var(--mm-dur-glow) ease,
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
+        transform: scale(1.12);
+      }
+      input[type='range']:not(:disabled):active::-webkit-slider-thumb {
+        transform: scale(1.2);
+      }
+      input[type='range'].hidden-thumb::-webkit-slider-thumb {
+        opacity: 0;
+        transform: scale(0.5);
+        box-shadow: none;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--thumb-color);
+        box-shadow:
+          0 0 10px var(--thumb-color),
+          0 0 20px var(--thumb-glow);
+        border: none;
+        transition:
+          background var(--mm-dur-glow) ease,
+          box-shadow var(--mm-dur-glow) ease,
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      input[type='range'].hidden-thumb::-moz-range-thumb {
+        opacity: 0;
+        transform: scale(0.5);
+        box-shadow: none;
+      }
+      .pills-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding-top: 2px;
+      }
+      .pill {
+        appearance: none;
+        font-family: inherit;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 6px 11px;
+        border-radius: 999px;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-muted);
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.2;
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
+        --mdc-icon-size: 14px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .pill:hover {
+        color: var(--mm-text);
+      }
+      .pill:active {
+        transform: scale(0.95);
+      }
+    `,
+  ];
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    if (this._clearDraftTimer !== null) {
+      window.clearTimeout(this._clearDraftTimer);
+      this._clearDraftTimer = null;
+    }
+  }
+
+  protected willUpdate(changedProps: PropertyValues) {
+    if (
+      !this._isDragging &&
+      this._draftPct !== null &&
+      changedProps.has('hass') &&
+      this._config?.entity &&
+      this.hass?.states[this._config.entity] !== this._lastEntityRef
+    ) {
+      this._draftPct = null;
+    }
+  }
+
+  setConfig(config: MatteFanCardConfig) {
+    if (!config.entity) throw new Error('Fan entity is required');
+    this._config = {
+      ...config,
+      accent: config.accent || 'cyan',
+      show_percentage: config.show_percentage ?? true,
+      show_oscillate: config.show_oscillate ?? true,
+      show_direction: config.show_direction ?? true,
+    };
+  }
+
+  getGridOptions() {
+    return { columns: 12, rows: 'auto' as const, min_columns: 6 };
+  }
+
+  static getStubConfig(): MatteFanCardConfig {
+    return {
+      type: 'custom:matte-fan-card',
+      entity: 'fan.bedroom_fan',
+      name: 'Bedroom Fan',
+      icon: 'mdi:fan',
+      accent: 'cyan',
+      show_percentage: true,
+      show_oscillate: true,
+      show_direction: true,
+    };
+  }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        {
+          name: 'entity',
+          required: true,
+          selector: { entity: { domain: 'fan' } },
+        },
+        { name: 'name', selector: { text: {} } },
+        { name: 'icon', selector: { icon: {} } },
+        {
+          name: 'accent',
+          selector: {
+            select: {
+              options: ['cyan', 'blue', 'amber', 'green', 'red'],
+              mode: 'dropdown',
+            },
+          },
+        },
+        { name: 'show_percentage', selector: { boolean: {} } },
+        { name: 'show_oscillate', selector: { boolean: {} } },
+        { name: 'show_direction', selector: { boolean: {} } },
+      ],
+      computeLabel: (s: { name: string }) => {
+        const map: Record<string, string> = {
+          entity: 'Fan Entity',
+          name: 'Name',
+          icon: 'Icon',
+          accent: 'Accent Color',
+          show_percentage: 'Show Speed Slider',
+          show_oscillate: 'Show Oscillate Toggle',
+          show_direction: 'Show Direction Toggle',
+        };
+        return map[s.name] ?? s.name;
+      },
+    };
+  }
+
+  private _handleToggle() {
+    this.hass.callService('fan', 'toggle', {
+      entity_id: this._config.entity,
+    });
+  }
+
+  private _handleHeaderKeydown(e: KeyboardEvent) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      this._handleToggle();
+    }
+  }
+
+  private _handleContext(e: Event) {
+    e.preventDefault();
+    fireMoreInfo(this, this._config.entity);
+  }
+
+  private _onPercentageInput(e: Event) {
+    this._isDragging = true;
+    this._draftPct = Number((e.target as HTMLInputElement).value);
+  }
+
+  private _onPercentageChange(e: Event) {
+    const pct = Math.min(100, Math.max(0, Math.round(Number((e.target as HTMLInputElement).value))));
+    this._isDragging = false;
+    this._draftPct = pct;
+    this._lastEntityRef = this.hass?.states[this._config.entity] ?? null;
+
+    if (this._clearDraftTimer !== null) {
+      window.clearTimeout(this._clearDraftTimer);
+    }
+    this._clearDraftTimer = window.setTimeout(() => {
+      this._draftPct = null;
+      this._clearDraftTimer = null;
+    }, 1500);
+
+    this.hass.callService('fan', 'set_percentage', {
+      entity_id: this._config.entity,
+      percentage: pct,
+    });
+  }
+
+  private _toggleOscillate(current: boolean) {
+    this.hass.callService('fan', 'oscillate', {
+      entity_id: this._config.entity,
+      oscillating: !current,
+    });
+  }
+
+  private _toggleDirection(current: string) {
+    const nextDirection = current === 'reverse' ? 'forward' : 'reverse';
+    this.hass.callService('fan', 'set_direction', {
+      entity_id: this._config.entity,
+      direction: nextDirection,
+    });
+  }
+
+  private _setPresetMode(mode: string) {
+    this.hass.callService('fan', 'set_preset_mode', {
+      entity_id: this._config.entity,
+      preset_mode: mode,
+    });
+  }
+
+  render() {
+    if (!this.hass || !this._config) return html``;
+    const entity = this.hass.states[this._config.entity];
+    if (!entity) return html``;
+
+    const isOn = entity.state === 'on';
+    const isUnavailable = entity.state === 'unavailable' || entity.state === 'unknown';
+    const showPercentage = this._config.show_percentage !== false;
+    const showOscillate = this._config.show_oscillate !== false;
+    const showDirection = this._config.show_direction !== false;
+
+    const accentObj = ACCENTS[this._config.accent || 'cyan'] || ACCENTS.cyan;
+    const accentRgb = parseRgb(accentObj.hex, FALLBACK_CYAN_RGB);
+    const activeHex = rgbToHex(accentRgb);
+
+    const rawPercentage = entity.attributes.percentage;
+    const hasPercentage =
+      rawPercentage !== null &&
+      rawPercentage !== undefined &&
+      rawPercentage !== '' &&
+      !Number.isNaN(Number(rawPercentage));
+    const entityPct = hasPercentage
+      ? Math.min(100, Math.max(0, Math.round(Number(rawPercentage))))
+      : isOn
+        ? 100
+        : 0;
+    const pct = Math.min(100, Math.max(0, this._draftPct ?? entityPct));
+
+    const showSliderFill = !isUnavailable && (isOn || this._draftPct !== null);
+
+    const cardStyle = isOn
+      ? `border-color:${rgba(accentRgb, 0.42)};background:color-mix(in srgb, ${activeHex} 6%, var(--mm-bg));box-shadow:0 0 18px ${rgba(accentRgb, 0.18)};`
+      : '';
+    const iconStyle = isOn
+      ? `background:${rgba(accentRgb, 0.18)};color:${activeHex};box-shadow:0 0 14px ${rgba(accentRgb, 0.34)};`
+      : '';
+    const fillStyle = showSliderFill
+      ? `width:${pct}%;opacity:1;background:linear-gradient(to right, ${rgba(accentRgb, 0.65)} 0%, ${activeHex} 100%);box-shadow:0 0 12px ${rgba(accentRgb, 0.55)}, 0 0 24px ${rgba(accentRgb, 0.28)};`
+      : 'width:0%;opacity:0;box-shadow:none;';
+    const activePillStyle = `background:${rgba(accentRgb, 0.16)};border-color:${rgba(accentRgb, 0.5)};color:${activeHex};box-shadow:0 0 12px ${rgba(accentRgb, 0.24)};`;
+
+    const name =
+      this._config.name ||
+      entity.attributes.friendly_name ||
+      this._config.entity;
+    const icon =
+      this._config.icon || entity.attributes.icon || 'mdi:fan';
+    const stateLabel = isUnavailable
+      ? entity.state
+      : isOn
+        ? showPercentage && (hasPercentage || this._draftPct !== null)
+          ? `On · ${pct}%`
+          : entity.attributes.preset_mode
+            ? `On · ${entity.attributes.preset_mode}`
+            : 'On'
+        : 'Off';
+
+    const rawOscillating = entity.attributes.oscillating;
+    const hasOscillate =
+      isOn &&
+      showOscillate &&
+      rawOscillating !== undefined &&
+      rawOscillating !== null;
+    const isOscillating = Boolean(rawOscillating);
+
+    const rawDirection = entity.attributes.direction;
+    const hasDirection =
+      isOn &&
+      showDirection &&
+      rawDirection !== undefined &&
+      rawDirection !== null &&
+      rawDirection !== '';
+    const direction = String(rawDirection || 'forward').toLowerCase();
+
+    const presetModes =
+      isOn && Array.isArray(entity.attributes.preset_modes)
+        ? (entity.attributes.preset_modes as string[])
+        : [];
+    const currentPreset = entity.attributes.preset_mode;
+
+    const showPills = hasOscillate || hasDirection || presetModes.length > 0;
+
+    return html`
+      <div
+        class="card"
+        style=${cardStyle}
+        @contextmenu=${this._handleContext}
+      >
+        <div
+          class="header"
+          role="button"
+          tabindex="0"
+          @click=${this._handleToggle}
+          @keydown=${this._handleHeaderKeydown}
+        >
+          <div class="icon-circle ${isOn ? 'spinning' : ''}" style=${iconStyle}>
+            <ha-icon .icon=${icon}></ha-icon>
+          </div>
+          <div class="title-wrap">
+            <div class="title">${name}</div>
+            <div class="sub" style=${isOn ? `color:${activeHex};` : ''}>
+              ${stateLabel}
+            </div>
+          </div>
+          ${showPercentage && showSliderFill && (hasPercentage || this._draftPct !== null)
+            ? html`<div class="right-pct" style="color:${activeHex};">
+                ${pct}%
+              </div>`
+            : ''}
+        </div>
+
+        ${showPercentage
+          ? html`
+              <div class="slider-wrap ${this._isDragging ? 'dragging' : ''}">
+                <div
+                  class="bubble ${showSliderFill ? '' : 'hidden'}"
+                  style="left:${pct}%;color:${activeHex};text-shadow:0 0 10px ${rgba(accentRgb, 0.45)};"
+                >
+                  ${showSliderFill ? `${pct}%` : ''}
+                </div>
+                <div class="slider-track-wrap">
+                  <div class="slider-track">
+                    <div class="slider-fill" style=${fillStyle}></div>
+                  </div>
+                  <input
+                    type="range"
+                    class=${showSliderFill ? '' : 'hidden-thumb'}
+                    ?disabled=${isUnavailable}
+                    min="0"
+                    max="100"
+                    step="1"
+                    .value=${String(pct)}
+                    aria-label="Fan Speed"
+                    style="--thumb-color:${activeHex};--thumb-glow:${rgba(accentRgb, 0.55)};"
+                    @input=${this._onPercentageInput}
+                    @change=${this._onPercentageChange}
+                  />
+                </div>
+              </div>
+            `
+          : ''}
+        ${showPills
+          ? html`
+              <div class="pills-row">
+                ${hasOscillate
+                  ? html`
+                      <button
+                        type="button"
+                        class="pill"
+                        style=${isOscillating ? activePillStyle : ''}
+                        aria-pressed=${isOscillating ? 'true' : 'false'}
+                        @click=${() => this._toggleOscillate(isOscillating)}
+                      >
+                        <ha-icon icon="mdi:oscillate"></ha-icon>
+                        <span>Oscillate</span>
+                      </button>
+                    `
+                  : ''}
+                ${hasDirection
+                  ? html`
+                      <button
+                        type="button"
+                        class="pill"
+                        style=${direction === 'reverse' ? activePillStyle : ''}
+                        aria-pressed=${direction === 'reverse' ? 'true' : 'false'}
+                        @click=${() => this._toggleDirection(direction)}
+                      >
+                        <ha-icon
+                          .icon=${direction === 'reverse'
+                            ? 'mdi:rotate-left'
+                            : 'mdi:rotate-right'}
+                        ></ha-icon>
+                        <span>${direction === 'reverse' ? 'Reverse' : 'Forward'}</span>
+                      </button>
+                    `
+                  : ''}
+                ${presetModes.map((mode) => {
+                  const active = currentPreset === mode;
+                  return html`
+                    <button
+                      type="button"
+                      class="pill"
+                      style=${active ? activePillStyle : ''}
+                      aria-pressed=${active ? 'true' : 'false'}
+                      @click=${() => this._setPresetMode(mode)}
+                    >
+                      <span>${mode}</span>
+                    </button>
+                  `;
+                })}
+              </div>
+            `
+          : ''}
+      </div>
+    `;
+  }
+}
+
+if (!customElements.get('matte-fan-card')) {
+  customElements.define('matte-fan-card', MatteFanCard);
+}

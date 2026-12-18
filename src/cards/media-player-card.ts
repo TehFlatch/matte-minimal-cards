@@ -1,0 +1,890 @@
+import { LitElement, html, css, PropertyValues } from 'lit';
+import { matteTokens } from '../styles/tokens';
+import {
+  ACCENTS,
+  fireMoreInfo,
+  HomeAssistant,
+  parseRgb,
+  rgba,
+  rgbToHex,
+} from '../types';
+
+export interface MatteMediaPlayerCardConfig {
+  type: string;
+  entity: string;
+  name?: string;
+  icon?: string;
+  accent?: string;
+  show_artwork?: boolean;
+  show_volume?: boolean;
+  show_sources?: boolean;
+}
+
+const FALLBACK_BLUE_RGB: [number, number, number] = [96, 165, 250];
+const MUTE_RED_RGB: [number, number, number] = [248, 113, 113];
+
+// Home Assistant MediaPlayerEntityFeature bitmask flags
+const FEATURE_PAUSE = 1;
+const FEATURE_VOLUME_SET = 4;
+const FEATURE_VOLUME_MUTE = 8;
+const FEATURE_PREVIOUS_TRACK = 16;
+const FEATURE_NEXT_TRACK = 32;
+const FEATURE_SELECT_SOURCE = 2048;
+const FEATURE_PLAY = 16384;
+
+function formatStateLabel(state: string): string {
+  if (!state) return '';
+  return state.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/** Dedicated minimalist matte card for Home Assistant `media_player` entities. */
+export class MatteMediaPlayerCard extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+    _draftVolume: { state: true },
+    _brokenImgSrc: { state: true },
+  };
+
+  declare hass: HomeAssistant;
+  declare private _config: MatteMediaPlayerCardConfig;
+  declare private _draftVolume: number | null;
+  declare private _brokenImgSrc: string | null;
+
+  private _isDragging = false;
+  private _lastEntityRef: unknown = null;
+  private _clearDraftTimer: number | null = null;
+
+  constructor() {
+    super();
+    this._draftVolume = null;
+    this._brokenImgSrc = null;
+  }
+
+  static styles = [
+    matteTokens,
+    css`
+      .card {
+        background: var(--mm-bg);
+        border: 1px solid var(--mm-border);
+        border-radius: 18px;
+        padding: 16px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        cursor: pointer;
+        user-select: none;
+        outline: none;
+      }
+      .header:active .icon-circle,
+      .header:active .artwork {
+        transform: scale(0.95);
+      }
+      .icon-circle {
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background: var(--mm-icon-bg);
+        color: var(--mm-icon-color);
+        --mdc-icon-size: 20px;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .artwork {
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        object-fit: cover;
+        flex-shrink: 0;
+        border: 1px solid var(--mm-border);
+        background: var(--mm-bg-inner);
+        box-sizing: border-box;
+        transition:
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .title-wrap {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .title {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--mm-text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.25;
+      }
+      .sub {
+        font-size: 13px;
+        color: var(--mm-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.25;
+        transition: color var(--mm-dur) var(--mm-ease);
+      }
+      .power-btn {
+        appearance: none;
+        font-family: inherit;
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-icon-color);
+        --mdc-icon-size: 18px;
+        cursor: pointer;
+        user-select: none;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .power-btn:not(:disabled):hover {
+        color: var(--mm-text);
+      }
+      .power-btn:not(:disabled):active {
+        transform: scale(0.92);
+      }
+      .power-btn:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      .controls-row {
+        display: grid;
+        grid-template-columns: 1fr 1.35fr 1fr;
+        gap: 8px;
+        align-items: center;
+      }
+      .ctrl-btn {
+        appearance: none;
+        font-family: inherit;
+        height: 38px;
+        border-radius: 12px;
+        padding: 0 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-icon-color);
+        --mdc-icon-size: 20px;
+        cursor: pointer;
+        user-select: none;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .ctrl-btn.primary {
+        --mdc-icon-size: 22px;
+      }
+      .ctrl-btn:not(:disabled):hover {
+        color: var(--mm-text);
+      }
+      .ctrl-btn:not(:disabled):active {
+        transform: scale(0.95);
+      }
+      .ctrl-btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      .volume-row {
+        display: flex;
+        align-items: flex-end;
+        gap: 10px;
+      }
+      .mute-btn {
+        appearance: none;
+        font-family: inherit;
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-icon-color);
+        --mdc-icon-size: 18px;
+        cursor: pointer;
+        user-select: none;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .mute-btn:not(:disabled):hover {
+        color: var(--mm-text);
+      }
+      .mute-btn:not(:disabled):active {
+        transform: scale(0.93);
+      }
+      .mute-btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      .slider-wrap {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+        padding-top: 18px;
+      }
+      .bubble {
+        position: absolute;
+        top: 0;
+        transform: translateX(-50%);
+        font-size: 12.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        pointer-events: none;
+        transition:
+          left var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur-glow) ease,
+          opacity var(--mm-dur) var(--mm-ease),
+          transform var(--mm-dur) var(--mm-ease),
+          text-shadow var(--mm-dur-glow) ease;
+      }
+      .bubble.hidden {
+        opacity: 0;
+        transform: translateX(-50%) translateY(4px) scale(0.85);
+      }
+      .slider-track-wrap {
+        position: relative;
+        height: 32px;
+        display: flex;
+        align-items: center;
+      }
+      .slider-track {
+        position: relative;
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--mm-track);
+        transition: background var(--mm-dur) var(--mm-ease);
+      }
+      .slider-fill {
+        position: absolute;
+        inset: 0 auto 0 0;
+        border-radius: 999px;
+        pointer-events: none;
+        transition:
+          width var(--mm-dur) var(--mm-ease),
+          background var(--mm-dur-glow) ease,
+          box-shadow var(--mm-dur-glow) ease,
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .slider-wrap.dragging .bubble,
+      .slider-wrap.dragging .slider-fill {
+        transition:
+          color var(--mm-dur-fast) ease,
+          background var(--mm-dur-fast) ease,
+          box-shadow var(--mm-dur-fast) ease,
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      input[type='range'] {
+        -webkit-appearance: none;
+        appearance: none;
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        outline: none;
+        margin: 0;
+        cursor: pointer;
+      }
+      input[type='range']:disabled {
+        cursor: default;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--thumb-color);
+        box-shadow:
+          0 0 10px var(--thumb-color),
+          0 0 20px var(--thumb-glow);
+        border: none;
+        transition:
+          background var(--mm-dur-glow) ease,
+          box-shadow var(--mm-dur-glow) ease,
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
+        transform: scale(1.12);
+      }
+      input[type='range']:not(:disabled):active::-webkit-slider-thumb {
+        transform: scale(1.2);
+      }
+      input[type='range'].hidden-thumb::-webkit-slider-thumb {
+        opacity: 0;
+        transform: scale(0.5);
+        box-shadow: none;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--thumb-color);
+        box-shadow:
+          0 0 10px var(--thumb-color),
+          0 0 20px var(--thumb-glow);
+        border: none;
+        transition:
+          background var(--mm-dur-glow) ease,
+          box-shadow var(--mm-dur-glow) ease,
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      input[type='range'].hidden-thumb::-moz-range-thumb {
+        opacity: 0;
+        transform: scale(0.5);
+        box-shadow: none;
+      }
+      .sources-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .sources-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--mm-muted);
+        white-space: nowrap;
+        --mdc-icon-size: 14px;
+      }
+      .source-pills {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        flex: 1;
+        min-width: 0;
+      }
+      .source-pill {
+        appearance: none;
+        font-family: inherit;
+        padding: 5px 10px;
+        border-radius: 999px;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-muted);
+        font-size: 11.5px;
+        font-weight: 600;
+        line-height: 1.2;
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .source-pill:hover {
+        color: var(--mm-text);
+      }
+      .source-pill:active {
+        transform: scale(0.95);
+      }
+    `,
+  ];
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    if (this._clearDraftTimer !== null) {
+      window.clearTimeout(this._clearDraftTimer);
+      this._clearDraftTimer = null;
+    }
+  }
+
+  protected willUpdate(changedProps: PropertyValues) {
+    if (changedProps.has('hass') && this._config?.entity) {
+      const nextEntity = this.hass?.states[this._config.entity];
+      if (!this._isDragging && this._draftVolume !== null && nextEntity !== this._lastEntityRef) {
+        this._draftVolume = null;
+      }
+      if (
+        this._brokenImgSrc !== null &&
+        nextEntity?.attributes?.entity_picture !== this._brokenImgSrc
+      ) {
+        this._brokenImgSrc = null;
+      }
+    }
+  }
+
+  setConfig(config: MatteMediaPlayerCardConfig) {
+    if (!config.entity) throw new Error('Media player entity is required');
+    this._config = {
+      ...config,
+      accent: config.accent || 'blue',
+      show_artwork: config.show_artwork ?? true,
+      show_volume: config.show_volume ?? true,
+      show_sources: config.show_sources ?? true,
+    };
+  }
+
+  getGridOptions() {
+    return { columns: 12, rows: 'auto' as const, min_columns: 6 };
+  }
+
+  static getStubConfig(): MatteMediaPlayerCardConfig {
+    return {
+      type: 'custom:matte-media-player-card',
+      entity: 'media_player.living_room_tv',
+      name: 'Living Room Media',
+      icon: 'mdi:cast',
+      accent: 'blue',
+      show_artwork: true,
+      show_volume: true,
+      show_sources: true,
+    };
+  }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        {
+          name: 'entity',
+          required: true,
+          selector: { entity: { domain: 'media_player' } },
+        },
+        { name: 'name', selector: { text: {} } },
+        { name: 'icon', selector: { icon: {} } },
+        {
+          name: 'accent',
+          selector: {
+            select: {
+              options: ['blue', 'cyan', 'amber', 'green', 'red'],
+              mode: 'dropdown',
+            },
+          },
+        },
+        { name: 'show_artwork', selector: { boolean: {} } },
+        { name: 'show_volume', selector: { boolean: {} } },
+        { name: 'show_sources', selector: { boolean: {} } },
+      ],
+      computeLabel: (s: { name: string }) => {
+        const map: Record<string, string> = {
+          entity: 'Media Player Entity',
+          name: 'Name',
+          icon: 'Icon',
+          accent: 'Accent Color',
+          show_artwork: 'Show Album / Entity Artwork',
+          show_volume: 'Show Volume Slider',
+          show_sources: 'Show Source Selector',
+        };
+        return map[s.name] ?? s.name;
+      },
+    };
+  }
+
+  private _openMoreInfo() {
+    fireMoreInfo(this, this._config.entity);
+  }
+
+  private _handleHeaderKeydown(e: KeyboardEvent) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      this._openMoreInfo();
+    }
+  }
+
+  private _handlePowerToggle(e: Event) {
+    e.stopPropagation();
+    this.hass.callService('media_player', 'toggle', {
+      entity_id: this._config.entity,
+    });
+  }
+
+  private _handlePowerKeydown(e: KeyboardEvent) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.stopPropagation();
+    }
+  }
+
+  private _callMediaService(service: string, data?: Record<string, any>) {
+    this.hass.callService('media_player', service, {
+      entity_id: this._config.entity,
+      ...data,
+    });
+  }
+
+  private _onVolumeInput(e: Event) {
+    this._isDragging = true;
+    this._draftVolume = Number((e.target as HTMLInputElement).value);
+  }
+
+  private _onVolumeChange(e: Event) {
+    const pct = Math.min(
+      100,
+      Math.max(0, Math.round(Number((e.target as HTMLInputElement).value))),
+    );
+    this._isDragging = false;
+    this._draftVolume = pct;
+    this._lastEntityRef = this.hass?.states[this._config.entity] ?? null;
+
+    if (this._clearDraftTimer !== null) {
+      window.clearTimeout(this._clearDraftTimer);
+    }
+    this._clearDraftTimer = window.setTimeout(() => {
+      this._draftVolume = null;
+      this._clearDraftTimer = null;
+    }, 1500);
+
+    this._callMediaService('volume_set', {
+      volume_level: Math.round(pct) / 100,
+    });
+  }
+
+  private _buildSubtitle(
+    state: string,
+    attrs: Record<string, any>,
+    isUnavailable: boolean,
+    isOff: boolean,
+  ): string {
+    if (isUnavailable || isOff) {
+      return formatStateLabel(state);
+    }
+
+    const title =
+      typeof attrs.media_title === 'string' ? attrs.media_title.trim() : '';
+    const artist =
+      typeof attrs.media_artist === 'string' ? attrs.media_artist.trim() : '';
+    const app =
+      typeof attrs.app_name === 'string' ? attrs.app_name.trim() : '';
+
+    if (title && artist) return `${title} · ${artist}`;
+    if (title && app) return `${title} · ${app}`;
+    if (title) return title;
+    if (artist && app) return `${artist} · ${app}`;
+    if (artist) return artist;
+    if (app) return `${formatStateLabel(state)} · ${app}`;
+    return formatStateLabel(state);
+  }
+
+  private _volumeIcon(isMuted: boolean, volPct: number, hasVolume: boolean): string {
+    if (isMuted) return 'mdi:volume-off';
+    if (!hasVolume || volPct >= 66) return 'mdi:volume-high';
+    if (volPct >= 33) return 'mdi:volume-medium';
+    return 'mdi:volume-low';
+  }
+
+  render() {
+    if (!this.hass || !this._config) return html``;
+    const entity = this.hass.states[this._config.entity];
+    if (!entity) return html``;
+
+    const state = entity.state;
+    const attrs = entity.attributes;
+    const isUnavailable = state === 'unavailable' || state === 'unknown';
+    const isOff = state === 'off' || state === 'standby';
+    const isOn = !isUnavailable && !isOff;
+    const isPlaying = state === 'playing' || state === 'buffering';
+
+    const showArtwork = this._config.show_artwork !== false;
+    const showVolume = this._config.show_volume !== false;
+    const showSources = this._config.show_sources !== false;
+
+    const accentObj = ACCENTS[this._config.accent || 'blue'] || ACCENTS.blue;
+    const accentRgb = parseRgb(accentObj.hex, FALLBACK_BLUE_RGB);
+    const accentHex = rgbToHex(accentRgb);
+
+    const rawFeatures = attrs.supported_features;
+    const hasFeatures =
+      typeof rawFeatures === 'number' && !Number.isNaN(rawFeatures) && rawFeatures > 0;
+    const features = hasFeatures ? rawFeatures : 0;
+
+    const canPrev = hasFeatures ? (features & FEATURE_PREVIOUS_TRACK) !== 0 : true;
+    const canPlayPause = hasFeatures
+      ? (features & (FEATURE_PLAY | FEATURE_PAUSE)) !== 0
+      : true;
+    const canNext = hasFeatures ? (features & FEATURE_NEXT_TRACK) !== 0 : true;
+    const canVolumeSet = hasFeatures ? (features & FEATURE_VOLUME_SET) !== 0 : true;
+    const canMute = hasFeatures ? (features & FEATURE_VOLUME_MUTE) !== 0 : true;
+    const canSelectSource = hasFeatures
+      ? (features & FEATURE_SELECT_SOURCE) !== 0
+      : true;
+
+    const name =
+      this._config.name || attrs.friendly_name || this._config.entity;
+    const icon = this._config.icon || attrs.icon || 'mdi:cast';
+    const subtitle = this._buildSubtitle(state, attrs, isUnavailable, isOff);
+
+    const entityPicture =
+      typeof attrs.entity_picture === 'string' && attrs.entity_picture.trim()
+        ? attrs.entity_picture.trim()
+        : '';
+    const renderArtwork =
+      showArtwork &&
+      Boolean(entityPicture) &&
+      isOn &&
+      this._brokenImgSrc !== entityPicture;
+
+    const cardStyle = isPlaying
+      ? `border-color:${accentObj.border};background:color-mix(in srgb, ${accentHex} 6%, var(--mm-bg));box-shadow:0 0 18px ${rgba(accentRgb, 0.18)};`
+      : isOn
+        ? `border-color:${rgba(accentRgb, 0.3)};`
+        : '';
+
+    const iconStyle = isPlaying
+      ? `background:${accentObj.bg};color:${accentHex};box-shadow:0 0 14px ${rgba(accentRgb, 0.36)};`
+      : isOn
+        ? `background:${accentObj.bg};color:${accentHex};`
+        : '';
+
+    const artworkStyle = isPlaying
+      ? `border-color:${accentObj.border};box-shadow:0 0 14px ${rgba(accentRgb, 0.36)};`
+      : isOn
+        ? `border-color:${rgba(accentRgb, 0.35)};`
+        : '';
+
+    const powerStyle = isOn
+      ? `background:${accentObj.bg};border-color:${accentObj.border};color:${accentHex};box-shadow:0 0 12px ${rgba(accentRgb, 0.25)};`
+      : '';
+
+    const playBtnStyle = isPlaying
+      ? `background:${accentObj.bg};border-color:${accentObj.border};color:${accentHex};box-shadow:0 0 16px ${rgba(accentRgb, 0.35)};`
+      : '';
+
+    // Volume state
+    const rawVol = attrs.volume_level;
+    const hasVolume =
+      rawVol !== null &&
+      rawVol !== undefined &&
+      rawVol !== '' &&
+      !Number.isNaN(Number(rawVol));
+    const entityPct = hasVolume
+      ? Math.min(100, Math.max(0, Math.round(Number(rawVol) * 100)))
+      : 0;
+    const volPct = Math.min(100, Math.max(0, this._draftVolume ?? entityPct));
+    const isMuted = Boolean(attrs.is_volume_muted);
+    const showVolActive =
+      isOn && (hasVolume || this._draftVolume !== null);
+
+    const fillStyle = showVolActive
+      ? `width:${volPct}%;opacity:${isMuted ? 0.45 : 1};background:linear-gradient(to right, ${rgba(accentRgb, 0.65)} 0%, ${accentHex} 100%);box-shadow:0 0 12px ${rgba(accentRgb, isMuted ? 0.25 : 0.55)}, 0 0 24px ${rgba(accentRgb, isMuted ? 0.12 : 0.28)};`
+      : 'width:0%;opacity:0;box-shadow:none;';
+
+    const muteBtnStyle =
+      isOn && isMuted
+        ? `background:${rgba(MUTE_RED_RGB, 0.18)};border-color:${rgba(MUTE_RED_RGB, 0.45)};color:${rgbToHex(MUTE_RED_RGB)};box-shadow:0 0 12px ${rgba(MUTE_RED_RGB, 0.25)};`
+        : '';
+
+    const sourceList: string[] = Array.isArray(attrs.source_list)
+      ? attrs.source_list.filter((s: unknown) => typeof s === 'string' && s.length > 0)
+      : [];
+    const currentSource = typeof attrs.source === 'string' ? attrs.source : '';
+
+    return html`
+      <div class="card" style=${cardStyle}>
+        <div
+          class="header"
+          role="button"
+          tabindex="0"
+          @click=${this._openMoreInfo}
+          @keydown=${this._handleHeaderKeydown}
+        >
+          ${renderArtwork
+            ? html`
+                <img
+                  class="artwork"
+                  src=${entityPicture}
+                  alt=${name}
+                  style=${artworkStyle}
+                  @error=${() => {
+                    this._brokenImgSrc = entityPicture;
+                  }}
+                />
+              `
+            : html`
+                <div class="icon-circle" style=${iconStyle}>
+                  <ha-icon .icon=${icon}></ha-icon>
+                </div>
+              `}
+          <div class="title-wrap">
+            <div class="title">${name}</div>
+            <div class="sub" style=${isPlaying ? `color:${accentHex};` : ''}>
+              ${subtitle}
+            </div>
+          </div>
+          <button
+            type="button"
+            class="power-btn"
+            style=${powerStyle}
+            ?disabled=${isUnavailable}
+            title=${isOn ? 'Turn off' : 'Turn on'}
+            aria-label=${isOn ? 'Turn off' : 'Turn on'}
+            @click=${this._handlePowerToggle}
+            @keydown=${this._handlePowerKeydown}
+          >
+            <ha-icon icon="mdi:power"></ha-icon>
+          </button>
+        </div>
+
+        <div class="controls-row">
+          <button
+            type="button"
+            class="ctrl-btn"
+            ?disabled=${!isOn || !canPrev}
+            title="Previous track"
+            aria-label="Previous track"
+            @click=${() => this._callMediaService('media_previous_track')}
+          >
+            <ha-icon icon="mdi:skip-previous"></ha-icon>
+          </button>
+          <button
+            type="button"
+            class="ctrl-btn primary"
+            style=${playBtnStyle}
+            ?disabled=${!isOn || !canPlayPause}
+            title=${isPlaying ? 'Pause' : 'Play'}
+            aria-label=${isPlaying ? 'Pause' : 'Play'}
+            @click=${() => this._callMediaService('media_play_pause')}
+          >
+            <ha-icon icon=${isPlaying ? 'mdi:pause' : 'mdi:play'}></ha-icon>
+          </button>
+          <button
+            type="button"
+            class="ctrl-btn"
+            ?disabled=${!isOn || !canNext}
+            title="Next track"
+            aria-label="Next track"
+            @click=${() => this._callMediaService('media_next_track')}
+          >
+            <ha-icon icon="mdi:skip-next"></ha-icon>
+          </button>
+        </div>
+
+        ${showVolume
+          ? html`
+              <div class="volume-row">
+                <button
+                  type="button"
+                  class="mute-btn"
+                  style=${muteBtnStyle}
+                  ?disabled=${!isOn || !canMute}
+                  title=${isMuted ? 'Unmute' : 'Mute'}
+                  aria-label=${isMuted ? 'Unmute' : 'Mute'}
+                  @click=${() =>
+                    this._callMediaService('volume_mute', {
+                      is_volume_muted: !isMuted,
+                    })}
+                >
+                  <ha-icon
+                    icon=${this._volumeIcon(isMuted, volPct, showVolActive)}
+                  ></ha-icon>
+                </button>
+                <div class="slider-wrap ${this._isDragging ? 'dragging' : ''}">
+                  <div
+                    class="bubble ${showVolActive ? '' : 'hidden'}"
+                    style="left:${volPct}%;color:${accentHex};text-shadow:0 0 10px ${rgba(accentRgb, 0.45)};"
+                  >
+                    ${showVolActive ? `${volPct}%` : ''}
+                  </div>
+                  <div class="slider-track-wrap">
+                    <div class="slider-track">
+                      <div class="slider-fill" style=${fillStyle}></div>
+                    </div>
+                    <input
+                      type="range"
+                      class=${showVolActive ? '' : 'hidden-thumb'}
+                      ?disabled=${!isOn || !hasVolume || !canVolumeSet}
+                      min="0"
+                      max="100"
+                      step="1"
+                      .value=${String(volPct)}
+                      aria-label="Volume"
+                      style="--thumb-color:${accentHex};--thumb-glow:${rgba(accentRgb, 0.55)};"
+                      @input=${this._onVolumeInput}
+                      @change=${this._onVolumeChange}
+                    />
+                  </div>
+                </div>
+              </div>
+            `
+          : ''}
+        ${showSources && isOn && canSelectSource && sourceList.length > 0
+          ? html`
+              <div class="sources-row">
+                <span class="sources-label">
+                  <ha-icon icon="mdi:import"></ha-icon>
+                  Source
+                </span>
+                <div class="source-pills">
+                  ${sourceList.map((source) => {
+                    const selected = source === currentSource;
+                    const pillStyle = selected
+                      ? `background:${accentObj.bg};border-color:${accentObj.border};color:${accentHex};box-shadow:0 0 10px ${rgba(accentRgb, 0.25)};`
+                      : '';
+                    return html`
+                      <button
+                        type="button"
+                        class="source-pill"
+                        style=${pillStyle}
+                        @click=${() =>
+                          this._callMediaService('select_source', { source })}
+                      >
+                        ${source}
+                      </button>
+                    `;
+                  })}
+                </div>
+              </div>
+            `
+          : ''}
+      </div>
+    `;
+  }
+}
+
+if (!customElements.get('matte-media-player-card')) {
+  customElements.define('matte-media-player-card', MatteMediaPlayerCard);
+}
