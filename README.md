@@ -2,6 +2,16 @@
 
 A minimalist, matte-styled suite of custom Lovelace cards for [Home Assistant](https://www.home-assistant.io/), built with Lit and TypeScript.
 
+## Preview
+
+| Home & Rooms | Room Controls, Climate & Trends |
+| :---: | :---: |
+| ![Home Dashboard](docs/images/home.png) | ![Living Room Controls & Climate](docs/images/living-room.png) |
+
+| Water Heater & Appliances | UPS Progress & Control Tiles |
+| :---: | :---: |
+| ![Bathroom Boiler & Laundry](docs/images/bathroom.png) | ![System & Garage](docs/images/system.png) |
+
 ## Included Cards
 
 | Card Type | Name | Description |
