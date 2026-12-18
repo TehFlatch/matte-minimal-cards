@@ -18,14 +18,14 @@ export interface MatteClimateCardConfig {
   min_temp?: number;
   max_temp?: number;
   step?: number;
-  power_entity?: string;
-  switches?: string[];
   cold_color?: ColorValue;
   hot_color?: ColorValue;
 }
 
 const DEFAULT_COLD_RGB: [number, number, number] = [56, 189, 248];
 const DEFAULT_HOT_RGB: [number, number, number] = [245, 158, 11];
+const AUTO_RGB: [number, number, number] = [52, 211, 153];
+const FAN_RGB: [number, number, number] = [96, 165, 250];
 
 export class MatteClimateCard extends LitElement {
   static properties = {
@@ -89,22 +89,14 @@ export class MatteClimateCard extends LitElement {
         font-size: 15px;
         font-weight: 600;
         color: var(--mm-text);
-      }
-      .sub {
-        font-size: 13px;
-        color: var(--mm-muted);
-        transition: color var(--mm-dur) var(--mm-ease);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .right-status {
         font-size: 13px;
         color: var(--mm-muted);
         white-space: nowrap;
-        transition: color var(--mm-dur) var(--mm-ease);
-      }
-      .big-temp {
-        font-size: 24px;
-        font-weight: 700;
-        color: var(--mm-text);
         transition: color var(--mm-dur) var(--mm-ease);
       }
       .slider-wrap {
@@ -155,6 +147,24 @@ export class MatteClimateCard extends LitElement {
           box-shadow var(--mm-dur-glow) ease,
           opacity var(--mm-dur) var(--mm-ease);
       }
+      .curr-marker {
+        position: absolute;
+        top: 50%;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+        border: 2px solid var(--mm-bg);
+        box-sizing: border-box;
+        pointer-events: none;
+        z-index: 2;
+        transition:
+          left var(--mm-dur) var(--mm-ease),
+          background var(--mm-dur-glow) ease,
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) ease,
+          opacity var(--mm-dur) var(--mm-ease);
+      }
       .slider-wrap.dragging .bubble,
       .slider-wrap.dragging .slider-fill {
         transition:
@@ -174,6 +184,7 @@ export class MatteClimateCard extends LitElement {
         outline: none;
         margin: 0;
         cursor: pointer;
+        z-index: 3;
       }
       input[type="range"]:disabled {
         cursor: default;
@@ -228,28 +239,54 @@ export class MatteClimateCard extends LitElement {
       .range-labels {
         display: flex;
         justify-content: space-between;
+        align-items: center;
+        gap: 8px;
         margin-top: 4px;
         font-size: 12px;
         color: var(--mm-muted);
       }
+      .curr-indicator {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--mm-muted);
+        white-space: nowrap;
+      }
+      .curr-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        transition:
+          background var(--mm-dur-glow) ease,
+          box-shadow var(--mm-dur-glow) ease;
+      }
       .modes {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 8px;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 6px;
       }
       .mode-btn {
+        appearance: none;
+        font-family: inherit;
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 5px;
+        gap: 4px;
+        min-width: 0;
         padding: 9px 4px;
         border-radius: 10px;
         background: var(--mm-bg-inner);
-        border: 1px solid var(--mm-icon-bg);
+        border: 1px solid var(--mm-border);
         color: var(--mm-icon-color);
-        font-size: 12px;
+        font-size: 11.5px;
         font-weight: 600;
+        line-height: 1;
+        white-space: nowrap;
         cursor: pointer;
+        user-select: none;
         --mdc-icon-size: 15px;
         transition:
           background var(--mm-dur) var(--mm-ease),
@@ -258,78 +295,70 @@ export class MatteClimateCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
+      .mode-btn:hover {
+        color: var(--mm-text);
+      }
       .mode-btn:active {
         transform: scale(0.96);
       }
-      .switches {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
-      }
-      .sw-tile {
+      .fan-row {
         display: flex;
         align-items: center;
-        gap: 10px;
-        padding: 10px 12px;
-        border-radius: 12px;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .fan-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--mm-muted);
+        white-space: nowrap;
+        --mdc-icon-size: 14px;
+      }
+      .fan-pills {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        flex: 1;
+        min-width: 0;
+      }
+      .fan-pill {
+        appearance: none;
+        font-family: inherit;
+        padding: 5px 10px;
+        border-radius: 999px;
         background: var(--mm-bg-inner);
-        border: 1px solid rgba(255, 255, 255, 0.07);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-muted);
+        font-size: 11.5px;
+        font-weight: 600;
+        line-height: 1.2;
+        white-space: nowrap;
         cursor: pointer;
+        user-select: none;
         transition:
           background var(--mm-dur) var(--mm-ease),
           border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .sw-tile:active {
-        transform: scale(0.97);
-      }
-      .sw-tile.on {
-        border-color: rgba(56, 189, 248, 0.45);
-        background: rgba(56, 189, 248, 0.1);
-        box-shadow: 0 0 14px rgba(56, 189, 248, 0.18);
-      }
-      .sw-icon {
-        width: 30px;
-        height: 30px;
-        border-radius: 50%;
-        background: var(--mm-icon-bg);
-        color: var(--mm-icon-color);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        --mdc-icon-size: 16px;
-        transition:
-          background var(--mm-dur-glow) var(--mm-ease),
-          color var(--mm-dur) var(--mm-ease),
-          box-shadow var(--mm-dur-glow) var(--mm-ease);
-      }
-      .sw-tile.on .sw-icon {
-        background: rgba(56, 189, 248, 0.2);
-        color: #38bdf8;
-        box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
-      }
-      .sw-name {
-        font-size: 13px;
-        font-weight: 600;
+      .fan-pill:hover {
         color: var(--mm-text);
-        line-height: 1.2;
       }
-      .sw-state {
-        font-size: 11px;
-        color: var(--mm-muted);
-        text-transform: capitalize;
-        transition: color var(--mm-dur) var(--mm-ease);
-      }
-      .sw-tile.on .sw-state {
-        color: #38bdf8;
+      .fan-pill:active {
+        transform: scale(0.95);
       }
     `,
   ];
 
   setConfig(config: MatteClimateCardConfig) {
-    if (!config.entity)
-      throw new Error("Climate or water_heater entity is required");
+    if (!config.entity) {
+      throw new Error("Climate entity is required");
+    }
     this._config = { ...config };
   }
 
@@ -351,29 +380,21 @@ export class MatteClimateCard extends LitElement {
         {
           name: "entity",
           required: true,
-          selector: { entity: { domain: ["climate", "water_heater"] } },
+          selector: { entity: { domain: "climate" } },
         },
         { name: "name", selector: { text: {} } },
         { name: "icon", selector: { icon: {} } },
         {
           name: "min_temp",
-          selector: { number: { min: 10, max: 60, mode: "box" } },
+          selector: { number: { min: 5, max: 50, step: 0.5, mode: "box" } },
         },
         {
           name: "max_temp",
-          selector: { number: { min: 20, max: 80, mode: "box" } },
+          selector: { number: { min: 10, max: 90, step: 0.5, mode: "box" } },
         },
         {
           name: "step",
           selector: { number: { min: 0.5, max: 5, step: 0.5, mode: "box" } },
-        },
-        {
-          name: "power_entity",
-          selector: { entity: { domain: "sensor", device_class: "power" } },
-        },
-        {
-          name: "switches",
-          selector: { entity: { domain: "switch", multiple: true } },
         },
         {
           name: "cold_color",
@@ -386,9 +407,12 @@ export class MatteClimateCard extends LitElement {
       ],
       computeLabel: (s: { name: string }) => {
         const map: Record<string, string> = {
-          entity: "Climate or Water Heater Entity",
-          power_entity: "Optional Power Sensor (Water Heater)",
-          switches: "Optional Nested Switches (2×2 Grid)",
+          entity: "Climate Entity",
+          name: "Name",
+          icon: "Icon",
+          min_temp: "Minimum Temperature",
+          max_temp: "Maximum Temperature",
+          step: "Temperature Step",
           cold_color: "Cold Color (Low Temperature)",
           hot_color: "Hot Color (High Temperature)",
         };
@@ -403,8 +427,7 @@ export class MatteClimateCard extends LitElement {
 
   private _onChange(e: Event) {
     const val = Number((e.target as HTMLInputElement).value);
-    const domain = this._config.entity.split(".")[0];
-    this.hass.callService(domain, "set_temperature", {
+    this.hass.callService("climate", "set_temperature", {
       entity_id: this._config.entity,
       temperature: val,
     });
@@ -418,16 +441,28 @@ export class MatteClimateCard extends LitElement {
     });
   }
 
+  private _setFanMode(fanMode: string) {
+    this.hass.callService("climate", "set_fan_mode", {
+      entity_id: this._config.entity,
+      fan_mode: fanMode,
+    });
+  }
+
+  private _formatFanMode(mode: string): string {
+    return mode
+      .replace(/_/g, " ")
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
   render() {
     if (!this.hass || !this._config) return html``;
     const entity = this.hass.states[this._config.entity];
     if (!entity) return html``;
 
-    const domain = this._config.entity.split(".")[0];
-    const isWaterHeater = domain === "water_heater";
-    const min = this._config.min_temp ?? (isWaterHeater ? 40 : 18);
-    const max = this._config.max_temp ?? (isWaterHeater ? 75 : 28);
-    const step = this._config.step ?? (isWaterHeater ? 1 : 0.5);
+    const min = this._config.min_temp ?? 18;
+    const max = this._config.max_temp ?? 28;
+    const step = this._config.step ?? 0.5;
+    const span = max - min > 0 ? max - min : 1;
 
     const rawTarget = entity.attributes.temperature;
     const hasTargetTemp =
@@ -437,6 +472,8 @@ export class MatteClimateCard extends LitElement {
       !Number.isNaN(Number(rawTarget));
 
     const isCool = entity.state === "cool";
+    const isFan = entity.state === "fan_only";
+    const isAuto = entity.state === "auto" || entity.state === "heat_cool";
     const isOff =
       entity.state === "off" ||
       entity.state === "unavailable" ||
@@ -445,7 +482,6 @@ export class MatteClimateCard extends LitElement {
 
     const target = this._draftTemp ?? (hasTargetTemp ? Number(rawTarget) : min);
     const clamped = Math.min(max, Math.max(min, target));
-    const span = max - min || 1;
     const pct = ((clamped - min) / span) * 100;
 
     const rawCurr = entity.attributes.current_temperature;
@@ -455,60 +491,93 @@ export class MatteClimateCard extends LitElement {
       rawCurr !== "" &&
       !Number.isNaN(Number(rawCurr));
     const curr = hasCurr ? Number(rawCurr) : null;
+    const currClamped = curr !== null ? Math.min(max, Math.max(min, curr)) : null;
+    const currPct =
+      currClamped !== null ? ((currClamped - min) / span) * 100 : null;
 
     const coldRgb = parseRgb(this._config.cold_color, DEFAULT_COLD_RGB);
     const hotRgb = parseRgb(this._config.hot_color, DEFAULT_HOT_RGB);
     const coldHex = rgbToHex(coldRgb);
     const hotHex = rgbToHex(hotRgb);
+    const autoHex = rgbToHex(AUTO_RGB);
+    const fanHex = rgbToHex(FAN_RGB);
+
     const activeRgb = interpolateRgb(coldRgb, hotRgb, pct / 100);
     const activeHex = rgbToHex(activeRgb);
 
+    const currRgb =
+      currPct !== null
+        ? interpolateRgb(coldRgb, hotRgb, currPct / 100)
+        : coldRgb;
+    const currHex = rgbToHex(currRgb);
+
     const accent = isOff
-      ? "#6B7280"
-      : isWaterHeater
-        ? activeHex
-        : isCool
-          ? coldHex
-          : hotHex;
+      ? "var(--mm-icon-color)"
+      : isCool
+        ? coldHex
+        : isFan
+          ? fanHex
+          : isAuto
+            ? autoHex
+            : hotHex;
+
+    const iconBg = isOff
+      ? "var(--mm-icon-bg)"
+      : isCool
+        ? rgba(coldRgb, 0.18)
+        : isFan
+          ? rgba(FAN_RGB, 0.18)
+          : isAuto
+            ? rgba(AUTO_RGB, 0.18)
+            : rgba(hotRgb, 0.18);
+
     const iconGlow = isOff
       ? "none"
-      : isWaterHeater
-        ? `0 0 14px ${rgba(activeRgb, 0.32)}`
-        : isCool
-          ? `0 0 14px ${rgba(coldRgb, 0.35)}`
-          : `0 0 14px ${rgba(hotRgb, 0.35)}`;
+      : isCool
+        ? `0 0 14px ${rgba(coldRgb, 0.35)}`
+        : isFan
+          ? `0 0 14px ${rgba(FAN_RGB, 0.35)}`
+          : isAuto
+            ? `0 0 14px ${rgba(AUTO_RGB, 0.35)}`
+            : `0 0 14px ${rgba(hotRgb, 0.35)}`;
+
+    const defaultIcon = isOff
+      ? "mdi:thermostat"
+      : isCool
+        ? "mdi:snowflake"
+        : isFan
+          ? "mdi:fan"
+          : isAuto
+            ? "mdi:autorenew"
+            : "mdi:fire";
 
     const fillStyle = showTempSetting
       ? `width:${pct}%;opacity:1;background:linear-gradient(to right, ${coldHex} 0%, ${activeHex} 100%);box-shadow:0 0 12px ${rgba(activeRgb, 0.6)}, 0 0 24px ${rgba(activeRgb, 0.3)};`
       : "width:0%;opacity:0;box-shadow:none;";
 
-    const iconBg = isWaterHeater
-      ? `linear-gradient(135deg, ${rgba(coldRgb, 0.22)}, ${rgba(hotRgb, 0.22)})`
-      : isOff
-        ? "rgba(255,255,255,0.06)"
-        : isCool
-          ? rgba(coldRgb, 0.18)
-          : rgba(hotRgb, 0.18);
-
-    const powerVal = this._config.power_entity
-      ? Number(this.hass.states[this._config.power_entity]?.state || 0)
-      : 0;
     const actionLabel = (
       entity.attributes.hvac_action ||
       entity.state ||
       "off"
-    ).replace(/^\w/, (c: string) => c.toUpperCase());
+    )
+      .replace(/_/g, " ")
+      .replace(/^\w/, (c: string) => c.toUpperCase());
 
-    const availableModes: string[] = entity.attributes.hvac_modes || [];
-    const thirdMode = availableModes.includes("fan_only")
-      ? "fan_only"
-      : "heat_cool";
+    const availableModes: string[] = Array.isArray(entity.attributes.hvac_modes)
+      ? entity.attributes.hvac_modes
+      : [];
+    const autoMode = availableModes.includes("auto")
+      ? "auto"
+      : availableModes.includes("heat_cool")
+        ? "heat_cool"
+        : "auto";
+
     const modeDefs = [
       {
         id: "heat",
         label: "Heat",
         icon: "mdi:fire",
-        col: hotHex,
+        col: `color-mix(in srgb, ${hotHex} 85%, var(--mm-text))`,
         bg: rgba(hotRgb, 0.18),
         bdr: rgba(hotRgb, 0.45),
         glow: rgba(hotRgb, 0.28),
@@ -517,30 +586,45 @@ export class MatteClimateCard extends LitElement {
         id: "cool",
         label: "Cool",
         icon: "mdi:snowflake",
-        col: coldHex,
+        col: `color-mix(in srgb, ${coldHex} 85%, var(--mm-text))`,
         bg: rgba(coldRgb, 0.18),
         bdr: rgba(coldRgb, 0.45),
         glow: rgba(coldRgb, 0.28),
       },
       {
-        id: thirdMode,
-        label: thirdMode === "fan_only" ? "Fan" : "Auto",
+        id: autoMode,
+        label: "Auto",
+        icon: "mdi:autorenew",
+        col: `color-mix(in srgb, ${autoHex} 85%, var(--mm-text))`,
+        bg: rgba(AUTO_RGB, 0.18),
+        bdr: rgba(AUTO_RGB, 0.45),
+        glow: rgba(AUTO_RGB, 0.28),
+      },
+      {
+        id: "fan_only",
+        label: "Fan",
         icon: "mdi:fan",
-        col: "#38BDF8",
-        bg: "rgba(56,189,248,0.18)",
-        bdr: "rgba(56,189,248,0.45)",
-        glow: "rgba(56,189,248,0.28)",
+        col: `color-mix(in srgb, ${fanHex} 85%, var(--mm-text))`,
+        bg: rgba(FAN_RGB, 0.18),
+        bdr: rgba(FAN_RGB, 0.45),
+        glow: rgba(FAN_RGB, 0.28),
       },
       {
         id: "off",
         label: "Off",
         icon: "mdi:power",
-        col: "#F3F4F6",
-        bg: "rgba(255,255,255,0.12)",
-        bdr: "rgba(255,255,255,0.25)",
-        glow: "rgba(255,255,255,0.14)",
+        col: "var(--mm-text)",
+        bg: "color-mix(in srgb, var(--mm-text) 12%, var(--mm-bg-inner))",
+        bdr: "color-mix(in srgb, var(--mm-text) 28%, transparent)",
+        glow: "color-mix(in srgb, var(--mm-text) 14%, transparent)",
       },
     ];
+
+    const fanModes: string[] = Array.isArray(entity.attributes.fan_modes)
+      ? entity.attributes.fan_modes
+      : [];
+    const currentFanMode: string | undefined = entity.attributes.fan_mode;
+    const showFanModes = fanModes.length > 0 && !isOff;
 
     return html`
       <div class="card">
@@ -552,47 +636,26 @@ export class MatteClimateCard extends LitElement {
             class="icon-circle"
             style="background:${iconBg};color:${accent};box-shadow:${iconGlow};"
           >
-            <ha-icon
-              .icon=${this._config.icon ||
-              (isWaterHeater ? "mdi:water-boiler" : "mdi:fire")}
-            ></ha-icon>
+            <ha-icon .icon=${this._config.icon || defaultIcon}></ha-icon>
           </div>
           <div class="title-wrap">
             <div class="title">
-              ${this._config.name || entity.attributes.friendly_name}
+              ${this._config.name ||
+              entity.attributes.friendly_name ||
+              this._config.entity}
             </div>
-            ${isWaterHeater
-              ? html`
-                  <div class="sub">
-                    <span
-                      style="color:${isOff
-                        ? "#6B7280"
-                        : "#34D399"};font-weight:600;"
-                      >${isOff ? "Off" : "On"}</span
-                    >
-                    ·
-                    ${powerVal > 10
-                      ? `Heating · ${Math.round(powerVal)} W`
-                      : "0 W standby"}
-                  </div>
-                `
-              : ""}
           </div>
-          ${isWaterHeater
-            ? curr !== null
-              ? html`<div class="big-temp">${curr.toFixed(1)}°C</div>`
-              : ""
-            : html`<div class="right-status">
-                ${curr !== null
-                  ? `${actionLabel} · ${curr.toFixed(1)}°C`
-                  : actionLabel}
-              </div>`}
+          <div class="right-status">
+            ${curr !== null
+              ? `${actionLabel} · ${curr.toFixed(1)}°C`
+              : actionLabel}
+          </div>
         </div>
 
         <div class="slider-wrap ${this._draftTemp !== null ? "dragging" : ""}">
           <div
             class="bubble ${showTempSetting ? "" : "hidden"}"
-            style="left:${pct}%;color:${activeHex};text-shadow:0 0 10px ${rgba(activeRgb, 0.45)};"
+            style="left:${pct}%;color:color-mix(in srgb, ${activeHex} 88%, var(--mm-text));text-shadow:0 0 10px ${rgba(activeRgb, 0.45)};"
           >
             ${showTempSetting
               ? `${step < 1 ? target.toFixed(1) : Math.round(target)}°C`
@@ -601,6 +664,15 @@ export class MatteClimateCard extends LitElement {
           <div class="slider-track-wrap">
             <div class="slider-track">
               <div class="slider-fill" style=${fillStyle}></div>
+              ${currPct !== null
+                ? html`
+                    <div
+                      class="curr-marker"
+                      title=${`Current: ${curr!.toFixed(1)}°C`}
+                      style="left:${currPct}%;background:${currHex};box-shadow:0 0 0 1px ${rgba(currRgb, 0.55)}, 0 0 10px ${rgba(currRgb, 0.75)};"
+                    ></div>
+                  `
+                : ""}
             </div>
             <input
               type="range"
@@ -617,61 +689,69 @@ export class MatteClimateCard extends LitElement {
           </div>
           <div class="range-labels">
             <span>${min}°C</span>
+            ${curr !== null
+              ? html`
+                  <span class="curr-indicator">
+                    <span
+                      class="curr-dot"
+                      style="background:${currHex};box-shadow:0 0 6px ${rgba(currRgb, 0.7)};"
+                    ></span>
+                    Current ${curr.toFixed(1)}°C
+                  </span>
+                `
+              : ""}
             <span>${max}°C</span>
           </div>
         </div>
 
-        ${!isWaterHeater
+        <div class="modes" role="group" aria-label="HVAC mode">
+          ${modeDefs.map((m) => {
+            const active =
+              m.id === autoMode
+                ? isAuto
+                : entity.state === m.id;
+            return html`
+              <button
+                type="button"
+                class="mode-btn"
+                aria-pressed=${active ? "true" : "false"}
+                style=${active
+                  ? `background:${m.bg};border-color:${m.bdr};color:${m.col};box-shadow:0 0 14px ${m.glow};`
+                  : ""}
+                @click=${() => this._setMode(m.id)}
+              >
+                <ha-icon .icon=${m.icon}></ha-icon>
+                <span>${m.label}</span>
+              </button>
+            `;
+          })}
+        </div>
+
+        ${showFanModes
           ? html`
-              <div class="modes">
-                ${modeDefs.map((m) => {
-                  const active = entity.state === m.id;
-                  return html`
-                    <div
-                      class="mode-btn"
-                      style=${active
-                        ? `background:${m.bg};border-color:${m.bdr};color:${m.col};box-shadow:0 0 14px ${m.glow};`
-                        : ""}
-                      @click=${() => this._setMode(m.id)}
-                    >
-                      <ha-icon .icon=${m.icon}></ha-icon>
-                      <span>${m.label}</span>
-                    </div>
-                  `;
-                })}
-              </div>
-            `
-          : ""}
-        ${this._config.switches?.length
-          ? html`
-              <div class="switches">
-                ${this._config.switches.map((swId) => {
-                  const sw = this.hass.states[swId];
-                  if (!sw) return "";
-                  const on = sw.state === "on";
-                  const shortName = (
-                    sw.attributes.friendly_name || swId
-                  ).replace(/^Electric Water Heater\s+/i, "");
-                  return html`
-                    <div
-                      class="sw-tile ${on ? "on" : ""}"
-                      @click=${() =>
-                        this.hass.callService("switch", "toggle", {
-                          entity_id: swId,
-                        })}
-                    >
-                      <div class="sw-icon">
-                        <ha-icon
-                          .icon=${sw.attributes.icon || "mdi:toggle-switch"}
-                        ></ha-icon>
-                      </div>
-                      <div>
-                        <div class="sw-name">${shortName}</div>
-                        <div class="sw-state">${sw.state}</div>
-                      </div>
-                    </div>
-                  `;
-                })}
+              <div class="fan-row" role="group" aria-label="Fan mode">
+                <span class="fan-label">
+                  <ha-icon icon="mdi:fan"></ha-icon>
+                  <span>Fan</span>
+                </span>
+                <div class="fan-pills">
+                  ${fanModes.map((fm) => {
+                    const active = currentFanMode === fm;
+                    return html`
+                      <button
+                        type="button"
+                        class="fan-pill ${active ? "active" : ""}"
+                        aria-pressed=${active ? "true" : "false"}
+                        style=${active
+                          ? `background:${rgba(FAN_RGB, 0.18)};border-color:${rgba(FAN_RGB, 0.45)};color:color-mix(in srgb, ${fanHex} 85%, var(--mm-text));box-shadow:0 0 10px ${rgba(FAN_RGB, 0.25)};`
+                          : ""}
+                        @click=${() => this._setFanMode(fm)}
+                      >
+                        ${this._formatFanMode(fm)}
+                      </button>
+                    `;
+                  })}
+                </div>
               </div>
             `
           : ""}

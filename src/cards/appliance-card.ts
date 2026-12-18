@@ -89,7 +89,7 @@ export class MatteApplianceCard extends LitElement {
         width: 100%;
         height: 10px;
         border-radius: 999px;
-        background: var(--mm-border);
+        background: var(--mm-track);
         position: relative;
         transition: background var(--mm-dur) var(--mm-ease);
       }

@@ -1,0 +1,619 @@
+import { LitElement, html, css } from "lit";
+import { matteTokens } from "../styles/tokens";
+import {
+  ACCENTS,
+  ColorValue,
+  fireMoreInfo,
+  HomeAssistant,
+  interpolateRgb,
+  parseRgb,
+  rgba,
+  rgbToHex,
+} from "../types";
+
+export interface MatteWaterHeaterCardConfig {
+  type: string;
+  entity: string;
+  name?: string;
+  icon?: string;
+  min_temp?: number;
+  max_temp?: number;
+  step?: number;
+  power_entity?: string;
+  switches?: string[];
+  cold_color?: ColorValue;
+  hot_color?: ColorValue;
+}
+
+const DEFAULT_COLD_RGB: [number, number, number] = [56, 189, 248];
+const DEFAULT_HOT_RGB: [number, number, number] = [245, 158, 11];
+
+function formatStateLabel(state: string): string {
+  return state.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+}
+
+export class MatteWaterHeaterCard extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+    _draftTemp: { state: true },
+  };
+
+  declare hass: HomeAssistant;
+  declare private _config: MatteWaterHeaterCardConfig;
+  declare private _draftTemp: number | null;
+
+  constructor() {
+    super();
+    this._draftTemp = null;
+  }
+
+  static styles = [
+    matteTokens,
+    css`
+      .card {
+        background: var(--mm-bg);
+        border: 1px solid var(--mm-border);
+        border-radius: 18px;
+        padding: 16px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        cursor: pointer;
+      }
+      .icon-circle {
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background: var(--mm-icon-bg);
+        color: var(--mm-icon-color);
+        --mdc-icon-size: 20px;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .title-wrap {
+        flex: 1;
+        min-width: 0;
+      }
+      .title {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--mm-text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .sub {
+        font-size: 13px;
+        color: var(--mm-muted);
+        transition: color var(--mm-dur) var(--mm-ease);
+      }
+      .big-temp {
+        font-size: 24px;
+        font-weight: 700;
+        color: var(--mm-text);
+        white-space: nowrap;
+        transition: color var(--mm-dur) var(--mm-ease);
+      }
+      .slider-wrap {
+        position: relative;
+        padding-top: 22px;
+      }
+      .bubble {
+        position: absolute;
+        top: 0;
+        transform: translateX(-50%);
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+        pointer-events: none;
+        transition:
+          left var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur-glow) ease,
+          opacity var(--mm-dur) var(--mm-ease),
+          transform var(--mm-dur) var(--mm-ease),
+          text-shadow var(--mm-dur-glow) ease;
+      }
+      .bubble.hidden {
+        opacity: 0;
+        transform: translateX(-50%) translateY(4px) scale(0.85);
+      }
+      .slider-track-wrap {
+        position: relative;
+        height: 20px;
+        display: flex;
+        align-items: center;
+      }
+      .slider-track {
+        position: relative;
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--mm-track);
+        transition: background var(--mm-dur) var(--mm-ease);
+      }
+      .slider-fill {
+        position: absolute;
+        inset: 0 auto 0 0;
+        border-radius: 999px;
+        pointer-events: none;
+        z-index: 1;
+        transition:
+          width var(--mm-dur) var(--mm-ease),
+          background var(--mm-dur-glow) ease,
+          box-shadow var(--mm-dur-glow) ease,
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .curr-marker {
+        position: absolute;
+        top: 50%;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+        border: 2px solid var(--mm-bg);
+        pointer-events: none;
+        z-index: 2;
+        transition:
+          left var(--mm-dur) var(--mm-ease),
+          background var(--mm-dur-glow) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .slider-wrap.dragging .bubble,
+      .slider-wrap.dragging .slider-fill {
+        transition:
+          color var(--mm-dur-fast) ease,
+          background var(--mm-dur-fast) ease,
+          box-shadow var(--mm-dur-fast) ease,
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        outline: none;
+        margin: 0;
+        z-index: 3;
+        cursor: pointer;
+      }
+      input[type="range"]:disabled {
+        cursor: default;
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--thumb-color, #f59e0b);
+        box-shadow:
+          0 0 10px var(--thumb-color, #f59e0b),
+          0 0 20px var(--thumb-glow, rgba(245, 158, 11, 0.55));
+        border: none;
+        transition:
+          background var(--mm-dur-glow) ease,
+          box-shadow var(--mm-dur-glow) ease,
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      input[type="range"]:not(:disabled):hover::-webkit-slider-thumb {
+        transform: scale(1.12);
+      }
+      input[type="range"]:not(:disabled):active::-webkit-slider-thumb {
+        transform: scale(1.2);
+      }
+      input[type="range"].hidden-thumb::-webkit-slider-thumb {
+        opacity: 0;
+        transform: scale(0.5);
+        box-shadow: none;
+      }
+      input[type="range"]::-moz-range-thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--thumb-color, #f59e0b);
+        box-shadow:
+          0 0 10px var(--thumb-color, #f59e0b),
+          0 0 20px var(--thumb-glow, rgba(245, 158, 11, 0.55));
+        border: none;
+        transition:
+          background var(--mm-dur-glow) ease,
+          box-shadow var(--mm-dur-glow) ease,
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      input[type="range"].hidden-thumb::-moz-range-thumb {
+        opacity: 0;
+        transform: scale(0.5);
+        box-shadow: none;
+      }
+      .range-labels {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 4px;
+        font-size: 12px;
+        color: var(--mm-muted);
+      }
+      .switches {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .sw-tile {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        cursor: pointer;
+        user-select: none;
+        min-width: 0;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .sw-tile:active {
+        transform: scale(0.97);
+      }
+      .sw-tile.on {
+        border-color: rgba(56, 189, 248, 0.45);
+        background: color-mix(in srgb, #38bdf8 10%, var(--mm-bg-inner));
+        box-shadow: 0 0 14px rgba(56, 189, 248, 0.18);
+      }
+      .sw-icon {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        background: var(--mm-icon-bg);
+        color: var(--mm-icon-color);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        --mdc-icon-size: 16px;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease);
+      }
+      .sw-tile.on .sw-icon {
+        background: rgba(56, 189, 248, 0.2);
+        color: #38bdf8;
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+      }
+      .sw-info {
+        min-width: 0;
+        flex: 1;
+      }
+      .sw-name {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--mm-text);
+        line-height: 1.2;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .sw-state {
+        font-size: 11px;
+        color: var(--mm-muted);
+        text-transform: capitalize;
+        transition: color var(--mm-dur) var(--mm-ease);
+      }
+      .sw-tile.on .sw-state {
+        color: #38bdf8;
+      }
+    `,
+  ];
+
+  setConfig(config: MatteWaterHeaterCardConfig) {
+    if (!config.entity) {
+      throw new Error("Water heater entity is required");
+    }
+    this._config = { ...config };
+  }
+
+  getGridOptions() {
+    return { columns: 12, rows: "auto" as const, min_columns: 12 };
+  }
+
+  static getStubConfig(): MatteWaterHeaterCardConfig {
+    return {
+      type: "custom:matte-water-heater-card",
+      entity: "water_heater.electric_water_heater",
+      name: "Water Heater",
+    };
+  }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        {
+          name: "entity",
+          required: true,
+          selector: { entity: { domain: "water_heater" } },
+        },
+        { name: "name", selector: { text: {} } },
+        { name: "icon", selector: { icon: {} } },
+        {
+          name: "min_temp",
+          selector: { number: { min: 10, max: 70, mode: "box" } },
+        },
+        {
+          name: "max_temp",
+          selector: { number: { min: 30, max: 95, mode: "box" } },
+        },
+        {
+          name: "step",
+          selector: { number: { min: 0.5, max: 5, step: 0.5, mode: "box" } },
+        },
+        {
+          name: "power_entity",
+          selector: { entity: { domain: "sensor", device_class: "power" } },
+        },
+        {
+          name: "switches",
+          selector: { entity: { domain: "switch", multiple: true } },
+        },
+        {
+          name: "cold_color",
+          selector: { color_rgb: {} },
+        },
+        {
+          name: "hot_color",
+          selector: { color_rgb: {} },
+        },
+      ],
+      computeLabel: (s: { name: string }) => {
+        const map: Record<string, string> = {
+          entity: "Water Heater Entity",
+          power_entity: "Optional Power Sensor",
+          switches: "Optional Nested Switches (2×2 Grid)",
+          cold_color: "Cold Color (Low Temperature)",
+          hot_color: "Hot Color (High Temperature)",
+        };
+        return map[s.name] ?? s.name;
+      },
+    };
+  }
+
+  private _onInput(e: Event) {
+    this._draftTemp = Number((e.target as HTMLInputElement).value);
+  }
+
+  private _onChange(e: Event) {
+    const val = Number((e.target as HTMLInputElement).value);
+    this.hass.callService("water_heater", "set_temperature", {
+      entity_id: this._config.entity,
+      temperature: val,
+    });
+    this._draftTemp = null;
+  }
+
+  render() {
+    if (!this.hass || !this._config) return html``;
+    const entity = this.hass.states[this._config.entity];
+    if (!entity) return html``;
+
+    const min = this._config.min_temp ?? 40;
+    const max = this._config.max_temp ?? 75;
+    const step = this._config.step ?? 1;
+
+    const rawTarget = entity.attributes.temperature;
+    const hasTargetTemp =
+      rawTarget !== null &&
+      rawTarget !== undefined &&
+      rawTarget !== "" &&
+      !Number.isNaN(Number(rawTarget));
+
+    const isOff =
+      entity.state === "off" ||
+      entity.state === "unavailable" ||
+      entity.state === "unknown";
+    const showTempSetting = !isOff && (this._draftTemp !== null || hasTargetTemp);
+
+    const target = this._draftTemp ?? (hasTargetTemp ? Number(rawTarget) : min);
+    const clamped = Math.min(max, Math.max(min, target));
+    const span = max - min || 1;
+    const pct = ((clamped - min) / span) * 100;
+
+    const rawCurr = entity.attributes.current_temperature;
+    const hasCurr =
+      rawCurr !== null &&
+      rawCurr !== undefined &&
+      rawCurr !== "" &&
+      !Number.isNaN(Number(rawCurr));
+    const curr = hasCurr ? Number(rawCurr) : null;
+    const currClamped = curr !== null ? Math.min(max, Math.max(min, curr)) : null;
+    const currPct =
+      currClamped !== null ? ((currClamped - min) / span) * 100 : null;
+
+    const coldRgb = parseRgb(this._config.cold_color, DEFAULT_COLD_RGB);
+    const hotRgb = parseRgb(this._config.hot_color, DEFAULT_HOT_RGB);
+    const coldHex = rgbToHex(coldRgb);
+    const hotHex = rgbToHex(hotRgb);
+    const activeRgb = interpolateRgb(coldRgb, hotRgb, pct / 100);
+    const activeHex = rgbToHex(activeRgb);
+
+    const currRgb =
+      currPct !== null ? interpolateRgb(coldRgb, hotRgb, currPct / 100) : null;
+    const currHex = currRgb !== null ? rgbToHex(currRgb) : "";
+
+    const iconStyle = isOff
+      ? "background:var(--mm-icon-bg);color:var(--mm-icon-color);box-shadow:none;"
+      : `background:linear-gradient(135deg, ${rgba(coldRgb, 0.22)}, ${rgba(hotRgb, 0.22)});color:${activeHex};box-shadow:0 0 14px ${rgba(activeRgb, 0.32)};`;
+
+    const fillStyle = showTempSetting
+      ? `width:${pct}%;opacity:1;background:linear-gradient(to right, ${coldHex} 0%, ${activeHex} 100%);box-shadow:0 0 12px ${rgba(activeRgb, 0.6)}, 0 0 24px ${rgba(activeRgb, 0.3)};`
+      : "width:0%;opacity:0;box-shadow:none;";
+
+    const rawPower = this._config.power_entity
+      ? Number(this.hass.states[this._config.power_entity]?.state)
+      : NaN;
+    const powerVal = Number.isFinite(rawPower) ? rawPower : 0;
+    const hasPowerEntity = Boolean(
+      this._config.power_entity && this.hass.states[this._config.power_entity],
+    );
+
+    const statusLabel = isOff
+      ? entity.state === "off"
+        ? "Off"
+        : formatStateLabel(entity.state)
+      : "On";
+    const detailLabel = hasPowerEntity
+      ? powerVal > 10
+        ? `Heating · ${Math.round(powerVal)} W`
+        : "0 W standby"
+      : !isOff && entity.state !== "on"
+        ? formatStateLabel(entity.state)
+        : "";
+
+    return html`
+      <div class="card">
+        <div
+          class="header"
+          @click=${() => fireMoreInfo(this, this._config.entity)}
+          @contextmenu=${(e: Event) => {
+            e.preventDefault();
+            fireMoreInfo(this, this._config.entity);
+          }}
+        >
+          <div class="icon-circle" style=${iconStyle}>
+            <ha-icon
+              .icon=${this._config.icon ||
+              entity.attributes.icon ||
+              "mdi:water-boiler"}
+            ></ha-icon>
+          </div>
+          <div class="title-wrap">
+            <div class="title">
+              ${this._config.name ||
+              entity.attributes.friendly_name ||
+              this._config.entity}
+            </div>
+            <div class="sub">
+              <span
+                style="color:${isOff
+                  ? "var(--mm-subtle)"
+                  : ACCENTS.green.hex};font-weight:600;"
+                >${statusLabel}</span
+              >${detailLabel ? ` · ${detailLabel}` : ""}
+            </div>
+          </div>
+          ${curr !== null
+            ? html`<div class="big-temp">${curr.toFixed(1)}°C</div>`
+            : ""}
+        </div>
+
+        <div class="slider-wrap ${this._draftTemp !== null ? "dragging" : ""}">
+          <div
+            class="bubble ${showTempSetting ? "" : "hidden"}"
+            style="left:${pct}%;color:${activeHex};text-shadow:0 0 10px ${rgba(activeRgb, 0.45)};"
+          >
+            ${showTempSetting
+              ? `${step < 1 ? target.toFixed(1) : Math.round(target)}°C`
+              : ""}
+          </div>
+          <div class="slider-track-wrap">
+            <div class="slider-track">
+              <div class="slider-fill" style=${fillStyle}></div>
+              ${currPct !== null && currRgb !== null
+                ? html`
+                    <div
+                      class="curr-marker"
+                      title=${`Current: ${curr!.toFixed(1)}°C`}
+                      style="left:${currPct}%;background:${currHex};box-shadow:0 0 8px ${rgba(currRgb, 0.75)};"
+                    ></div>
+                  `
+                : ""}
+            </div>
+            <input
+              type="range"
+              class=${showTempSetting ? "" : "hidden-thumb"}
+              ?disabled=${!showTempSetting}
+              min=${min}
+              max=${max}
+              step=${step}
+              .value=${String(clamped)}
+              style="--thumb-color:${activeHex};--thumb-glow:${rgba(activeRgb, 0.55)};"
+              @input=${this._onInput}
+              @change=${this._onChange}
+            />
+          </div>
+          <div class="range-labels">
+            <span>${min}°C</span>
+            <span>${max}°C</span>
+          </div>
+        </div>
+
+        ${this._config.switches?.length
+          ? html`
+              <div class="switches">
+                ${this._config.switches.map((swId) => {
+                  const sw = this.hass.states[swId];
+                  if (!sw) return "";
+                  const on = sw.state === "on";
+                  const shortName = (
+                    sw.attributes.friendly_name || swId
+                  ).replace(/^Electric Water Heater\s+/i, "");
+                  return html`
+                    <div
+                      class="sw-tile ${on ? "on" : ""}"
+                      @click=${() =>
+                        this.hass.callService("switch", "toggle", {
+                          entity_id: swId,
+                        })}
+                      @contextmenu=${(e: Event) => {
+                        e.preventDefault();
+                        fireMoreInfo(this, swId);
+                      }}
+                    >
+                      <div class="sw-icon">
+                        <ha-icon
+                          .icon=${sw.attributes.icon || "mdi:toggle-switch"}
+                        ></ha-icon>
+                      </div>
+                      <div class="sw-info">
+                        <div class="sw-name">${shortName}</div>
+                        <div class="sw-state">${sw.state}</div>
+                      </div>
+                    </div>
+                  `;
+                })}
+              </div>
+            `
+          : ""}
+      </div>
+    `;
+  }
+}
+
+if (!customElements.get("matte-water-heater-card")) {
+  customElements.define("matte-water-heater-card", MatteWaterHeaterCard);
+}

@@ -76,7 +76,18 @@ export class MatteTrendCard extends LitElement {
       svg path {
         transition:
           opacity var(--mm-dur-glow) var(--mm-ease),
-          stroke var(--mm-dur) var(--mm-ease);
+          stroke var(--mm-dur) var(--mm-ease),
+          filter var(--mm-dur-glow) var(--mm-ease);
+      }
+      svg path.line-primary {
+        filter:
+          drop-shadow(0 0 4px rgba(245, 158, 11, 0.55))
+          drop-shadow(0 0 10px rgba(245, 158, 11, 0.28));
+      }
+      svg path.line-secondary {
+        filter:
+          drop-shadow(0 0 4px rgba(96, 165, 250, 0.55))
+          drop-shadow(0 0 10px rgba(96, 165, 250, 0.28));
       }
       .axis {
         display: flex;
@@ -219,13 +230,13 @@ export class MatteTrendCard extends LitElement {
           ${pathA
             ? svg`
                 <path d="${pathA} L 300 72 L 0 72 Z" fill="url(#gA)"></path>
-                <path d=${pathA} fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round"></path>
+                <path class="line-primary" d=${pathA} fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round"></path>
               `
             : ''}
           ${pathB
             ? svg`
                 <path d="${pathB} L 300 72 L 0 72 Z" fill="url(#gB)"></path>
-                <path d=${pathB} fill="none" stroke="#60A5FA" stroke-width="2.5" stroke-linecap="round"></path>
+                <path class="line-secondary" d=${pathB} fill="none" stroke="#60A5FA" stroke-width="2.5" stroke-linecap="round"></path>
               `
             : ''}
         </svg>

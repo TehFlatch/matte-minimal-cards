@@ -2,15 +2,15 @@ import { css } from 'lit';
 
 export const matteTokens = css`
   :host {
-    --mm-bg: var(--matte-card-bg, var(--ha-card-background, #161920));
-    --mm-bg-inner: var(--matte-card-inner-bg, #1d212b);
-    --mm-border: var(--matte-border-color, var(--ha-card-border-color, var(--mm-border)));
+    --mm-bg: var(--matte-card-bg, var(--ha-card-background, var(--card-background-color, #161920)));
+    --mm-bg-inner: var(--matte-card-inner-bg, var(--secondary-background-color, color-mix(in srgb, var(--primary-text-color, #f3f4f6) 6%, var(--mm-bg))));
+    --mm-border: var(--matte-border-color, var(--ha-card-border-color, var(--divider-color, color-mix(in srgb, var(--primary-text-color, #f3f4f6) 10%, transparent))));
     --mm-text: var(--matte-text-primary, var(--primary-text-color, #f3f4f6));
     --mm-muted: var(--matte-text-secondary, var(--secondary-text-color, #8e95a5));
-    --mm-subtle: var(--matte-text-subtle, #6b7280);
-    --mm-icon-bg: var(--matte-icon-bg, var(--mm-icon-bg));
-    --mm-icon-color: var(--matte-icon-color, var(--mm-icon-color));
-    --mm-track: var(--matte-track-bg, var(--mm-track));
+    --mm-subtle: var(--matte-text-subtle, color-mix(in srgb, var(--primary-text-color, #f3f4f6) 50%, transparent));
+    --mm-icon-bg: var(--matte-icon-bg, color-mix(in srgb, var(--primary-text-color, #f3f4f6) 8%, transparent));
+    --mm-icon-color: var(--matte-icon-color, var(--secondary-text-color, color-mix(in srgb, var(--primary-text-color, #f3f4f6) 65%, transparent)));
+    --mm-track: var(--matte-track-bg, color-mix(in srgb, var(--primary-text-color, #f3f4f6) 10%, transparent));
     --mm-ease: cubic-bezier(0.22, 1, 0.36, 1);
     --mm-dur-fast: 0.18s;
     --mm-dur: 0.35s;

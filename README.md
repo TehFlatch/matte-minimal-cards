@@ -20,9 +20,27 @@ A minimalist, matte-styled suite of custom Lovelace cards for [Home Assistant](h
 | `custom:matte-control-tile` | Matte Control Tile | Compact toggle tile for lights, media, switches & locks. |
 | `custom:matte-pill-bar` | Matte Pill Bar | Horizontal scrolling row of status, sensor & scene pills. |
 | `custom:matte-summary-bar` | Matte Summary Bar | Hairline-divided home metrics summary bar. |
-| `custom:matte-climate-card` | Matte Climate & Boiler Card | Glowing temperature slider with AC modes or 2×2 water heater switches. |
+| `custom:matte-climate-card` | Matte Climate Card | Glowing temperature slider with current temp marker, Heat/Cool/Auto/Fan/Off modes & fan speed pills. |
+| `custom:matte-water-heater-card` | Matte Water Heater Card | Dedicated boiler card with glowing temperature slider, current temp marker, power status & 2×2 switches. |
+| `custom:matte-light-card` | Matte Light Card | Dedicated light card with tap-to-toggle, glowing brightness slider & optional color swatches/picker. |
 | `custom:matte-appliance-card` | Matte Appliance Card | Progress bar & status pills for Washer, Dryer, Dishwasher & UPS. |
-| `custom:matte-trend-card` | Matte 24h Trend Card | Smooth dual-line sparkline with live dot legend. |
+| `custom:matte-trend-card` | Matte 24h Trend Card | Luminous glowing dual-line sparkline with live dot legend. |
+
+## Theme Compatibility
+
+All 9 cards automatically adapt to any Home Assistant theme (**light**, **dark**, or custom) using standard Home Assistant CSS variables (`--ha-card-background`, `--card-background-color`, `--secondary-background-color`, `--primary-text-color`, `--secondary-text-color`, `--divider-color`) with safe fallbacks.
+
+For custom Matte themes, optional `--matte-*` overrides take precedence when defined:
+
+- `--matte-card-bg`
+- `--matte-card-inner-bg`
+- `--matte-border-color`
+- `--matte-text-primary`
+- `--matte-text-secondary`
+- `--matte-text-subtle`
+- `--matte-icon-bg`
+- `--matte-icon-color`
+- `--matte-track-bg`
 
 ## Installation
 
@@ -83,19 +101,51 @@ entities:
   - sensor.doors_open
 ```
 
-### Matte Climate & Boiler Card (`custom:matte-climate-card`)
+### Matte Climate Card (`custom:matte-climate-card`)
+Dedicated `climate` card with a live current-temperature marker on the slider track, customizable gradient colors, Heat/Cool/Auto/Fan/Off mode buttons, and fan-speed pills (automatically shown when `fan_modes` are available and the unit is on).
+
 ```yaml
 type: custom:matte-climate-card
 entity: climate.living_room_ac
 name: Living Room AC
+icon: mdi:thermostat # Optional override
 min_temp: 16
 max_temp: 30
 step: 0.5
 cold_color: [56, 189, 248] # Optional RGB or hex (#38BDF8)
 hot_color: [245, 158, 11]  # Optional RGB or hex (#F59E0B)
-power_entity: sensor.living_room_ac_power
+```
+
+### Matte Water Heater Card (`custom:matte-water-heater-card`)
+Dedicated `water_heater` card with a glowing temperature slider, current-temperature track marker, optional live power readout, and a 2×2 switch grid.
+
+```yaml
+type: custom:matte-water-heater-card
+entity: water_heater.electric_water_heater
+name: Water Heater
+icon: mdi:water-boiler
+min_temp: 40
+max_temp: 75
+step: 1
+cold_color: [56, 189, 248] # Optional RGB or hex (#38BDF8)
+hot_color: [245, 158, 11]  # Optional RGB or hex (#F59E0B)
+power_entity: sensor.water_heater_power
 switches:
   - switch.boiler_boost
+  - switch.boiler_eco
+```
+
+### Matte Light Card (`custom:matte-light-card`)
+Dedicated `light` card with tap-to-toggle header, right-click more-info, optional glowing brightness slider, and optional matte color swatches + custom color picker.
+
+```yaml
+type: custom:matte-light-card
+entity: light.living_room
+name: Living Room Light
+icon: mdi:lightbulb
+dimmable: true       # Optional, default true
+color_support: true  # Optional, default false
+accent: amber        # amber | blue | cyan | green | red
 ```
 
 ### Matte Appliance Card (`custom:matte-appliance-card`)
@@ -113,6 +163,8 @@ pills:
 ```
 
 ### Matte 24h Trend Card (`custom:matte-trend-card`)
+Smooth dual-line SVG sparklines with luminous amber & blue drop-shadow glow and live dot legend.
+
 ```yaml
 type: custom:matte-trend-card
 primary_entity: sensor.indoor_temperature

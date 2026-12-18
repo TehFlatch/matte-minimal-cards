@@ -66,7 +66,7 @@ export class MattePillBar extends LitElement {
       .pill.highlight {
         background: rgba(59, 130, 246, 0.2);
         border-color: rgba(96, 165, 250, 0.65);
-        color: #eff6ff;
+        color: var(--mm-text);
         box-shadow: 0 0 12px rgba(96, 165, 250, 0.28);
       }
     `,
@@ -112,7 +112,7 @@ export class MattePillBar extends LitElement {
     if (domain === 'person') {
       return {
         icon: 'mdi:account',
-        color: e.state === 'home' ? '#34D399' : '#6B7280',
+        color: e.state === 'home' ? '#34D399' : 'var(--mm-subtle)',
         text: name,
       };
     }
