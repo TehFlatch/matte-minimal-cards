@@ -4,13 +4,13 @@ A minimalist, matte-styled suite of 15 custom Lovelace cards for [Home Assistant
 
 ## Preview
 
-| Home & Rooms | Room Controls, Climate & Trends |
+| Home & Rooms | Lights, Climate & Media Player |
 | :---: | :---: |
-| ![Home Dashboard](docs/images/home.png) | ![Living Room Controls & Climate](docs/images/living-room.png) |
+| ![Home Dashboard](docs/images/home.png) | ![Living Room Lights, Climate & Media](docs/images/living-room.png) |
 
-| Water Heater & Appliances | UPS Progress & Control Tiles |
-| :---: | :---: |
-| ![Bathroom Boiler & Laundry](docs/images/bathroom.png) | ![System & Garage](docs/images/system.png) |
+| Water Heater & Appliances | UPS Progress & Dimmer | Alarm & Color Light |
+| :---: | :---: | :---: |
+| ![Bathroom Boiler & Laundry](docs/images/bathroom.png) | ![System & Extras](docs/images/system.png) | ![Entryway Alarm & Nightlight](docs/images/entryway.png) |
 
 ## Included Cards (15)
 
