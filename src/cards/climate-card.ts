@@ -28,6 +28,7 @@ export interface MatteClimateCardConfig {
   step?: number;
   cold_color?: ColorValue;
   hot_color?: ColorValue;
+  read_only?: boolean;
   secondary_info?: SecondaryInfoMode;
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
@@ -395,6 +396,16 @@ export class MatteClimateCard extends LitElement {
       .fan-pill:active {
         transform: scale(0.95);
       }
+      .card.read-only input[type="range"],
+      .card.read-only .mode-btn,
+      .card.read-only .fan-pill {
+        cursor: default;
+        pointer-events: none;
+      }
+      .card.read-only .mode-btn:disabled,
+      .card.read-only .fan-pill:disabled {
+        opacity: 1;
+      }
     `,
   ];
 
@@ -476,6 +487,10 @@ export class MatteClimateCard extends LitElement {
           selector: { color_rgb: {} },
         },
         {
+          name: "read_only",
+          selector: { boolean: {} },
+        },
+        {
           name: "secondary_info",
           selector: {
             select: {
@@ -503,6 +518,7 @@ export class MatteClimateCard extends LitElement {
           step: "Temperature Step",
           cold_color: "Cold Color (Low Temperature)",
           hot_color: "Hot Color (High Temperature)",
+          read_only: "Read-Only (Indication Only)",
           secondary_info: "Secondary Info",
           tap_action: "Tap Action",
           hold_action: "Hold Action",
@@ -514,10 +530,12 @@ export class MatteClimateCard extends LitElement {
   }
 
   private _onInput(e: Event) {
+    if (this._config?.read_only) return;
     this._draftTemp = Number((e.target as HTMLInputElement).value);
   }
 
   private _onChange(e: Event) {
+    if (this._config?.read_only) return;
     const val = Number((e.target as HTMLInputElement).value);
     fireHaptic(this, "light");
     this.hass.callService("climate", "set_temperature", {
@@ -528,6 +546,7 @@ export class MatteClimateCard extends LitElement {
   }
 
   private _setMode(mode: string) {
+    if (this._config?.read_only) return;
     fireHaptic(this, "selection");
     this.hass.callService("climate", "set_hvac_mode", {
       entity_id: this._config.entity,
@@ -536,6 +555,7 @@ export class MatteClimateCard extends LitElement {
   }
 
   private _setFanMode(fanMode: string) {
+    if (this._config?.read_only) return;
     fireHaptic(this, "selection");
     this.hass.callService("climate", "set_fan_mode", {
       entity_id: this._config.entity,
@@ -544,6 +564,7 @@ export class MatteClimateCard extends LitElement {
   }
 
   private _setPresetMode(presetMode: string) {
+    if (this._config?.read_only) return;
     fireHaptic(this, "selection");
     this.hass.callService("climate", "set_preset_mode", {
       entity_id: this._config.entity,
@@ -750,13 +771,14 @@ export class MatteClimateCard extends LitElement {
       (secMode === "last-changed" || secMode === "last-updated") &&
       secondaryText !== stateFallback;
 
+    const readOnly = Boolean(this._config.read_only);
     const hasHeaderAction =
       hasAction(this._config.tap_action) ||
       hasAction(this._config.hold_action) ||
       hasAction(this._config.double_tap_action);
 
     return html`
-      <div class="card ${isUnavailable ? "unavailable" : ""}">
+      <div class="card ${isUnavailable ? "unavailable" : ""} ${readOnly ? "read-only" : ""}">
         <div
           class="header ${hasHeaderAction ? "interactive" : ""}"
           role=${hasHeaderAction ? "button" : nothing}
@@ -826,7 +848,8 @@ export class MatteClimateCard extends LitElement {
             <input
               type="range"
               class=${showTempSetting ? "" : "hidden-thumb"}
-              ?disabled=${!showTempSetting}
+              ?disabled=${!showTempSetting || readOnly}
+              tabindex=${readOnly ? "-1" : nothing}
               min=${min}
               max=${max}
               step=${step}
@@ -852,11 +875,13 @@ export class MatteClimateCard extends LitElement {
               <button
                 type="button"
                 class="mode-btn"
+                ?disabled=${readOnly}
+                aria-disabled=${readOnly ? "true" : nothing}
                 aria-pressed=${active ? "true" : "false"}
                 style=${active
                   ? `background:${m.bg};border-color:${m.bdr};color:${m.col};box-shadow:0 0 14px ${m.glow};`
                   : ""}
-                @click=${() => this._setMode(m.id)}
+                @click=${readOnly ? nothing : () => this._setMode(m.id)}
               >
                 <ha-icon .icon=${m.icon}></ha-icon>
                 <span>${m.label}</span>
@@ -879,11 +904,13 @@ export class MatteClimateCard extends LitElement {
                       <button
                         type="button"
                         class="fan-pill ${active ? "active" : ""}"
+                        ?disabled=${readOnly}
+                        aria-disabled=${readOnly ? "true" : nothing}
                         aria-pressed=${active ? "true" : "false"}
                         style=${active
                           ? `background:${rgba(FAN_RGB, 0.18)};border-color:${rgba(FAN_RGB, 0.45)};color:color-mix(in srgb, ${fanHex} 85%, var(--mm-text));box-shadow:0 0 10px ${rgba(FAN_RGB, 0.25)};`
                           : ""}
-                        @click=${() => this._setFanMode(fm)}
+                        @click=${readOnly ? nothing : () => this._setFanMode(fm)}
                       >
                         ${this._formatOptionLabel(fm)}
                       </button>
@@ -908,11 +935,13 @@ export class MatteClimateCard extends LitElement {
                       <button
                         type="button"
                         class="fan-pill ${active ? "active" : ""}"
+                        ?disabled=${readOnly}
+                        aria-disabled=${readOnly ? "true" : nothing}
                         aria-pressed=${active ? "true" : "false"}
                         style=${active
                           ? `background:${rgba(modeRgb, 0.18)};border-color:${rgba(modeRgb, 0.45)};color:color-mix(in srgb, ${modeHex} 85%, var(--mm-text));box-shadow:0 0 10px ${rgba(modeRgb, 0.25)};`
                           : ""}
-                        @click=${() => this._setPresetMode(pm)}
+                        @click=${readOnly ? nothing : () => this._setPresetMode(pm)}
                       >
                         ${this._formatOptionLabel(pm)}
                       </button>

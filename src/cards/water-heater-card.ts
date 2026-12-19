@@ -32,6 +32,7 @@ export interface MatteWaterHeaterCardConfig {
   switches?: string[];
   cold_color?: ColorValue;
   hot_color?: ColorValue;
+  read_only?: boolean;
   secondary_info?: SecondaryInfoMode;
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
@@ -385,6 +386,11 @@ export class MatteWaterHeaterCard extends LitElement {
       .sw-tile.on .sw-state {
         color: #38bdf8;
       }
+      .card.read-only input[type="range"],
+      .card.read-only .sw-tile {
+        cursor: default;
+        pointer-events: none;
+      }
     `,
   ];
 
@@ -474,6 +480,10 @@ export class MatteWaterHeaterCard extends LitElement {
           selector: { color_rgb: {} },
         },
         {
+          name: "read_only",
+          selector: { boolean: {} },
+        },
+        {
           name: "secondary_info",
           selector: {
             select: {
@@ -498,6 +508,7 @@ export class MatteWaterHeaterCard extends LitElement {
           switches: "Optional Nested Switches (2×2 Grid)",
           cold_color: "Cold Color (Low Temperature)",
           hot_color: "Hot Color (High Temperature)",
+          read_only: "Read-Only (Indication Only)",
           secondary_info: "Secondary Info",
           tap_action: "Tap Action",
           hold_action: "Hold Action",
@@ -509,10 +520,12 @@ export class MatteWaterHeaterCard extends LitElement {
   }
 
   private _onInput(e: Event) {
+    if (this._config?.read_only) return;
     this._draftTemp = Number((e.target as HTMLInputElement).value);
   }
 
   private _onChange(e: Event) {
+    if (this._config?.read_only) return;
     const val = Number((e.target as HTMLInputElement).value);
     fireHaptic(this, "light");
     this.hass.callService("water_heater", "set_temperature", {
@@ -608,13 +621,14 @@ export class MatteWaterHeaterCard extends LitElement {
       (secMode === "last-changed" || secMode === "last-updated") &&
       secondaryText !== stateFallback;
 
+    const readOnly = Boolean(this._config.read_only);
     const hasHeaderAction =
       hasAction(this._config.tap_action) ||
       hasAction(this._config.hold_action) ||
       hasAction(this._config.double_tap_action);
 
     return html`
-      <div class="card ${isUnavailable ? "unavailable" : ""}">
+      <div class="card ${isUnavailable ? "unavailable" : ""} ${readOnly ? "read-only" : ""}">
         <div
           class="header ${hasHeaderAction ? "interactive" : ""}"
           role=${hasHeaderAction ? "button" : nothing}
@@ -685,7 +699,8 @@ export class MatteWaterHeaterCard extends LitElement {
             <input
               type="range"
               class=${showTempSetting ? "" : "hidden-thumb"}
-              ?disabled=${!showTempSetting}
+              ?disabled=${!showTempSetting || readOnly}
+              tabindex=${readOnly ? "-1" : nothing}
               min=${min}
               max=${max}
               step=${step}
@@ -715,22 +730,28 @@ export class MatteWaterHeaterCard extends LitElement {
                   return html`
                     <div
                       class="sw-tile ${on ? "on" : ""} ${swUnavailable ? "unavailable" : ""}"
-                      @click=${() => {
-                        if (swUnavailable) {
-                          fireHaptic(this, "light");
-                          fireMoreInfo(this, swId);
-                        } else {
-                          fireHaptic(this, "selection");
-                          this.hass.callService("switch", "toggle", {
-                            entity_id: swId,
-                          });
-                        }
-                      }}
-                      @contextmenu=${(e: Event) => {
-                        e.preventDefault();
-                        fireHaptic(this, "light");
-                        fireMoreInfo(this, swId);
-                      }}
+                      @click=${readOnly
+                        ? nothing
+                        : () => {
+                            if (this._config?.read_only) return;
+                            if (swUnavailable) {
+                              fireHaptic(this, "light");
+                              fireMoreInfo(this, swId);
+                            } else {
+                              fireHaptic(this, "selection");
+                              this.hass.callService("switch", "toggle", {
+                                entity_id: swId,
+                              });
+                            }
+                          }}
+                      @contextmenu=${readOnly
+                        ? nothing
+                        : (e: Event) => {
+                            if (this._config?.read_only) return;
+                            e.preventDefault();
+                            fireHaptic(this, "light");
+                            fireMoreInfo(this, swId);
+                          }}
                     >
                       <div class="sw-icon">
                         <ha-icon

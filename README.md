@@ -188,6 +188,7 @@ max_temp: 30
 step: 0.5
 cold_color: [56, 189, 248] # Optional RGB or hex (#38BDF8)
 hot_color: [245, 158, 11]  # Optional RGB or hex (#F59E0B)
+read_only: false             # Optional display-only mode
 ```
 
 | Option | Type | Default | Description |
@@ -197,6 +198,7 @@ hot_color: [245, 158, 11]  # Optional RGB or hex (#F59E0B)
 | `icon` | string | `mdi:thermostat` | Icon override. |
 | `min_temp` / `max_temp` / `step` | number | Entity attrs or `16` / `30` / `0.5` | Slider bounds and step. |
 | `cold_color` / `hot_color` | `[r,g,b]` or hex | `[56,189,248]` / `[245,158,11]` | Slider gradient & glow colors. |
+| `read_only` | boolean | `false` | Display-only mode: disables slider and mode/fan/preset controls so they only indicate state. |
 
 ### Matte Water Heater Card (`custom:matte-water-heater-card`)
 Dedicated `water_heater` card separated from climate, with a glowing blue-to-orange temperature slider, live current-temperature track marker, optional live power readout, and a 2×2 switch grid.
@@ -211,6 +213,7 @@ max_temp: 75
 step: 1
 cold_color: [56, 189, 248] # Optional RGB or hex (#38BDF8)
 hot_color: [245, 158, 11]  # Optional RGB or hex (#F59E0B)
+read_only: false             # Optional display-only mode
 power_entity: sensor.water_heater_power
 switches:
   - switch.boiler_boost
@@ -226,6 +229,7 @@ switches:
 | `power_entity` | string | — | Power sensor shown in header. |
 | `switches` | list | `[]` | Switch entities rendered in a 2×2 grid. |
 | `cold_color` / `hot_color` | `[r,g,b]` or hex | `[56,189,248]` / `[245,158,11]` | Slider gradient & glow colors. |
+| `read_only` | boolean | `false` | Display-only mode: disables temperature slider and nested switch controls so they only indicate state. |
 
 ### Matte Light Card (`custom:matte-light-card`)
 Dedicated `light` card with tap-to-toggle header, glowing brightness slider, glowing warm-to-cool Kelvin `color_temp` slider, and RGB swatches + custom color picker. When both `color_support` and `color_temp` are enabled, a `Color` | `White` tab toggle keeps controls compact.
