@@ -148,9 +148,15 @@ export class MatteClimateCard extends LitElement {
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .right-status {
+      .sub {
         font-size: 13px;
         color: var(--mm-muted);
+        transition: color var(--mm-dur) var(--mm-ease);
+      }
+      .big-temp {
+        font-size: 24px;
+        font-weight: 700;
+        color: var(--mm-text);
         white-space: nowrap;
         transition: color var(--mm-dur) var(--mm-ease);
       }
@@ -299,24 +305,6 @@ export class MatteClimateCard extends LitElement {
         margin-top: 4px;
         font-size: 12px;
         color: var(--mm-muted);
-      }
-      .curr-indicator {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        font-size: 11px;
-        font-weight: 500;
-        color: var(--mm-muted);
-        white-space: nowrap;
-      }
-      .curr-dot {
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        flex-shrink: 0;
-        transition:
-          background var(--mm-dur-glow) ease,
-          box-shadow var(--mm-dur-glow) ease;
       }
       .modes {
         display: grid;
@@ -755,13 +743,12 @@ export class MatteClimateCard extends LitElement {
           : hotRgb;
     const modeHex = rgbToHex(modeRgb);
 
-    const defaultStatus =
-      curr !== null ? `${actionLabel} · ${curr.toFixed(1)}°C` : actionLabel;
-    const rightStatusText = formatSecondaryInfo(
-      entity,
-      this._config.secondary_info,
-      defaultStatus,
-    );
+    const secMode = this._config.secondary_info;
+    const stateFallback = actionLabel;
+    const secondaryText = formatSecondaryInfo(entity, secMode, stateFallback);
+    const isTimeMode =
+      (secMode === "last-changed" || secMode === "last-updated") &&
+      secondaryText !== stateFallback;
 
     const hasHeaderAction =
       hasAction(this._config.tap_action) ||
@@ -794,9 +781,23 @@ export class MatteClimateCard extends LitElement {
               entity.attributes.friendly_name ||
               this._config.entity}
             </div>
+            ${secondaryText
+              ? isTimeMode
+                ? html`<div class="sub">${secondaryText}</div>`
+                : html`
+                    <div class="sub">
+                      <span
+                        style="color:${isOff
+                          ? "var(--mm-subtle)"
+                          : accent};font-weight:600;"
+                        >${actionLabel}</span
+                      >
+                    </div>
+                  `
+              : ""}
           </div>
-          ${rightStatusText
-            ? html`<div class="right-status">${rightStatusText}</div>`
+          ${curr !== null
+            ? html`<div class="big-temp">${curr.toFixed(1)}°C</div>`
             : ""}
         </div>
 
@@ -837,17 +838,6 @@ export class MatteClimateCard extends LitElement {
           </div>
           <div class="range-labels">
             <span>${min}°C</span>
-            ${curr !== null
-              ? html`
-                  <span class="curr-indicator">
-                    <span
-                      class="curr-dot"
-                      style="background:${currHex};box-shadow:0 0 6px ${rgba(currRgb, 0.7)};"
-                    ></span>
-                    Current ${curr.toFixed(1)}°C
-                  </span>
-                `
-              : ""}
             <span>${max}°C</span>
           </div>
         </div>

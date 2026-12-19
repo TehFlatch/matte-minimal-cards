@@ -89,8 +89,9 @@ navigation_path: /lovelace/living-room
 temperature_entity: sensor.living_room_temperature
 humidity_entity: sensor.living_room_humidity
 status_entity: light.living_room
-badges: # Visual-only mini status indicators
-  - binary_sensor.living_room_window
+badges: # Visual-only mini status indicators (entity ID string or { entity, icon })
+  - entity: binary_sensor.living_room_window
+    icon: mdi:window-open-variant
   - binary_sensor.living_room_motion
 secondary_info: state # state | last-changed | last-updated | none
 icon_tap_action: # Optional; no default unless configured
@@ -105,8 +106,8 @@ icon_tap_action: # Optional; no default unless configured
 | `navigation_path` | string | — | Dashboard path opened on card tap (sets default `tap_action` to `navigate`). |
 | `temperature_entity` | string | — | Temperature sensor entity. |
 | `humidity_entity` | string | — | Humidity sensor entity. |
-| `status_entity` | string | — | Entity driving active state highlight and default entity target for `icon_tap_action`. |
-| `badges` | list | `[]` | Visual-only mini status icon indicators (no tap action). |
+| `status_entity` | string | — | Entity driving active state highlight, device-name status label (pulled from HA device registry, falling back to entity name), and default target for `icon_tap_action`. |
+| `badges` | list | `[]` | Visual-only mini status icon indicators (`entity_id` strings or `{ entity, icon }` objects; configurable via the visual editor icon pickers). |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
 | `icon_tap_action` | action | `none` | Optional gesture action on the room icon (no default unless configured). |
 | `tap_action` | action | `navigate` (if `navigation_path` set), else `none` | Card tap gesture action. |
@@ -175,7 +176,7 @@ entities:
 | `entities` | list | Required | Sensor or state entities rendered in equal columns. |
 
 ### Matte Climate Card (`custom:matte-climate-card`)
-Dedicated `climate` card with a live current-temperature track marker, customizable gradient colors, Heat/Cool/Auto/Fan/Off mode buttons, and fan-speed pills (automatically shown when `fan_modes` are available and the unit is on).
+Dedicated `climate` card with a large header current-temperature readout and mode subtitle (matching the water heater card), live current-temperature track marker, customizable gradient colors, Heat/Cool/Auto/Fan/Off mode buttons, and fan-speed pills (automatically shown when `fan_modes` are available and the unit is on).
 
 ```yaml
 type: custom:matte-climate-card

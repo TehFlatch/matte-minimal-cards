@@ -645,9 +645,34 @@
         logEl.title = text;
       }
 
+      const entitiesRegistry = {
+        'light.living_group': {
+          entity_id: 'light.living_group',
+          device_id: 'device_living_lights',
+        },
+        'light.bedroom_group': {
+          entity_id: 'light.bedroom_group',
+          device_id: 'device_bedroom_lights',
+        },
+      };
+
+      const devicesRegistry = {
+        device_living_lights: {
+          id: 'device_living_lights',
+          name: 'Living Room Lights',
+          name_by_user: 'Ceiling Chandelier',
+        },
+        device_bedroom_lights: {
+          id: 'device_bedroom_lights',
+          name: 'Bedroom Lights',
+        },
+      };
+
       function cloneHass() {
         return {
           states: { ...states },
+          entities: entitiesRegistry,
+          devices: devicesRegistry,
           callService,
           callWS,
         };
@@ -821,6 +846,10 @@
               temperature_entity: 'sensor.living_temp',
               humidity_entity: 'sensor.living_humidity',
               status_entity: 'light.living_group',
+              badges: [
+                { entity: 'binary_sensor.front_door', icon: 'mdi:door' },
+                'climate.living_ac',
+              ],
             }),
           );
           g.appendChild(

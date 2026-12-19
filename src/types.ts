@@ -41,8 +41,24 @@ export type SecondaryInfoMode =
   | 'last-updated'
   | 'none';
 
+export interface HassEntityRegistryDisplayEntry {
+  entity_id: string;
+  device_id?: string | null;
+  name?: string | null;
+  area_id?: string | null;
+}
+
+export interface HassDeviceRegistryEntry {
+  id: string;
+  name?: string | null;
+  name_by_user?: string | null;
+  area_id?: string | null;
+}
+
 export interface HomeAssistant {
   states: Record<string, HassEntity>;
+  entities?: Record<string, HassEntityRegistryDisplayEntry>;
+  devices?: Record<string, HassDeviceRegistryEntry>;
   callService: (domain: string, service: string, data?: Record<string, any>) => Promise<void>;
   callWS: <T = any>(msg: Record<string, any>) => Promise<T>;
 }
