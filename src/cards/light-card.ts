@@ -83,10 +83,19 @@ export class MatteLightCard extends LitElement {
   private _clearKelvinDraftTimer: number | null = null;
   private _relativeTimer: number | null = null;
 
+  private _effectiveTapAction(): ActionConfig | undefined {
+    if (!this._config) return undefined;
+    if (this._config.tap_action !== undefined) return this._config.tap_action;
+    const state = this.hass?.states?.[this._config.entity]?.state;
+    if (state === 'unavailable' || state === 'unknown') return undefined;
+    return { action: 'toggle' };
+  }
+
   private _gesture = new ActionGestureController({
     onTap: () => {
-      if (!this.hass || !this._config || !hasAction(this._config.tap_action)) return;
-      executeAction(this, this.hass, this._config.tap_action, this._config.entity, 'light');
+      const tap = this._effectiveTapAction();
+      if (!this.hass || !this._config || !hasAction(tap)) return;
+      executeAction(this, this.hass, tap, this._config.entity, 'light');
     },
     onHold: () => {
       if (!this.hass || !this._config || !hasAction(this._config.hold_action)) return;
@@ -102,7 +111,7 @@ export class MatteLightCard extends LitElement {
         'light',
       );
     },
-    hasTap: () => hasAction(this._config?.tap_action),
+    hasTap: () => hasAction(this._effectiveTapAction()),
     hasHold: () => hasAction(this._config?.hold_action),
     hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
@@ -769,7 +778,7 @@ export class MatteLightCard extends LitElement {
     const showKelvinPanel = colorTemp && (!bothColorModes || activeTab === 'white');
 
     const headerInteractive =
-      hasAction(this._config.tap_action) ||
+      hasAction(this._effectiveTapAction()) ||
       hasAction(this._config.hold_action) ||
       hasAction(this._config.double_tap_action);
 

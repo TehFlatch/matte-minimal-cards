@@ -54,7 +54,7 @@ All cards respect `prefers-reduced-motion: reduce` for transitions and continuou
 
 ## Shared Interaction & Sensor Features
 
-- **Actions & Gestures**: All cards support `tap_action`, `hold_action` (500ms long-press / right-click), and `double_tap_action` (`more-info`, `toggle`, `navigate`, `url`, `call-service` / `perform-action`, `none`) with GUI `ui_action` pickers. Actions are **opt-in**—cards have no default tap/hold actions unless configured (except `matte-room-card`, which defaults `tap_action` to `navigate` when `navigation_path` is set).
+- **Actions & Gestures**: All cards support `tap_action`, `hold_action` (500ms long-press / right-click), and `double_tap_action` (`more-info`, `toggle`, `navigate`, `url`, `call-service` / `perform-action`, `none`) with GUI `ui_action` pickers. Actions are **opt-in** by default—except `matte-control-tile` (controllable entities) and `matte-light-card`, which default `tap_action` to `toggle`, and `matte-room-card`, which defaults `tap_action` to `navigate` when `navigation_path` is set.
 - **Native Haptic Feedback**: Triggers Home Assistant Companion App `haptic` events (`light`, `medium`, `selection`, `warning`) on taps, holds, slider commits, mode switches, and alarm keypad presses.
 - **Secondary Info**: Supported cards accept `secondary_info: state | last-changed | last-updated | none` (with live 30-second relative time updates for `"5m ago"` timestamps).
 - **Dynamic Sensor Thresholds**: `matte-control-tile`, `matte-summary-bar`, `matte-appliance-card`, and `matte-gauge-card` support `auto_color` (automatic `device_class` coloring for battery, CO₂, PM2.5, TVOC, temperature, and humidity) as well as custom `thresholds: [{ value, color }]` stops.
@@ -138,7 +138,8 @@ secondary_info: state  # state | last-changed | last-updated | none
 | `show_sparkline` | boolean | `false` | Render a glowing mini history sparkline on the right of the tile. |
 | `sparkline_hours` | number | `12` | Sparkline history lookback window (`1`–`72`). |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
-| `tap_action` / `hold_action` / `double_tap_action` | action | `none` (opt-in) | Custom gesture actions. |
+| `tap_action` | action | `toggle` (controllable entities), else `none` | Card tap gesture action (set `{ action: none }` to disable). |
+| `hold_action` / `double_tap_action` | action | `none` (opt-in) | Optional hold and double-tap gesture actions. |
 
 ### Matte Pill Bar (`custom:matte-pill-bar`)
 Horizontal scrolling pill strip for sensors, people, scenes, and conditional active-only alerts.
@@ -250,7 +251,8 @@ secondary_info: state
 | `color_temp` | boolean | `false` | Show glowing warm-to-cool Kelvin temperature slider. |
 | `accent` | string | `amber` | Fallback glow color when `rgb_color` is absent. |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
-| `tap_action` / `hold_action` / `double_tap_action` | action | `none` (opt-in) | Custom gesture actions on header. |
+| `tap_action` | action | `toggle` | Header tap gesture action (set `{ action: none }` to disable). |
+| `hold_action` / `double_tap_action` | action | `none` (opt-in) | Optional hold and double-tap gesture actions on header. |
 
 ### Matte Appliance Card (`custom:matte-appliance-card`)
 Glowing progress bar, phase/remaining-time readout, and sensor pills for washers, dryers, dishwashers, and UPS units.

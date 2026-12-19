@@ -34,6 +34,23 @@ export interface MatteControlTileConfig {
   double_tap_action?: ActionConfig;
 }
 
+const TOGGLEABLE_DOMAINS = new Set([
+  "light",
+  "switch",
+  "fan",
+  "input_boolean",
+  "lock",
+  "cover",
+  "scene",
+  "script",
+  "button",
+  "input_button",
+  "media_player",
+  "climate",
+  "water_heater",
+  "vacuum",
+]);
+
 export class MatteControlTile extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -53,14 +70,24 @@ export class MatteControlTile extends LitElement {
     this._sparkPoints = [];
   }
 
+  private _effectiveTapAction(): ActionConfig | undefined {
+    if (!this._config) return undefined;
+    if (this._config.tap_action !== undefined) return this._config.tap_action;
+    const domain = this._config.entity.split(".")[0];
+    if (!TOGGLEABLE_DOMAINS.has(domain)) return undefined;
+    const state = this.hass?.states?.[this._config.entity]?.state;
+    if (state === "unavailable" || state === "unknown") return undefined;
+    return { action: "toggle" };
+  }
+
   private _gesture = new ActionGestureController({
     onTap: () => {
-      if (!this.hass || !this._config || !hasAction(this._config.tap_action))
-        return;
+      const tap = this._effectiveTapAction();
+      if (!this.hass || !this._config || !hasAction(tap)) return;
       const id = this._config.entity;
       const domain = id.split(".")[0];
       const haptic = domain === "lock" ? "medium" : "light";
-      executeAction(this, this.hass, this._config.tap_action, id, haptic);
+      executeAction(this, this.hass, tap, id, haptic);
     },
     onHold: () => {
       if (!this.hass || !this._config || !hasAction(this._config.hold_action))
@@ -88,7 +115,7 @@ export class MatteControlTile extends LitElement {
         haptic,
       );
     },
-    hasTap: () => hasAction(this._config?.tap_action),
+    hasTap: () => hasAction(this._effectiveTapAction()),
     hasHold: () => hasAction(this._config?.hold_action),
     hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
@@ -403,7 +430,7 @@ export class MatteControlTile extends LitElement {
       this._config.entity;
 
     const interactive =
-      hasAction(this._config.tap_action) ||
+      hasAction(this._effectiveTapAction()) ||
       hasAction(this._config.hold_action) ||
       hasAction(this._config.double_tap_action);
 
