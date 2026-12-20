@@ -289,6 +289,10 @@ export class MatteRoomCard extends LitElement {
         font-size: 13px;
         color: var(--mm-muted);
         line-height: 1.25;
+        min-height: 1.25em;
+      }
+      .metrics.empty {
+        visibility: hidden;
       }
       .card.horizontal .metrics {
         max-width: 100%;
@@ -621,7 +625,12 @@ export class MatteRoomCard extends LitElement {
           ${horizontal
             ? html`${inlineSub ? html`<div class="metrics" title=${inlineSub}>${inlineSub}</div>` : ''}`
             : html`
-                ${metrics ? html`<div class="metrics">${metrics}</div>` : ''}
+                <div
+                  class="metrics ${metrics ? '' : 'empty'}"
+                  aria-hidden=${metrics ? nothing : 'true'}
+                >
+                  ${metrics || '\u00A0'}
+                </div>
                 ${statusText
                   ? html`
                       <span
