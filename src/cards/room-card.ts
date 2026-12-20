@@ -13,6 +13,7 @@ import {
   formatSecondaryInfo,
   hasAction,
 } from '../utils/actions';
+import { ServiceFeedbackController } from '../utils/feedback';
 
 export interface RoomBadgeConfig {
   entity: string;
@@ -107,6 +108,7 @@ export class MatteRoomCard extends LitElement {
   declare private _config: MatteRoomCardConfig;
 
   private _relativeTimer: number | null = null;
+  private _feedback = new ServiceFeedbackController(this);
 
   private _hasCardTap(): boolean {
     return (
@@ -133,6 +135,7 @@ export class MatteRoomCard extends LitElement {
         this._config.hold_action,
         this._config.status_entity,
         'medium',
+        this._feedback.actionCallbacks,
       );
     },
     onDoubleTap: () => {
@@ -143,6 +146,7 @@ export class MatteRoomCard extends LitElement {
         this._config.double_tap_action,
         this._config.status_entity,
         'light',
+        this._feedback.actionCallbacks,
       );
     },
     hasTap: () => this._hasCardTap(),
@@ -212,8 +216,10 @@ export class MatteRoomCard extends LitElement {
       .icon-circle.interactive {
         cursor: pointer;
       }
-      .icon-circle.interactive:hover {
-        transform: scale(1.06);
+      @media (hover: hover) {
+        .icon-circle.interactive:hover {
+          transform: scale(1.06);
+        }
       }
       .icon-circle.interactive:active {
         transform: scale(0.93);
@@ -281,6 +287,10 @@ export class MatteRoomCard extends LitElement {
         font-weight: 600;
         color: var(--mm-text);
         line-height: 1.2;
+        max-width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .card.horizontal .name {
         font-size: 15px;
@@ -290,6 +300,7 @@ export class MatteRoomCard extends LitElement {
         color: var(--mm-muted);
         line-height: 1.25;
         min-height: 1.25em;
+        font-variant-numeric: tabular-nums;
       }
       .metrics.empty {
         visibility: hidden;
@@ -342,6 +353,7 @@ export class MatteRoomCard extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gesture.clear();
+    this._feedback.clear();
     if (this._relativeTimer !== null) {
       window.clearInterval(this._relativeTimer);
       this._relativeTimer = null;
@@ -397,6 +409,7 @@ export class MatteRoomCard extends LitElement {
         this._config.tap_action,
         this._config.status_entity,
         'light',
+        this._feedback.actionCallbacks,
       );
       return;
     }
@@ -408,6 +421,7 @@ export class MatteRoomCard extends LitElement {
         { action: 'navigate', navigation_path: navPath },
         this._config.status_entity,
         'light',
+        this._feedback.actionCallbacks,
       );
     }
   }
@@ -423,6 +437,7 @@ export class MatteRoomCard extends LitElement {
       this._config.icon_tap_action,
       this._config.status_entity,
       'light',
+      this._feedback.actionCallbacks,
     );
   }
 
@@ -594,9 +609,20 @@ export class MatteRoomCard extends LitElement {
     const iconCircle = html`
       <div
         class="icon-circle ${iconInteractive ? 'interactive' : ''}"
+        role=${iconInteractive ? 'button' : nothing}
+        tabindex=${iconInteractive ? '0' : nothing}
+        aria-label=${iconInteractive ? `${this._config.name} icon action` : nothing}
         style="background:${iconBg};color:${iconColor};${status.color ? `box-shadow:0 0 14px ${status.bg};` : ''}"
         @pointerdown=${iconInteractive ? (e: Event) => e.stopPropagation() : nothing}
         @click=${this._onIconClick}
+        @keydown=${iconInteractive
+          ? (e: KeyboardEvent) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                this._onIconClick(e);
+              }
+            }
+          : nothing}
       >
         <ha-icon .icon=${this._config.icon || 'mdi:home'}></ha-icon>
       </div>
@@ -605,7 +631,7 @@ export class MatteRoomCard extends LitElement {
 
     return html`
       <div
-        class="card ${horizontal ? 'horizontal' : ''} ${cardInteractive ? 'interactive' : ''} ${isUnavailable ? 'unavailable' : ''}"
+        class="card ${horizontal ? 'horizontal' : ''} ${cardInteractive ? 'interactive' : ''} ${isUnavailable ? 'unavailable' : ''} ${this._feedback.stateClass}"
         role=${cardInteractive ? 'button' : nothing}
         tabindex=${cardInteractive ? '0' : nothing}
         @pointerdown=${this._gesture.onPointerDown}
@@ -616,12 +642,13 @@ export class MatteRoomCard extends LitElement {
         @contextmenu=${this._gesture.onContextMenu}
         @keydown=${this._gesture.onKeyDown}
       >
+        ${this._feedback.renderConfirm()}
         ${horizontal
           ? iconCircle
           : html`<div class="top-row">${iconCircle}${badgesHtml}</div>`}
 
         <div class="meta">
-          <div class="name">${this._config.name}</div>
+          <div class="name" title=${this._config.name}>${this._config.name}</div>
           ${horizontal
             ? html`${inlineSub ? html`<div class="metrics" title=${inlineSub}>${inlineSub}</div>` : ''}`
             : html`

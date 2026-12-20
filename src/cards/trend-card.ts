@@ -2,6 +2,7 @@ import { LitElement, html, svg, css, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import { ActionConfig, HomeAssistant } from '../types';
 import { ActionGestureController, executeAction, hasAction } from '../utils/actions';
+import { renderMissingEntity, ServiceFeedbackController } from '../utils/feedback';
 
 export interface MatteTrendCardConfig {
   type: string;
@@ -21,24 +22,39 @@ export class MatteTrendCard extends LitElement {
     _config: { state: true },
     _seriesA: { state: true },
     _seriesB: { state: true },
+    _loading: { state: true },
+    _error: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare private _config: MatteTrendCardConfig;
   declare private _seriesA: number[];
   declare private _seriesB: number[];
+  declare private _loading: boolean;
+  declare private _error: boolean;
   private _lastFetch = 0;
+  private _feedback = new ServiceFeedbackController(this);
+
+  private _isPrimaryUnavailable(): boolean {
+    const st = this.hass?.states?.[this._config?.primary_entity ?? '']?.state;
+    return st === 'unavailable' || st === 'unknown';
+  }
 
   private _gesture = new ActionGestureController({
     onTap: () => {
       if (!this.hass || !this._config) return;
-      executeAction(
-        this,
-        this.hass,
-        this._config.tap_action,
-        this._config.primary_entity,
-        'light',
-      );
+      if (hasAction(this._config.tap_action)) {
+        executeAction(
+          this,
+          this.hass,
+          this._config.tap_action,
+          this._config.primary_entity,
+          'light',
+          this._feedback.actionCallbacks,
+        );
+      } else if (this._isPrimaryUnavailable()) {
+        executeAction(this, this.hass, { action: 'more-info' }, this._config.primary_entity, 'light');
+      }
     },
     onHold: () => {
       if (!this.hass || !this._config) return;
@@ -48,6 +64,7 @@ export class MatteTrendCard extends LitElement {
         this._config.hold_action,
         this._config.primary_entity,
         'light',
+        this._feedback.actionCallbacks,
       );
     },
     onDoubleTap: () => {
@@ -58,9 +75,10 @@ export class MatteTrendCard extends LitElement {
         this._config.double_tap_action,
         this._config.primary_entity,
         'light',
+        this._feedback.actionCallbacks,
       );
     },
-    hasTap: () => hasAction(this._config?.tap_action),
+    hasTap: () => hasAction(this._config?.tap_action) || this._isPrimaryUnavailable(),
     hasHold: () => hasAction(this._config?.hold_action),
     hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
@@ -69,11 +87,14 @@ export class MatteTrendCard extends LitElement {
     super();
     this._seriesA = [];
     this._seriesB = [];
+    this._loading = false;
+    this._error = false;
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gesture.clear();
+    this._feedback.clear();
   }
 
   static styles = [
@@ -127,7 +148,14 @@ export class MatteTrendCard extends LitElement {
       .val {
         color: var(--mm-text);
         font-weight: 500;
+        font-variant-numeric: tabular-nums;
         transition: color var(--mm-dur) var(--mm-ease);
+      }
+      .chart-empty {
+        height: 76px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
       }
       svg {
         width: 100%;
@@ -216,6 +244,8 @@ export class MatteTrendCard extends LitElement {
 
   private async _fetchHistory() {
     this._lastFetch = Date.now();
+    this._loading = this._seriesA.length === 0 && this._seriesB.length === 0;
+    this._error = false;
     const hours = this._config.hours || 24;
     const end = new Date();
     const start = new Date(end.getTime() - hours * 3600 * 1000);
@@ -243,7 +273,9 @@ export class MatteTrendCard extends LitElement {
       this._seriesA = extract(this._config.primary_entity);
       this._seriesB = extract(this._config.secondary_entity);
     } catch {
-      // Keep previous points if WS call fails transiently
+      this._error = this._seriesA.length === 0 && this._seriesB.length === 0;
+    } finally {
+      this._loading = false;
     }
   }
 
@@ -271,20 +303,23 @@ export class MatteTrendCard extends LitElement {
     if (!this.hass || !this._config) return html``;
     const eA = this.hass.states[this._config.primary_entity];
     const eB = this._config.secondary_entity ? this.hass.states[this._config.secondary_entity] : undefined;
+    if (!eA && !eB) return renderMissingEntity(this._config.primary_entity);
     const aUnavail = !eA || eA.state === 'unavailable';
     const bUnavail = this._config.secondary_entity ? !eB || eB.state === 'unavailable' : true;
     const isUnavailable = aUnavail && bUnavail;
 
     const pathA = this._buildSmoothPath(this._seriesA, 8, 36);
     const pathB = this._buildSmoothPath(this._seriesB, 34, 66);
+    const hasChartData = Boolean(pathA || pathB);
     const isInteractive =
       hasAction(this._config.tap_action) ||
       hasAction(this._config.hold_action) ||
-      hasAction(this._config.double_tap_action);
+      hasAction(this._config.double_tap_action) ||
+      isUnavailable;
 
     return html`
       <div
-        class="card ${isInteractive ? 'interactive' : ''} ${isUnavailable ? 'unavailable' : ''}"
+        class="card ${isInteractive ? 'interactive' : ''} ${isUnavailable ? 'unavailable' : ''} ${this._feedback.stateClass}"
         role=${isInteractive ? 'button' : nothing}
         tabindex=${isInteractive ? '0' : nothing}
         @pointerdown=${this._gesture.onPointerDown}
@@ -295,6 +330,7 @@ export class MatteTrendCard extends LitElement {
         @contextmenu=${this._gesture.onContextMenu}
         @keydown=${this._gesture.onKeyDown}
       >
+        ${this._feedback.renderConfirm()}
         <div class="legend">
           ${eA
             ? html`<span>
@@ -316,30 +352,41 @@ export class MatteTrendCard extends LitElement {
             : ''}
         </div>
 
-        <svg viewBox="0 0 300 72" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id="gA" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.22" />
-              <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
-            </linearGradient>
-            <linearGradient id="gB" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.22" />
-              <stop offset="100%" stop-color="#60A5FA" stop-opacity="0" />
-            </linearGradient>
-          </defs>
-          ${pathA
-            ? svg`
-                <path d="${pathA} L 300 72 L 0 72 Z" fill="url(#gA)"></path>
-                <path class="line-primary" d=${pathA} fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round"></path>
-              `
-            : ''}
-          ${pathB
-            ? svg`
-                <path d="${pathB} L 300 72 L 0 72 Z" fill="url(#gB)"></path>
-                <path class="line-secondary" d=${pathB} fill="none" stroke="#60A5FA" stroke-width="2.5" stroke-linecap="round"></path>
-              `
-            : ''}
-        </svg>
+        ${hasChartData
+          ? html`
+              <svg viewBox="0 0 300 72" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="gA" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.22" />
+                    <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
+                  </linearGradient>
+                  <linearGradient id="gB" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.22" />
+                    <stop offset="100%" stop-color="#60A5FA" stop-opacity="0" />
+                  </linearGradient>
+                </defs>
+                ${pathA
+                  ? svg`
+                      <path d="${pathA} L 300 72 L 0 72 Z" fill="url(#gA)"></path>
+                      <path class="line-primary" d=${pathA} fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round"></path>
+                    `
+                  : ''}
+                ${pathB
+                  ? svg`
+                      <path d="${pathB} L 300 72 L 0 72 Z" fill="url(#gB)"></path>
+                      <path class="line-secondary" d=${pathB} fill="none" stroke="#60A5FA" stroke-width="2.5" stroke-linecap="round"></path>
+                    `
+                  : ''}
+              </svg>
+            `
+          : this._loading
+            ? html`<div class="chart-empty"><div class="mm-shimmer" style="width:100%;height:52px;"></div></div>`
+            : html`<div class="chart-empty">
+                <span class="mm-inline-msg ${this._error ? 'error' : ''}">
+                  <ha-icon icon=${this._error ? 'mdi:alert-circle-outline' : 'mdi:chart-line-variant'} style="--mdc-icon-size:15px;"></ha-icon>
+                  ${this._error ? 'History unavailable' : 'No history data yet'}
+                </span>
+              </div>`}
 
         <div class="axis">
           <span>${this._config.hours || 24}h ago</span>

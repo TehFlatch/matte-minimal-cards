@@ -2,6 +2,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import { ActionConfig, HassEntity, HomeAssistant } from '../types';
 import { ActionGestureController, executeAction, hasAction } from '../utils/actions';
+import { ServiceFeedbackController } from '../utils/feedback';
 
 export interface MattePillBarConfig {
   type: string;
@@ -21,11 +22,13 @@ export class MattePillBar extends LitElement {
   declare hass: HomeAssistant;
   declare private _config: MattePillBarConfig;
   private _gestures = new Map<string, ActionGestureController>();
+  private _feedback = new ServiceFeedbackController(this);
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gestures.forEach((g) => g.clear());
     this._gestures.clear();
+    this._feedback.clear();
   }
 
   static styles = [
@@ -50,14 +53,15 @@ export class MattePillBar extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        height: 32px;
-        padding: 0 12px;
+        height: 36px;
+        padding: 0 13px;
         border-radius: 999px;
         background: var(--mm-bg);
         border: 1px solid var(--mm-border);
         color: var(--mm-text);
         font-size: 13px;
         font-weight: 500;
+        font-variant-numeric: tabular-nums;
         white-space: nowrap;
         flex-shrink: 0;
         cursor: default;
@@ -192,18 +196,45 @@ export class MattePillBar extends LitElement {
     if (!g) {
       g = new ActionGestureController({
         onTap: () => {
-          if (!this.hass || !this._config || !hasAction(this._config.tap_action)) return;
-          executeAction(this, this.hass, this._config.tap_action, entityId, 'light');
+          if (!this.hass || !this._config) return;
+          if (hasAction(this._config.tap_action)) {
+            executeAction(
+              this,
+              this.hass,
+              this._config.tap_action,
+              entityId,
+              'light',
+              this._feedback.actionCallbacks,
+            );
+          } else if (this.hass.states[entityId]?.state === 'unavailable') {
+            executeAction(this, this.hass, { action: 'more-info' }, entityId, 'light');
+          }
         },
         onHold: () => {
           if (!this.hass || !this._config || !hasAction(this._config.hold_action)) return;
-          executeAction(this, this.hass, this._config.hold_action, entityId, 'light');
+          executeAction(
+            this,
+            this.hass,
+            this._config.hold_action,
+            entityId,
+            'light',
+            this._feedback.actionCallbacks,
+          );
         },
         onDoubleTap: () => {
           if (!this.hass || !this._config || !hasAction(this._config.double_tap_action)) return;
-          executeAction(this, this.hass, this._config.double_tap_action, entityId, 'light');
+          executeAction(
+            this,
+            this.hass,
+            this._config.double_tap_action,
+            entityId,
+            'light',
+            this._feedback.actionCallbacks,
+          );
         },
-        hasTap: () => hasAction(this._config?.tap_action),
+        hasTap: () =>
+          hasAction(this._config?.tap_action) ||
+          this.hass?.states[entityId]?.state === 'unavailable',
         hasHold: () => hasAction(this._config?.hold_action),
         hasDoubleTap: () => hasAction(this._config?.double_tap_action),
       });
@@ -214,15 +245,19 @@ export class MattePillBar extends LitElement {
 
   private _renderPill(e: HassEntity, cls: string, icon: string, iconColor: string, text: string) {
     const g = this._getGesture(e.entity_id);
+    const isUnavailable = e.state === 'unavailable';
     const interactive =
       hasAction(this._config.tap_action) ||
       hasAction(this._config.hold_action) ||
-      hasAction(this._config.double_tap_action);
+      hasAction(this._config.double_tap_action) ||
+      isUnavailable;
     return html`
       <div
         class="${cls} ${interactive ? 'interactive' : ''}"
         role=${interactive ? 'button' : nothing}
         tabindex=${interactive ? '0' : nothing}
+        aria-label=${`${e.attributes.friendly_name || e.entity_id}: ${text}`}
+        title=${`${e.attributes.friendly_name || e.entity_id}: ${text}`}
         @pointerdown=${g.onPointerDown}
         @pointermove=${g.onPointerMove}
         @pointercancel=${g.onPointerCancel}
@@ -249,7 +284,8 @@ export class MattePillBar extends LitElement {
       .filter((e): e is HassEntity => Boolean(e && e.state === 'on'));
 
     return html`
-      <div class="row">
+      <div class="row ${this._feedback.stateClass}" style="position:relative;">
+        ${this._feedback.renderConfirm()}
         ${regular.map((e) => {
           const isUnavailable = e.state === 'unavailable';
           const d = isUnavailable

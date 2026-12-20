@@ -1,0 +1,169 @@
+import { LitElement, html } from 'lit';
+import { fireHaptic } from './actions';
+
+export interface ConfirmPrompt {
+  text: string;
+  onConfirm: () => void;
+}
+
+/**
+ * Renders a compact matte placeholder when a configured entity is missing from hass.states.
+ */
+export function renderMissingEntity(entityId: string, label = 'Entity not found') {
+  const safeId = entityId || 'No entity configured';
+  return html`
+    <div class="mm-missing" role="status" aria-live="polite" title=${safeId}>
+      <div class="mm-missing-icon">
+        <ha-icon icon="mdi:help-circle-outline"></ha-icon>
+      </div>
+      <div class="mm-missing-text">
+        <div class="mm-missing-title">${label}</div>
+        <div class="mm-missing-id">${safeId}</div>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Lightweight feedback helper for service calls (pending pulse, error shake,
+ * and non-blocking inline matte confirmation prompt).
+ */
+export class ServiceFeedbackController {
+  pending = false;
+  error = false;
+  confirmPrompt: ConfirmPrompt | null = null;
+  private _pendingCount = 0;
+  private _errorTimer: number | null = null;
+  private _pendingTimer: number | null = null;
+
+  constructor(private _host: LitElement) {}
+
+  clear() {
+    if (this._errorTimer !== null) {
+      window.clearTimeout(this._errorTimer);
+      this._errorTimer = null;
+    }
+    if (this._pendingTimer !== null) {
+      window.clearTimeout(this._pendingTimer);
+      this._pendingTimer = null;
+    }
+  }
+
+  get stateClass(): string {
+    return `${this.pending ? 'is-pending' : ''} ${this.error ? 'is-error' : ''}`.trim();
+  }
+
+  get actionCallbacks() {
+    return {
+      onConfirm: this.requestConfirm,
+      onServiceResult: (result: Promise<any> | void) => this.track(result),
+      onError: () => this.triggerError(),
+    };
+  }
+
+  track(result: Promise<any> | void | undefined) {
+    if (!result || typeof (result as Promise<any>).then !== 'function') {
+      return;
+    }
+    this._pendingCount += 1;
+    if (this._pendingTimer === null) {
+      // Avoid flashing a pulse on sub-80ms local calls
+      this._pendingTimer = window.setTimeout(() => {
+        this._pendingTimer = null;
+        if (this._pendingCount > 0) {
+          this.pending = true;
+          this._host.requestUpdate();
+        }
+      }, 80);
+    }
+
+    (result as Promise<any>).then(
+      () => this._finishPending(),
+      () => {
+        this._finishPending();
+        this.triggerError();
+      },
+    );
+  }
+
+  private _finishPending() {
+    this._pendingCount = Math.max(0, this._pendingCount - 1);
+    if (this._pendingCount === 0) {
+      if (this._pendingTimer !== null) {
+        window.clearTimeout(this._pendingTimer);
+        this._pendingTimer = null;
+      }
+      if (this.pending) {
+        this.pending = false;
+        this._host.requestUpdate();
+      }
+    }
+  }
+
+  run(fn: () => Promise<any> | void) {
+    try {
+      const res = fn();
+      this.track(res);
+    } catch {
+      this.triggerError();
+    }
+  }
+
+  triggerError() {
+    fireHaptic(this._host, 'warning');
+    this.error = true;
+    this._host.requestUpdate();
+    if (this._errorTimer !== null) {
+      window.clearTimeout(this._errorTimer);
+    }
+    this._errorTimer = window.setTimeout(() => {
+      this._errorTimer = null;
+      this.error = false;
+      this._host.requestUpdate();
+    }, 650);
+  }
+
+  requestConfirm = (text: string, onConfirm: () => void) => {
+    fireHaptic(this._host, 'warning');
+    this.confirmPrompt = { text, onConfirm };
+    this._host.requestUpdate();
+  };
+
+  cancelConfirm = (e?: Event) => {
+    e?.stopPropagation();
+    this.confirmPrompt = null;
+    this._host.requestUpdate();
+  };
+
+  acceptConfirm = (e?: Event) => {
+    e?.stopPropagation();
+    const prompt = this.confirmPrompt;
+    this.confirmPrompt = null;
+    this._host.requestUpdate();
+    prompt?.onConfirm();
+  };
+
+  renderConfirm() {
+    if (!this.confirmPrompt) return '';
+    return html`
+      <div
+        class="mm-confirm"
+        role="alertdialog"
+        aria-modal="true"
+        aria-label=${this.confirmPrompt.text}
+        @pointerdown=${(e: Event) => e.stopPropagation()}
+        @click=${(e: Event) => e.stopPropagation()}
+      >
+        <div class="mm-confirm-text">${this.confirmPrompt.text}</div>
+        <div class="mm-confirm-actions">
+          <button type="button" class="mm-confirm-btn" @click=${this.cancelConfirm}>
+            Cancel
+          </button>
+          <button type="button" class="mm-confirm-btn primary" @click=${this.acceptConfirm}>
+            Confirm
+          </button>
+        </div>
+      </div>
+    `;
+  }
+}

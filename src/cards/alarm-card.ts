@@ -15,6 +15,10 @@ import {
   formatSecondaryInfo,
   hasAction,
 } from '../utils/actions';
+import {
+  renderMissingEntity,
+  ServiceFeedbackController,
+} from '../utils/feedback';
 
 export type AlarmArmState =
   | 'armed_home'
@@ -215,15 +219,28 @@ export class MatteAlarmCard extends LitElement {
 
   private _highlightTimer: number | null = null;
   private _ticker: number | null = null;
+  private _feedback = new ServiceFeedbackController(this);
+
+  private _isEntityUnavailable(): boolean {
+    const state = this.hass?.states?.[this._config?.entity ?? '']?.state;
+    return state === 'unavailable' || state === 'unknown';
+  }
+
   private _gestures = new ActionGestureController({
     onTap: () => {
       if (!this.hass || !this._config) return;
-      executeAction(
-        this,
-        this.hass,
-        this._config.tap_action,
-        this._config.entity,
-      );
+      if (hasAction(this._config.tap_action)) {
+        executeAction(
+          this,
+          this.hass,
+          this._config.tap_action,
+          this._config.entity,
+          'light',
+          this._feedback.actionCallbacks,
+        );
+      } else if (this._isEntityUnavailable()) {
+        executeAction(this, this.hass, { action: 'more-info' }, this._config.entity, 'light');
+      }
     },
     onHold: () => {
       if (!this.hass || !this._config) return;
@@ -232,6 +249,8 @@ export class MatteAlarmCard extends LitElement {
         this.hass,
         this._config.hold_action,
         this._config.entity,
+        'medium',
+        this._feedback.actionCallbacks,
       );
     },
     onDoubleTap: () => {
@@ -241,9 +260,11 @@ export class MatteAlarmCard extends LitElement {
         this.hass,
         this._config.double_tap_action,
         this._config.entity,
+        'light',
+        this._feedback.actionCallbacks,
       );
     },
-    hasTap: () => hasAction(this._config?.tap_action),
+    hasTap: () => hasAction(this._config?.tap_action) || this._isEntityUnavailable(),
     hasHold: () => hasAction(this._config?.hold_action),
     hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
@@ -574,6 +595,7 @@ export class MatteAlarmCard extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gestures.clear();
+    this._feedback.clear();
     if (this._ticker !== null) {
       window.clearInterval(this._ticker);
       this._ticker = null;
@@ -771,13 +793,15 @@ export class MatteAlarmCard extends LitElement {
 
     this._code = '';
     this._keypadHighlight = false;
-    this.hass.callService('alarm_control_panel', service, payload);
+    this._feedback.run(() =>
+      this.hass.callService('alarm_control_panel', service, payload),
+    );
   }
 
   render() {
     if (!this.hass || !this._config) return html``;
     const entity = this.hass.states[this._config.entity];
-    if (!entity) return html``;
+    if (!entity) return renderMissingEntity(this._config.entity);
 
     const state = entity.state || 'unknown';
     const isUnavailable = state === 'unavailable' || state === 'unknown';
@@ -837,10 +861,12 @@ export class MatteAlarmCard extends LitElement {
     const hasHeaderAction =
       hasAction(this._config.tap_action) ||
       hasAction(this._config.hold_action) ||
-      hasAction(this._config.double_tap_action);
+      hasAction(this._config.double_tap_action) ||
+      isUnavailable;
 
     return html`
-      <div class="card ${isUnavailable ? 'unavailable' : ''}" style=${cardStyle}>
+      <div class="card ${isUnavailable ? 'unavailable' : ''} ${this._feedback.stateClass}" style=${cardStyle}>
+        ${this._feedback.renderConfirm()}
         <div
           class="header ${hasHeaderAction ? 'interactive' : ''}"
           role=${hasHeaderAction ? 'button' : nothing}

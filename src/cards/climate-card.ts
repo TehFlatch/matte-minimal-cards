@@ -17,6 +17,10 @@ import {
   formatSecondaryInfo,
   hasAction,
 } from "../utils/actions";
+import {
+  renderMissingEntity,
+  ServiceFeedbackController,
+} from "../utils/feedback";
 
 export interface MatteClimateCardConfig {
   type: string;
@@ -52,15 +56,25 @@ export class MatteClimateCard extends LitElement {
   declare private _draftTemp: number | null;
 
   private _secTimer: number | null = null;
+  private _feedback = new ServiceFeedbackController(this);
+  private _lastEntityRef: any = null;
+  private _clearDraftTimer: number | null = null;
+  private _isDragging = false;
   private _gesture = new ActionGestureController({
     onTap: () => {
       if (!this.hass || !this._config) return;
-      executeAction(
-        this,
-        this.hass,
-        this._config.tap_action,
-        this._config.entity,
-      );
+      if (hasAction(this._config.tap_action)) {
+        executeAction(
+          this,
+          this.hass,
+          this._config.tap_action,
+          this._config.entity,
+          "light",
+          this._feedback.actionCallbacks,
+        );
+      } else if (this._isEntityUnavailable()) {
+        executeAction(this, this.hass, { action: "more-info" }, this._config.entity, "light");
+      }
     },
     onHold: () => {
       if (!this.hass || !this._config) return;
@@ -69,6 +83,8 @@ export class MatteClimateCard extends LitElement {
         this.hass,
         this._config.hold_action,
         this._config.entity,
+        "medium",
+        this._feedback.actionCallbacks,
       );
     },
     onDoubleTap: () => {
@@ -78,12 +94,19 @@ export class MatteClimateCard extends LitElement {
         this.hass,
         this._config.double_tap_action,
         this._config.entity,
+        "light",
+        this._feedback.actionCallbacks,
       );
     },
-    hasTap: () => hasAction(this._config?.tap_action),
+    hasTap: () => hasAction(this._config?.tap_action) || this._isEntityUnavailable(),
     hasHold: () => hasAction(this._config?.hold_action),
     hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
+
+  private _isEntityUnavailable(): boolean {
+    const st = this.hass?.states[this._config?.entity ?? ""]?.state;
+    return st === "unavailable" || st === "unknown";
+  }
 
   constructor() {
     super();
@@ -159,6 +182,7 @@ export class MatteClimateCard extends LitElement {
         font-weight: 700;
         color: var(--mm-text);
         white-space: nowrap;
+        font-variant-numeric: tabular-nums;
         transition: color var(--mm-dur) var(--mm-ease);
       }
       .slider-wrap {
@@ -172,6 +196,7 @@ export class MatteClimateCard extends LitElement {
         font-size: 13px;
         font-weight: 600;
         white-space: nowrap;
+        font-variant-numeric: tabular-nums;
         pointer-events: none;
         transition:
           left var(--mm-dur) var(--mm-ease),
@@ -186,7 +211,8 @@ export class MatteClimateCard extends LitElement {
       }
       .slider-track-wrap {
         position: relative;
-        height: 20px;
+        height: 36px;
+        margin: -8px 0;
         display: flex;
         align-items: center;
       }
@@ -306,6 +332,7 @@ export class MatteClimateCard extends LitElement {
         margin-top: 4px;
         font-size: 12px;
         color: var(--mm-muted);
+        font-variant-numeric: tabular-nums;
       }
       .modes {
         display: grid;
@@ -320,7 +347,8 @@ export class MatteClimateCard extends LitElement {
         justify-content: center;
         gap: 4px;
         min-width: 0;
-        padding: 9px 4px;
+        min-height: 36px;
+        padding: 8px 4px;
         border-radius: 10px;
         background: var(--mm-bg-inner);
         border: 1px solid var(--mm-border);
@@ -339,8 +367,13 @@ export class MatteClimateCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .mode-btn:hover {
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .mode-btn:hover {
+          color: var(--mm-text);
+        }
+        .fan-pill:hover {
+          color: var(--mm-text);
+        }
       }
       .mode-btn:active {
         transform: scale(0.96);
@@ -372,7 +405,8 @@ export class MatteClimateCard extends LitElement {
       .fan-pill {
         appearance: none;
         font-family: inherit;
-        padding: 5px 10px;
+        min-height: 32px;
+        padding: 6px 12px;
         border-radius: 999px;
         background: var(--mm-bg-inner);
         border: 1px solid var(--mm-border);
@@ -389,9 +423,6 @@ export class MatteClimateCard extends LitElement {
           color var(--mm-dur) var(--mm-ease),
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
-      }
-      .fan-pill:hover {
-        color: var(--mm-text);
       }
       .fan-pill:active {
         transform: scale(0.95);
@@ -417,9 +448,27 @@ export class MatteClimateCard extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gesture.clear();
+    this._feedback.clear();
+    if (this._clearDraftTimer !== null) {
+      window.clearTimeout(this._clearDraftTimer);
+      this._clearDraftTimer = null;
+    }
     if (this._secTimer !== null) {
       window.clearInterval(this._secTimer);
       this._secTimer = null;
+    }
+  }
+
+  updated(changed: Map<string, unknown>) {
+    if (changed.has("hass") && this._draftTemp !== null && !this._isDragging) {
+      const entity = this.hass?.states[this._config?.entity ?? ""];
+      if (entity && entity !== this._lastEntityRef) {
+        this._draftTemp = null;
+        if (this._clearDraftTimer !== null) {
+          window.clearTimeout(this._clearDraftTimer);
+          this._clearDraftTimer = null;
+        }
+      }
     }
   }
 
@@ -531,45 +580,67 @@ export class MatteClimateCard extends LitElement {
 
   private _onInput(e: Event) {
     if (this._config?.read_only) return;
+    this._isDragging = true;
     this._draftTemp = Number((e.target as HTMLInputElement).value);
   }
 
   private _onChange(e: Event) {
     if (this._config?.read_only) return;
     const val = Number((e.target as HTMLInputElement).value);
+    this._isDragging = false;
+    this._draftTemp = val;
+    this._lastEntityRef = this.hass?.states[this._config.entity] ?? null;
+    if (this._clearDraftTimer !== null) {
+      window.clearTimeout(this._clearDraftTimer);
+    }
+    this._clearDraftTimer = window.setTimeout(() => {
+      this._draftTemp = null;
+      this._clearDraftTimer = null;
+    }, 1500);
     fireHaptic(this, "light");
-    this.hass.callService("climate", "set_temperature", {
+    const res = this.hass.callService("climate", "set_temperature", {
       entity_id: this._config.entity,
       temperature: val,
     });
-    this._draftTemp = null;
+    if (res && typeof (res as Promise<any>).catch === "function") {
+      (res as Promise<any>).catch(() => {
+        this._draftTemp = null;
+      });
+    }
+    this._feedback.track(res);
   }
 
   private _setMode(mode: string) {
     if (this._config?.read_only) return;
     fireHaptic(this, "selection");
-    this.hass.callService("climate", "set_hvac_mode", {
-      entity_id: this._config.entity,
-      hvac_mode: mode,
-    });
+    this._feedback.run(() =>
+      this.hass.callService("climate", "set_hvac_mode", {
+        entity_id: this._config.entity,
+        hvac_mode: mode,
+      }),
+    );
   }
 
   private _setFanMode(fanMode: string) {
     if (this._config?.read_only) return;
     fireHaptic(this, "selection");
-    this.hass.callService("climate", "set_fan_mode", {
-      entity_id: this._config.entity,
-      fan_mode: fanMode,
-    });
+    this._feedback.run(() =>
+      this.hass.callService("climate", "set_fan_mode", {
+        entity_id: this._config.entity,
+        fan_mode: fanMode,
+      }),
+    );
   }
 
   private _setPresetMode(presetMode: string) {
     if (this._config?.read_only) return;
     fireHaptic(this, "selection");
-    this.hass.callService("climate", "set_preset_mode", {
-      entity_id: this._config.entity,
-      preset_mode: presetMode,
-    });
+    this._feedback.run(() =>
+      this.hass.callService("climate", "set_preset_mode", {
+        entity_id: this._config.entity,
+        preset_mode: presetMode,
+      }),
+    );
   }
 
   private _formatOptionLabel(mode: string): string {
@@ -581,7 +652,7 @@ export class MatteClimateCard extends LitElement {
   render() {
     if (!this.hass || !this._config) return html``;
     const entity = this.hass.states[this._config.entity];
-    if (!entity) return html``;
+    if (!entity) return renderMissingEntity(this._config.entity);
 
     const min = this._config.min_temp ?? 18;
     const max = this._config.max_temp ?? 28;
@@ -775,10 +846,12 @@ export class MatteClimateCard extends LitElement {
     const hasHeaderAction =
       hasAction(this._config.tap_action) ||
       hasAction(this._config.hold_action) ||
-      hasAction(this._config.double_tap_action);
+      hasAction(this._config.double_tap_action) ||
+      isUnavailable;
 
     return html`
-      <div class="card ${isUnavailable ? "unavailable" : ""} ${readOnly ? "read-only" : ""}">
+      <div class="card ${isUnavailable ? "unavailable" : ""} ${readOnly ? "read-only" : ""} ${this._feedback.stateClass}">
+        ${this._feedback.renderConfirm()}
         <div
           class="header ${hasHeaderAction ? "interactive" : ""}"
           role=${hasHeaderAction ? "button" : nothing}
@@ -823,7 +896,7 @@ export class MatteClimateCard extends LitElement {
             : ""}
         </div>
 
-        <div class="slider-wrap ${this._draftTemp !== null ? "dragging" : ""}">
+        <div class="slider-wrap ${this._isDragging ? "dragging" : ""}">
           <div
             class="bubble ${showTempSetting ? "" : "hidden"}"
             style="left:${pct}%;color:color-mix(in srgb, ${activeHex} 88%, var(--mm-text));text-shadow:0 0 10px ${rgba(activeRgb, 0.45)};"
@@ -854,6 +927,8 @@ export class MatteClimateCard extends LitElement {
               max=${max}
               step=${step}
               .value=${String(clamped)}
+              aria-label="Target temperature"
+              aria-valuetext=${`${step < 1 ? target.toFixed(1) : Math.round(target)}°C`}
               style="--thumb-color:${activeHex};--thumb-glow:${rgba(activeRgb, 0.55)};"
               @input=${this._onInput}
               @change=${this._onChange}

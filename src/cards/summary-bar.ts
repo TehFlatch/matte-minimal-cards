@@ -3,6 +3,7 @@ import { matteTokens } from "../styles/tokens";
 import { ActionConfig, HassEntity, HomeAssistant } from "../types";
 import { ActionGestureController, executeAction, hasAction } from "../utils/actions";
 import { resolveSensorSeverity, ThresholdStop } from "../utils/thresholds";
+import { ServiceFeedbackController } from "../utils/feedback";
 
 export interface MatteSummaryBarConfig {
   type: string;
@@ -23,11 +24,13 @@ export class MatteSummaryBar extends LitElement {
   declare hass: HomeAssistant;
   declare private _config: MatteSummaryBarConfig;
   private _gestures = new Map<string, ActionGestureController>();
+  private _feedback = new ServiceFeedbackController(this);
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gestures.forEach((g) => g.clear());
     this._gestures.clear();
+    this._feedback.clear();
   }
 
   static styles = [
@@ -90,6 +93,11 @@ export class MatteSummaryBar extends LitElement {
         font-size: 16px;
         font-weight: 600;
         line-height: 1.2;
+        max-width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-variant-numeric: tabular-nums;
         transition: color var(--mm-dur) var(--mm-ease);
       }
     `,
@@ -150,15 +158,19 @@ export class MatteSummaryBar extends LitElement {
     if (!g) {
       g = new ActionGestureController({
         onTap: () => {
-          if (!this.hass || !this._config || !hasAction(this._config.tap_action))
-            return;
-          executeAction(
-            this,
-            this.hass,
-            this._config.tap_action,
-            entityId,
-            "light",
-          );
+          if (!this.hass || !this._config) return;
+          if (hasAction(this._config.tap_action)) {
+            executeAction(
+              this,
+              this.hass,
+              this._config.tap_action,
+              entityId,
+              "light",
+              this._feedback.actionCallbacks,
+            );
+          } else if (this.hass.states[entityId]?.state === "unavailable") {
+            executeAction(this, this.hass, { action: "more-info" }, entityId, "light");
+          }
         },
         onHold: () => {
           if (!this.hass || !this._config || !hasAction(this._config.hold_action))
@@ -169,6 +181,7 @@ export class MatteSummaryBar extends LitElement {
             this._config.hold_action,
             entityId,
             "light",
+            this._feedback.actionCallbacks,
           );
         },
         onDoubleTap: () => {
@@ -184,9 +197,12 @@ export class MatteSummaryBar extends LitElement {
             this._config.double_tap_action,
             entityId,
             "light",
+            this._feedback.actionCallbacks,
           );
         },
-        hasTap: () => hasAction(this._config?.tap_action),
+        hasTap: () =>
+          hasAction(this._config?.tap_action) ||
+          this.hass?.states[entityId]?.state === "unavailable",
         hasHold: () => hasAction(this._config?.hold_action),
         hasDoubleTap: () => hasAction(this._config?.double_tap_action),
       });
@@ -233,13 +249,17 @@ export class MatteSummaryBar extends LitElement {
     const interactive =
       hasAction(this._config.tap_action) ||
       hasAction(this._config.hold_action) ||
-      hasAction(this._config.double_tap_action);
+      hasAction(this._config.double_tap_action) ||
+      isUnavailable;
     const g = this._getGesture(e.entity_id);
+    const label = `${e.attributes.friendly_name || e.entity_id}: ${val}`;
     return html`
       <div
         class="cell ${interactive ? "interactive" : ""} ${isUnavailable ? "unavailable" : ""}"
         role=${interactive ? "button" : nothing}
         tabindex=${interactive ? "0" : nothing}
+        aria-label=${label}
+        title=${label}
         @pointerdown=${g.onPointerDown}
         @pointermove=${g.onPointerMove}
         @pointercancel=${g.onPointerCancel}
@@ -277,9 +297,10 @@ export class MatteSummaryBar extends LitElement {
 
     return html`
       <div
-        class="bar ${allUnavailable ? "unavailable" : ""}"
-        style="grid-template-columns: repeat(${items.length}, minmax(0, 1fr));"
+        class="bar ${allUnavailable ? "unavailable" : ""} ${this._feedback.stateClass}"
+        style="position:relative;grid-template-columns: repeat(${items.length}, minmax(0, 1fr));"
       >
+        ${this._feedback.renderConfirm()}
         ${items.map((e) => this._renderCell(e))}
       </div>
     `;

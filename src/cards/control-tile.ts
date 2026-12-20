@@ -17,6 +17,10 @@ import {
   resolveSensorSeverity,
   ThresholdStop,
 } from "../utils/thresholds";
+import {
+  renderMissingEntity,
+  ServiceFeedbackController,
+} from "../utils/feedback";
 
 export interface MatteControlTileConfig {
   type: string;
@@ -56,27 +60,35 @@ export class MatteControlTile extends LitElement {
     hass: { attribute: false },
     _config: { state: true },
     _sparkPoints: { state: true },
+    _sparkLoading: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare private _config: MatteControlTileConfig;
   declare private _sparkPoints: number[];
+  declare private _sparkLoading: boolean;
 
   private _relativeTimer: number | null = null;
   private _lastSparkFetch = 0;
+  private _feedback = new ServiceFeedbackController(this);
 
   constructor() {
     super();
     this._sparkPoints = [];
+    this._sparkLoading = false;
+  }
+
+  private _isEntityUnavailable(): boolean {
+    const state = this.hass?.states?.[this._config?.entity ?? ""]?.state;
+    return state === "unavailable" || state === "unknown";
   }
 
   private _effectiveTapAction(): ActionConfig | undefined {
     if (!this._config) return undefined;
     if (this._config.tap_action !== undefined) return this._config.tap_action;
+    if (this._isEntityUnavailable()) return { action: "more-info" };
     const domain = this._config.entity.split(".")[0];
     if (!TOGGLEABLE_DOMAINS.has(domain)) return undefined;
-    const state = this.hass?.states?.[this._config.entity]?.state;
-    if (state === "unavailable" || state === "unknown") return undefined;
     return { action: "toggle" };
   }
 
@@ -87,7 +99,7 @@ export class MatteControlTile extends LitElement {
       const id = this._config.entity;
       const domain = id.split(".")[0];
       const haptic = domain === "lock" ? "medium" : "light";
-      executeAction(this, this.hass, tap, id, haptic);
+      executeAction(this, this.hass, tap, id, haptic, this._feedback.actionCallbacks);
     },
     onHold: () => {
       if (!this.hass || !this._config || !hasAction(this._config.hold_action))
@@ -95,7 +107,14 @@ export class MatteControlTile extends LitElement {
       const id = this._config.entity;
       const domain = id.split(".")[0];
       const haptic = domain === "lock" ? "medium" : "light";
-      executeAction(this, this.hass, this._config.hold_action, id, haptic);
+      executeAction(
+        this,
+        this.hass,
+        this._config.hold_action,
+        id,
+        haptic,
+        this._feedback.actionCallbacks,
+      );
     },
     onDoubleTap: () => {
       if (
@@ -113,6 +132,7 @@ export class MatteControlTile extends LitElement {
         this._config.double_tap_action,
         id,
         haptic,
+        this._feedback.actionCallbacks,
       );
     },
     hasTap: () => hasAction(this._effectiveTapAction()),
@@ -189,7 +209,17 @@ export class MatteControlTile extends LitElement {
         color: var(--mm-muted);
         text-transform: capitalize;
         line-height: 1.2;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-variant-numeric: tabular-nums;
         transition: color var(--mm-dur) ease;
+      }
+      .spark-skeleton {
+        width: 64px;
+        height: 18px;
+        flex-shrink: 0;
+        border-radius: 6px;
       }
       .sparkline {
         width: 64px;
@@ -209,6 +239,7 @@ export class MatteControlTile extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gesture.clear();
+    this._feedback.clear();
     if (this._relativeTimer !== null) {
       window.clearInterval(this._relativeTimer);
       this._relativeTimer = null;
@@ -258,6 +289,7 @@ export class MatteControlTile extends LitElement {
 
   private async _fetchSparkline() {
     this._lastSparkFetch = Date.now();
+    this._sparkLoading = this._sparkPoints.length === 0;
     const hours = this._config.sparkline_hours || 12;
     const end = new Date();
     const start = new Date(end.getTime() - hours * 3600 * 1000);
@@ -294,6 +326,8 @@ export class MatteControlTile extends LitElement {
       }
     } catch {
       // Keep previous points if WS call fails transiently
+    } finally {
+      this._sparkLoading = false;
     }
   }
 
@@ -366,7 +400,7 @@ export class MatteControlTile extends LitElement {
   render() {
     if (!this.hass || !this._config) return html``;
     const entity = this.hass.states[this._config.entity];
-    if (!entity) return html``;
+    if (!entity) return renderMissingEntity(this._config.entity);
 
     const domain = this._config.entity.split(".")[0];
     const isUnavailable =
@@ -436,9 +470,10 @@ export class MatteControlTile extends LitElement {
 
     return html`
       <div
-        class="tile ${interactive ? "interactive" : ""} ${isUnavailable ? "unavailable" : ""}"
+        class="tile ${interactive ? "interactive" : ""} ${isUnavailable ? "unavailable" : ""} ${this._feedback.stateClass}"
         role=${interactive ? "button" : nothing}
         tabindex=${interactive ? "0" : nothing}
+        aria-label=${`${name}: ${secondaryText || stateLabel}`}
         style=${tileStyle}
         @pointerdown=${this._gesture.onPointerDown}
         @pointermove=${this._gesture.onPointerMove}
@@ -448,6 +483,7 @@ export class MatteControlTile extends LitElement {
         @contextmenu=${this._gesture.onContextMenu}
         @keydown=${this._gesture.onKeyDown}
       >
+        ${this._feedback.renderConfirm()}
         <div class="icon-circle" style=${iconStyle}>
           <ha-icon
             .icon=${this._config.icon ||
@@ -456,10 +492,11 @@ export class MatteControlTile extends LitElement {
           ></ha-icon>
         </div>
         <div class="text">
-          <div class="name">${name}</div>
+          <div class="name" title=${name}>${name}</div>
           ${secondaryText
             ? html`<div
                 class="state"
+                title=${secondaryText}
                 style=${`${isOn ? `color:${accent.hex};` : ""}${isRelativeSec ? "text-transform:none;" : ""}`}
               >
                 ${secondaryText}
@@ -480,7 +517,9 @@ export class MatteControlTile extends LitElement {
                 stroke-linecap="round"
               ></path>`}
             </svg>`
-          : ""}
+          : this._config.show_sparkline && this._sparkLoading && !isUnavailable
+            ? html`<div class="spark-skeleton mm-shimmer" aria-hidden="true"></div>`
+            : ""}
       </div>
     `;
   }

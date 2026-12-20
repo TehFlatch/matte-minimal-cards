@@ -14,6 +14,10 @@ import {
   formatSecondaryInfo,
   hasAction,
 } from '../utils/actions';
+import {
+  renderMissingEntity,
+  ServiceFeedbackController,
+} from '../utils/feedback';
 
 export interface MatteWeatherCardConfig {
   type: string;
@@ -110,28 +114,41 @@ export class MatteWeatherCard extends LitElement {
     _config: { state: true },
     _forecasts: { state: true },
     _tick: { state: true },
+    _forecastError: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare private _config: MatteWeatherCardConfig;
   declare private _forecasts: WeatherForecastItem[];
   declare private _tick: number;
+  declare private _forecastError: boolean;
 
   private _lastFetch = 0;
   private _fetchedKey = '';
   private _fetching = false;
   private _ticker: number | null = null;
+  private _feedback = new ServiceFeedbackController(this);
+
+  private _isEntityUnavailable(): boolean {
+    const st = this.hass?.states?.[this._config?.entity ?? '']?.state;
+    return st === 'unavailable' || st === 'unknown';
+  }
 
   private _gesture = new ActionGestureController({
     onTap: () => {
       if (!this.hass || !this._config) return;
-      executeAction(
-        this,
-        this.hass,
-        this._config.tap_action,
-        this._config.entity,
-        'light',
-      );
+      if (hasAction(this._config.tap_action)) {
+        executeAction(
+          this,
+          this.hass,
+          this._config.tap_action,
+          this._config.entity,
+          'light',
+          this._feedback.actionCallbacks,
+        );
+      } else if (this._isEntityUnavailable()) {
+        executeAction(this, this.hass, { action: 'more-info' }, this._config.entity, 'light');
+      }
     },
     onHold: () => {
       if (!this.hass || !this._config) return;
@@ -141,6 +158,7 @@ export class MatteWeatherCard extends LitElement {
         this._config.hold_action,
         this._config.entity,
         'light',
+        this._feedback.actionCallbacks,
       );
     },
     onDoubleTap: () => {
@@ -151,9 +169,10 @@ export class MatteWeatherCard extends LitElement {
         this._config.double_tap_action,
         this._config.entity,
         'light',
+        this._feedback.actionCallbacks,
       );
     },
-    hasTap: () => hasAction(this._config?.tap_action),
+    hasTap: () => hasAction(this._config?.tap_action) || this._isEntityUnavailable(),
     hasHold: () => hasAction(this._config?.hold_action),
     hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
@@ -162,6 +181,7 @@ export class MatteWeatherCard extends LitElement {
     super();
     this._forecasts = [];
     this._tick = 0;
+    this._forecastError = false;
   }
 
   connectedCallback() {
@@ -172,6 +192,7 @@ export class MatteWeatherCard extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gesture.clear();
+    this._feedback.clear();
     if (this._ticker !== null) {
       window.clearInterval(this._ticker);
       this._ticker = null;
@@ -525,6 +546,7 @@ export class MatteWeatherCard extends LitElement {
     key: string,
   ) {
     this._fetching = true;
+    this._forecastError = false;
     this._lastFetch = Date.now();
     try {
       const res = await this.hass.callWS<Record<string, any>>({
@@ -545,10 +567,12 @@ export class MatteWeatherCard extends LitElement {
         this._forecasts = list;
       }
     } catch {
+      this._forecastError = true;
       // Allow earlier retry on transient WS errors while falling back to entity.attributes.forecast
       this._lastFetch = Date.now() - (FORECAST_CACHE_MS - FORECAST_RETRY_MS);
     } finally {
       this._fetching = false;
+      this.requestUpdate();
     }
   }
 
@@ -624,7 +648,20 @@ export class MatteWeatherCard extends LitElement {
     accentHex: string,
     accentRgb: [number, number, number],
   ) {
-    if (!forecasts.length) return '';
+    if (!forecasts.length) {
+      if (this._fetching) {
+        return html`<div class="mm-shimmer" style="width:100%;height:68px;border-radius:12px;"></div>`;
+      }
+      if (this._forecastError) {
+        return html`
+          <div class="mm-inline-msg error" style="justify-content:center;padding:8px 0;">
+            <ha-icon icon="mdi:alert-circle-outline" style="--mdc-icon-size:14px;"></ha-icon>
+            Forecast unavailable
+          </div>
+        `;
+      }
+      return '';
+    }
 
     return html`
       <div
@@ -669,10 +706,11 @@ export class MatteWeatherCard extends LitElement {
     if (!this.hass || !this._config) return html``;
 
     const entity = this.hass.states[this._config.entity];
+    if (!entity) return renderMissingEntity(this._config.entity);
     const accent = ACCENTS[this._config.accent || 'cyan'] || ACCENTS.cyan;
     const accentRgb = parseRgb(accent.hex, [56, 189, 248]);
 
-    const isUnavailable = !entity || entity.state === 'unavailable' || entity.state === 'unknown';
+    const isUnavailable = entity.state === 'unavailable' || entity.state === 'unknown';
     const attrs = entity?.attributes || {};
     const name = this._config.name || attrs.friendly_name || this._config.entity;
     const cond = getConditionMeta(entity?.state, accentRgb);
@@ -697,10 +735,12 @@ export class MatteWeatherCard extends LitElement {
     const isInteractive =
       hasAction(this._config.tap_action) ||
       hasAction(this._config.hold_action) ||
-      hasAction(this._config.double_tap_action);
+      hasAction(this._config.double_tap_action) ||
+      isUnavailable;
 
     return html`
-      <div class="card ${isUnavailable ? 'unavailable' : ''}">
+      <div class="card ${isUnavailable ? 'unavailable' : ''} ${this._feedback.stateClass}">
+        ${this._feedback.renderConfirm()}
         <div
           class="header ${isInteractive ? 'interactive' : ''}"
           role=${isInteractive ? 'button' : nothing}
@@ -720,7 +760,7 @@ export class MatteWeatherCard extends LitElement {
             <div class="name">${name}</div>
             ${subtitle ? html`<div class="condition">${subtitle}</div>` : ''}
           </div>
-          <div class="temp-readout">
+          <div class="temp-readout tabular">
             <span class="temp-val">${tempVal}</span>
             ${tempUnit
               ? html`<span class="temp-unit" style="color:${accent.hex};">${tempUnit}</span>`

@@ -17,6 +17,10 @@ import {
   formatSecondaryInfo,
   hasAction,
 } from '../utils/actions';
+import {
+  renderMissingEntity,
+  ServiceFeedbackController,
+} from '../utils/feedback';
 
 export interface MatteMediaPlayerCardConfig {
   type: string;
@@ -68,15 +72,28 @@ export class MatteMediaPlayerCard extends LitElement {
   private _lastEntityRef: unknown = null;
   private _clearDraftTimer: number | null = null;
   private _ticker: number | null = null;
+  private _feedback = new ServiceFeedbackController(this);
+
+  private _isEntityUnavailable(): boolean {
+    const state = this.hass?.states?.[this._config?.entity ?? '']?.state;
+    return state === 'unavailable' || state === 'unknown';
+  }
+
   private _gestures = new ActionGestureController({
     onTap: () => {
       if (!this.hass || !this._config) return;
-      executeAction(
-        this,
-        this.hass,
-        this._config.tap_action,
-        this._config.entity,
-      );
+      if (hasAction(this._config.tap_action)) {
+        executeAction(
+          this,
+          this.hass,
+          this._config.tap_action,
+          this._config.entity,
+          'light',
+          this._feedback.actionCallbacks,
+        );
+      } else if (this._isEntityUnavailable()) {
+        executeAction(this, this.hass, { action: 'more-info' }, this._config.entity, 'light');
+      }
     },
     onHold: () => {
       if (!this.hass || !this._config) return;
@@ -85,6 +102,8 @@ export class MatteMediaPlayerCard extends LitElement {
         this.hass,
         this._config.hold_action,
         this._config.entity,
+        'medium',
+        this._feedback.actionCallbacks,
       );
     },
     onDoubleTap: () => {
@@ -94,9 +113,11 @@ export class MatteMediaPlayerCard extends LitElement {
         this.hass,
         this._config.double_tap_action,
         this._config.entity,
+        'light',
+        this._feedback.actionCallbacks,
       );
     },
-    hasTap: () => hasAction(this._config?.tap_action),
+    hasTap: () => hasAction(this._config?.tap_action) || this._isEntityUnavailable(),
     hasHold: () => hasAction(this._config?.hold_action),
     hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
@@ -326,6 +347,7 @@ export class MatteMediaPlayerCard extends LitElement {
         font-size: 12.5px;
         font-weight: 600;
         white-space: nowrap;
+        font-variant-numeric: tabular-nums;
         pointer-events: none;
         transition:
           left var(--mm-dur) var(--mm-ease),
@@ -340,7 +362,8 @@ export class MatteMediaPlayerCard extends LitElement {
       }
       .slider-track-wrap {
         position: relative;
-        height: 32px;
+        height: 36px;
+        margin: -2px 0;
         display: flex;
         align-items: center;
       }
@@ -495,6 +518,7 @@ export class MatteMediaPlayerCard extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gestures.clear();
+    this._feedback.clear();
     if (this._ticker !== null) {
       window.clearInterval(this._ticker);
       this._ticker = null;
@@ -624,9 +648,11 @@ export class MatteMediaPlayerCard extends LitElement {
   private _handlePowerToggle(e: Event) {
     e.stopPropagation();
     fireHaptic(this, 'light');
-    this.hass.callService('media_player', 'toggle', {
-      entity_id: this._config.entity,
-    });
+    this._feedback.run(() =>
+      this.hass.callService('media_player', 'toggle', {
+        entity_id: this._config.entity,
+      }),
+    );
   }
 
   private _handlePowerKeydown(e: KeyboardEvent) {
@@ -641,10 +667,16 @@ export class MatteMediaPlayerCard extends LitElement {
     haptic: HapticType = 'light',
   ) {
     fireHaptic(this, haptic);
-    this.hass.callService('media_player', service, {
+    const res = this.hass.callService('media_player', service, {
       entity_id: this._config.entity,
       ...data,
     });
+    if (service === 'volume_set' && res && typeof (res as Promise<any>).catch === 'function') {
+      (res as Promise<any>).catch(() => {
+        this._draftVolume = null;
+      });
+    }
+    this._feedback.track(res);
   }
 
   private _onVolumeInput(e: Event) {
@@ -710,7 +742,7 @@ export class MatteMediaPlayerCard extends LitElement {
   render() {
     if (!this.hass || !this._config) return html``;
     const entity = this.hass.states[this._config.entity];
-    if (!entity) return html``;
+    if (!entity) return renderMissingEntity(this._config.entity);
 
     const state = entity.state;
     const attrs = entity.attributes;
@@ -826,10 +858,12 @@ export class MatteMediaPlayerCard extends LitElement {
     const hasHeaderAction =
       hasAction(this._config.tap_action) ||
       hasAction(this._config.hold_action) ||
-      hasAction(this._config.double_tap_action);
+      hasAction(this._config.double_tap_action) ||
+      isUnavailable;
 
     return html`
-      <div class="card ${isUnavailable ? 'unavailable' : ''}" style=${cardStyle}>
+      <div class="card ${isUnavailable ? 'unavailable' : ''} ${this._feedback.stateClass}" style=${cardStyle}>
+        ${this._feedback.renderConfirm()}
         <div
           class="header ${hasHeaderAction ? 'interactive' : ''}"
           role=${hasHeaderAction ? 'button' : nothing}
@@ -956,6 +990,7 @@ export class MatteMediaPlayerCard extends LitElement {
                       step="1"
                       .value=${String(volPct)}
                       aria-label="Volume"
+                      aria-valuetext=${`${volPct}%`}
                       style="--thumb-color:${accentHex};--thumb-glow:${rgba(accentRgb, 0.55)};"
                       @input=${this._onVolumeInput}
                       @change=${this._onVolumeChange}
@@ -982,6 +1017,7 @@ export class MatteMediaPlayerCard extends LitElement {
                       <button
                         type="button"
                         class="source-pill"
+                        aria-pressed=${selected ? 'true' : 'false'}
                         style=${pillStyle}
                         @click=${() =>
                           this._callMediaService(

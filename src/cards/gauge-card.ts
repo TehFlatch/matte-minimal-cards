@@ -13,6 +13,7 @@ import {
   hasAction,
 } from '../utils/actions';
 import { resolveSensorSeverity, ThresholdStop } from '../utils/thresholds';
+import { renderMissingEntity, ServiceFeedbackController } from '../utils/feedback';
 
 export interface MatteGaugeCardConfig {
   type: string;
@@ -62,16 +63,28 @@ export class MatteGaugeCard extends LitElement {
   declare private _config: MatteGaugeCardConfig;
 
   private _ticker: number | null = null;
+  private _feedback = new ServiceFeedbackController(this);
+
+  private _isEntityUnavailable(): boolean {
+    const st = this.hass?.states?.[this._config?.entity ?? '']?.state;
+    return st === 'unavailable' || st === 'unknown';
+  }
+
   private _gestures = new ActionGestureController({
     onTap: () => {
       if (!this.hass || !this._config) return;
-      executeAction(
-        this,
-        this.hass,
-        this._config.tap_action,
-        this._config.entity,
-        'light',
-      );
+      if (hasAction(this._config.tap_action)) {
+        executeAction(
+          this,
+          this.hass,
+          this._config.tap_action,
+          this._config.entity,
+          'light',
+          this._feedback.actionCallbacks,
+        );
+      } else if (this._isEntityUnavailable()) {
+        executeAction(this, this.hass, { action: 'more-info' }, this._config.entity, 'light');
+      }
     },
     onHold: () => {
       if (!this.hass || !this._config) return;
@@ -81,6 +94,7 @@ export class MatteGaugeCard extends LitElement {
         this._config.hold_action,
         this._config.entity,
         'light',
+        this._feedback.actionCallbacks,
       );
     },
     onDoubleTap: () => {
@@ -91,9 +105,10 @@ export class MatteGaugeCard extends LitElement {
         this._config.double_tap_action,
         this._config.entity,
         'light',
+        this._feedback.actionCallbacks,
       );
     },
-    hasTap: () => hasAction(this._config?.tap_action),
+    hasTap: () => hasAction(this._config?.tap_action) || this._isEntityUnavailable(),
     hasHold: () => hasAction(this._config?.hold_action),
     hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
@@ -106,6 +121,7 @@ export class MatteGaugeCard extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gestures.clear();
+    this._feedback.clear();
     if (this._ticker !== null) {
       window.clearInterval(this._ticker);
       this._ticker = null;
@@ -429,8 +445,8 @@ export class MatteGaugeCard extends LitElement {
     if (!this.hass || !this._config) return html``;
 
     const entity = this.hass.states[this._config.entity];
+    if (!entity) return renderMissingEntity(this._config.entity);
     const isUnavailable =
-      !entity ||
       entity.state === 'unavailable' ||
       entity.state === 'unknown';
 
@@ -494,11 +510,12 @@ export class MatteGaugeCard extends LitElement {
     const isInteractive =
       hasAction(this._config.tap_action) ||
       hasAction(this._config.hold_action) ||
-      hasAction(this._config.double_tap_action);
+      hasAction(this._config.double_tap_action) ||
+      isUnavailable;
 
     return html`
       <div
-        class="card ${isInteractive ? 'interactive' : ''} ${isUnavailable ? 'unavailable' : ''}"
+        class="card ${isInteractive ? 'interactive' : ''} ${isUnavailable ? 'unavailable' : ''} ${this._feedback.stateClass}"
         role=${isInteractive ? 'button' : nothing}
         tabindex=${isInteractive ? '0' : nothing}
         @pointerdown=${this._gestures.onPointerDown}
@@ -509,6 +526,7 @@ export class MatteGaugeCard extends LitElement {
         @contextmenu=${this._gestures.onContextMenu}
         @keydown=${this._gestures.onKeyDown}
       >
+        ${this._feedback.renderConfirm()}
         <div class="header">
           <div
             class="icon-circle"
@@ -519,7 +537,7 @@ export class MatteGaugeCard extends LitElement {
             <ha-icon .icon=${displayIcon}></ha-icon>
           </div>
           <div class="info">
-            <div class="name">${displayName}</div>
+            <div class="name" title=${displayName}>${displayName}</div>
             ${secondaryText
               ? html`<div class="sub">${secondaryText}</div>`
               : ''}

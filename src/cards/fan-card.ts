@@ -16,6 +16,10 @@ import {
   formatSecondaryInfo,
   hasAction,
 } from '../utils/actions';
+import {
+  renderMissingEntity,
+  ServiceFeedbackController,
+} from '../utils/feedback';
 
 export interface MatteFanCardConfig {
   type: string;
@@ -50,14 +54,39 @@ export class MatteFanCard extends LitElement {
   private _lastEntityRef: unknown = null;
   private _clearDraftTimer: number | null = null;
   private _secTimer: number | null = null;
+  private _feedback = new ServiceFeedbackController(this);
+
+  private _isEntityUnavailable(): boolean {
+    const state = this.hass?.states?.[this._config?.entity ?? '']?.state;
+    return state === 'unavailable' || state === 'unknown';
+  }
+
   private _gesture = new ActionGestureController({
     onTap: () => {
-      if (!this.hass || !this._config || !hasAction(this._config.tap_action)) return;
-      executeAction(this, this.hass, this._config.tap_action, this._config.entity);
+      if (!this.hass || !this._config) return;
+      if (hasAction(this._config.tap_action)) {
+        executeAction(
+          this,
+          this.hass,
+          this._config.tap_action,
+          this._config.entity,
+          'light',
+          this._feedback.actionCallbacks,
+        );
+      } else if (this._isEntityUnavailable()) {
+        executeAction(this, this.hass, { action: 'more-info' }, this._config.entity, 'light');
+      }
     },
     onHold: () => {
       if (!this.hass || !this._config || !hasAction(this._config.hold_action)) return;
-      executeAction(this, this.hass, this._config.hold_action, this._config.entity);
+      executeAction(
+        this,
+        this.hass,
+        this._config.hold_action,
+        this._config.entity,
+        'medium',
+        this._feedback.actionCallbacks,
+      );
     },
     onDoubleTap: () => {
       if (!this.hass || !this._config || !hasAction(this._config.double_tap_action)) return;
@@ -66,9 +95,11 @@ export class MatteFanCard extends LitElement {
         this.hass,
         this._config.double_tap_action,
         this._config.entity,
+        'light',
+        this._feedback.actionCallbacks,
       );
     },
-    hasTap: () => hasAction(this._config?.tap_action),
+    hasTap: () => hasAction(this._config?.tap_action) || this._isEntityUnavailable(),
     hasHold: () => hasAction(this._config?.hold_action),
     hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
@@ -185,6 +216,7 @@ export class MatteFanCard extends LitElement {
         font-weight: 700;
         color: var(--mm-muted);
         white-space: nowrap;
+        font-variant-numeric: tabular-nums;
         transition:
           color var(--mm-dur) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
@@ -200,6 +232,7 @@ export class MatteFanCard extends LitElement {
         font-size: 13px;
         font-weight: 600;
         white-space: nowrap;
+        font-variant-numeric: tabular-nums;
         pointer-events: none;
         transition:
           left var(--mm-dur) var(--mm-ease),
@@ -214,7 +247,8 @@ export class MatteFanCard extends LitElement {
       }
       .slider-track-wrap {
         position: relative;
-        height: 20px;
+        height: 36px;
+        margin: -8px 0;
         display: flex;
         align-items: center;
       }
@@ -356,6 +390,7 @@ export class MatteFanCard extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gesture.clear();
+    this._feedback.clear();
     if (this._clearDraftTimer !== null) {
       window.clearTimeout(this._clearDraftTimer);
       this._clearDraftTimer = null;
@@ -505,41 +540,53 @@ export class MatteFanCard extends LitElement {
     }, 1500);
 
     fireHaptic(this, 'light');
-    this.hass.callService('fan', 'set_percentage', {
+    const res = this.hass.callService('fan', 'set_percentage', {
       entity_id: this._config.entity,
       percentage: pct,
     });
+    if (res && typeof (res as Promise<any>).catch === 'function') {
+      (res as Promise<any>).catch(() => {
+        this._draftPct = null;
+      });
+    }
+    this._feedback.track(res);
   }
 
   private _toggleOscillate(current: boolean) {
     fireHaptic(this, 'selection');
-    this.hass.callService('fan', 'oscillate', {
-      entity_id: this._config.entity,
-      oscillating: !current,
-    });
+    this._feedback.run(() =>
+      this.hass.callService('fan', 'oscillate', {
+        entity_id: this._config.entity,
+        oscillating: !current,
+      }),
+    );
   }
 
   private _toggleDirection(current: string) {
     fireHaptic(this, 'selection');
     const nextDirection = current === 'reverse' ? 'forward' : 'reverse';
-    this.hass.callService('fan', 'set_direction', {
-      entity_id: this._config.entity,
-      direction: nextDirection,
-    });
+    this._feedback.run(() =>
+      this.hass.callService('fan', 'set_direction', {
+        entity_id: this._config.entity,
+        direction: nextDirection,
+      }),
+    );
   }
 
   private _setPresetMode(mode: string) {
     fireHaptic(this, 'selection');
-    this.hass.callService('fan', 'set_preset_mode', {
-      entity_id: this._config.entity,
-      preset_mode: mode,
-    });
+    this._feedback.run(() =>
+      this.hass.callService('fan', 'set_preset_mode', {
+        entity_id: this._config.entity,
+        preset_mode: mode,
+      }),
+    );
   }
 
   render() {
     if (!this.hass || !this._config) return html``;
     const entity = this.hass.states[this._config.entity];
-    if (!entity) return html``;
+    if (!entity) return renderMissingEntity(this._config.entity);
 
     const isOn = entity.state === 'on';
     const isUnavailable = entity.state === 'unavailable' || entity.state === 'unknown';
@@ -628,13 +675,15 @@ export class MatteFanCard extends LitElement {
     const headerInteractive =
       hasAction(this._config.tap_action) ||
       hasAction(this._config.hold_action) ||
-      hasAction(this._config.double_tap_action);
+      hasAction(this._config.double_tap_action) ||
+      isUnavailable;
 
     return html`
       <div
-        class="card ${compact ? 'compact' : ''} ${isUnavailable ? 'unavailable' : ''}"
+        class="card ${compact ? 'compact' : ''} ${isUnavailable ? 'unavailable' : ''} ${this._feedback.stateClass}"
         style=${cardStyle}
       >
+        ${this._feedback.renderConfirm()}
         <div
           class="header ${headerInteractive ? 'interactive' : ''}"
           role=${headerInteractive ? 'button' : nothing}
@@ -694,6 +743,7 @@ export class MatteFanCard extends LitElement {
                     step="1"
                     .value=${String(pct)}
                     aria-label="Fan Speed"
+                    aria-valuetext=${`${pct}%`}
                     style="--thumb-color:${activeHex};--thumb-glow:${rgba(accentRgb, 0.55)};"
                     @input=${this._onPercentageInput}
                     @change=${this._onPercentageChange}

@@ -16,6 +16,10 @@ import {
   formatSecondaryInfo,
   hasAction,
 } from '../utils/actions';
+import {
+  renderMissingEntity,
+  ServiceFeedbackController,
+} from '../utils/feedback';
 
 export interface MatteCoverCardConfig {
   type: string;
@@ -89,15 +93,28 @@ export class MatteCoverCard extends LitElement {
   private _clearPosTimer: number | null = null;
   private _clearTiltTimer: number | null = null;
   private _secTimer: number | null = null;
+  private _feedback = new ServiceFeedbackController(this);
+
+  private _isEntityUnavailable(): boolean {
+    const state = this.hass?.states?.[this._config?.entity ?? '']?.state;
+    return state === 'unavailable' || state === 'unknown';
+  }
+
   private _gesture = new ActionGestureController({
     onTap: () => {
       if (!this.hass || !this._config) return;
-      executeAction(
-        this,
-        this.hass,
-        this._config.tap_action,
-        this._config.entity,
-      );
+      if (hasAction(this._config.tap_action)) {
+        executeAction(
+          this,
+          this.hass,
+          this._config.tap_action,
+          this._config.entity,
+          'light',
+          this._feedback.actionCallbacks,
+        );
+      } else if (this._isEntityUnavailable()) {
+        executeAction(this, this.hass, { action: 'more-info' }, this._config.entity, 'light');
+      }
     },
     onHold: () => {
       if (!this.hass || !this._config) return;
@@ -106,6 +123,8 @@ export class MatteCoverCard extends LitElement {
         this.hass,
         this._config.hold_action,
         this._config.entity,
+        'medium',
+        this._feedback.actionCallbacks,
       );
     },
     onDoubleTap: () => {
@@ -115,9 +134,11 @@ export class MatteCoverCard extends LitElement {
         this.hass,
         this._config.double_tap_action,
         this._config.entity,
+        'light',
+        this._feedback.actionCallbacks,
       );
     },
-    hasTap: () => hasAction(this._config?.tap_action),
+    hasTap: () => hasAction(this._config?.tap_action) || this._isEntityUnavailable(),
     hasHold: () => hasAction(this._config?.hold_action),
     hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
@@ -204,6 +225,7 @@ export class MatteCoverCard extends LitElement {
         font-weight: 700;
         color: var(--mm-muted);
         white-space: nowrap;
+        font-variant-numeric: tabular-nums;
         transition:
           color var(--mm-dur) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
@@ -230,6 +252,7 @@ export class MatteCoverCard extends LitElement {
         font-size: 13px;
         font-weight: 600;
         white-space: nowrap;
+        font-variant-numeric: tabular-nums;
         pointer-events: none;
         transition:
           left var(--mm-dur) var(--mm-ease),
@@ -244,7 +267,8 @@ export class MatteCoverCard extends LitElement {
       }
       .slider-track-wrap {
         position: relative;
-        height: 20px;
+        height: 36px;
+        margin: -8px 0;
         display: flex;
         align-items: center;
       }
@@ -408,6 +432,7 @@ export class MatteCoverCard extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gesture.clear();
+    this._feedback.clear();
     this._clearTimers();
     if (this._secTimer !== null) {
       window.clearInterval(this._secTimer);
@@ -536,9 +561,11 @@ export class MatteCoverCard extends LitElement {
 
   private _callCoverAction(service: 'open_cover' | 'stop_cover' | 'close_cover') {
     fireHaptic(this, 'light');
-    this.hass.callService('cover', service, {
-      entity_id: this._config.entity,
-    });
+    this._feedback.run(() =>
+      this.hass.callService('cover', service, {
+        entity_id: this._config.entity,
+      }),
+    );
   }
 
   private _onPositionInput(e: Event) {
@@ -561,10 +588,16 @@ export class MatteCoverCard extends LitElement {
     }, 1500);
 
     fireHaptic(this, 'light');
-    this.hass.callService('cover', 'set_cover_position', {
+    const res = this.hass.callService('cover', 'set_cover_position', {
       entity_id: this._config.entity,
       position: pct,
     });
+    if (res && typeof (res as Promise<any>).catch === 'function') {
+      (res as Promise<any>).catch(() => {
+        this._draftPos = null;
+      });
+    }
+    this._feedback.track(res);
   }
 
   private _onTiltInput(e: Event) {
@@ -587,10 +620,16 @@ export class MatteCoverCard extends LitElement {
     }, 1500);
 
     fireHaptic(this, 'light');
-    this.hass.callService('cover', 'set_cover_tilt_position', {
+    const res = this.hass.callService('cover', 'set_cover_tilt_position', {
       entity_id: this._config.entity,
       tilt_position: pct,
     });
+    if (res && typeof (res as Promise<any>).catch === 'function') {
+      (res as Promise<any>).catch(() => {
+        this._draftTilt = null;
+      });
+    }
+    this._feedback.track(res);
   }
 
   private _renderSlider(opts: {
@@ -649,6 +688,7 @@ export class MatteCoverCard extends LitElement {
               step="1"
               .value=${String(pct)}
               aria-label=${ariaLabel}
+              aria-valuetext=${`${pct}%`}
               style="--thumb-color:${accentHex};--thumb-glow:${rgba(accentRgb, 0.55)};"
               @input=${onInput}
               @change=${onChange}
@@ -693,7 +733,7 @@ export class MatteCoverCard extends LitElement {
   render() {
     if (!this.hass || !this._config) return html``;
     const entity = this.hass.states[this._config.entity];
-    if (!entity) return html``;
+    if (!entity) return renderMissingEntity(this._config.entity);
 
     const state = entity.state;
     const isUnavailable = state === 'unavailable' || state === 'unknown';
@@ -815,10 +855,12 @@ export class MatteCoverCard extends LitElement {
     const hasHeaderAction =
       hasAction(this._config.tap_action) ||
       hasAction(this._config.hold_action) ||
-      hasAction(this._config.double_tap_action);
+      hasAction(this._config.double_tap_action) ||
+      isUnavailable;
 
     return html`
-      <div class="card ${isUnavailable ? 'unavailable' : ''}" style=${cardStyle}>
+      <div class="card ${isUnavailable ? 'unavailable' : ''} ${this._feedback.stateClass}" style=${cardStyle}>
+        ${this._feedback.renderConfirm()}
         <div
           class="header ${hasHeaderAction ? 'interactive' : ''}"
           role=${hasHeaderAction ? 'button' : nothing}

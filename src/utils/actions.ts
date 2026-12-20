@@ -48,38 +48,41 @@ export function formatSecondaryInfo(
   return stateFallback;
 }
 
-export function toggleEntity(hass: HomeAssistant, entityId: string) {
+export function toggleEntity(
+  hass: HomeAssistant,
+  entityId: string,
+): Promise<void> | void {
   const domain = entityId.split('.')[0];
   const entity = hass.states[entityId];
   if (domain === 'lock') {
     const service = entity?.state === 'locked' ? 'unlock' : 'lock';
-    hass.callService('lock', service, { entity_id: entityId });
-    return;
+    return hass.callService('lock', service, { entity_id: entityId });
   }
   if (domain === 'cover') {
-    hass.callService('cover', 'toggle', { entity_id: entityId });
-    return;
+    return hass.callService('cover', 'toggle', { entity_id: entityId });
   }
   if (domain === 'vacuum') {
     const isActive = entity?.state === 'cleaning' || entity?.state === 'returning';
-    hass.callService('vacuum', isActive ? 'return_to_base' : 'start', {
+    return hass.callService('vacuum', isActive ? 'return_to_base' : 'start', {
       entity_id: entityId,
     });
-    return;
   }
   if (domain === 'scene' || domain === 'script') {
-    hass.callService(domain, 'turn_on', { entity_id: entityId });
-    return;
+    return hass.callService(domain, 'turn_on', { entity_id: entityId });
   }
   if (domain === 'button' || domain === 'input_button') {
-    hass.callService(domain, 'press', { entity_id: entityId });
-    return;
+    return hass.callService(domain, 'press', { entity_id: entityId });
   }
   if (['light', 'switch', 'fan', 'input_boolean', 'media_player', 'climate', 'water_heater'].includes(domain)) {
-    hass.callService(domain, 'toggle', { entity_id: entityId });
-    return;
+    return hass.callService(domain, 'toggle', { entity_id: entityId });
   }
-  hass.callService('homeassistant', 'toggle', { entity_id: entityId });
+  return hass.callService('homeassistant', 'toggle', { entity_id: entityId });
+}
+
+export interface ExecuteActionCallbacks {
+  onConfirm?: (text: string, run: () => void) => void;
+  onServiceResult?: (result: Promise<any> | void) => void;
+  onError?: () => void;
 }
 
 export function executeAction(
@@ -88,64 +91,93 @@ export function executeAction(
   actionConfig: ActionConfig | undefined,
   defaultEntityId?: string,
   haptic: HapticType = 'light',
+  callbacks?: ExecuteActionCallbacks,
 ) {
   const cfg = actionConfig;
   if (!cfg || cfg.action === 'none') return;
+
+  const targetEntity = cfg.entity || defaultEntityId;
+
+  const perform = () => {
+    switch (cfg.action) {
+      case 'more-info':
+        if (targetEntity) {
+          fireHaptic(node, haptic);
+          fireMoreInfo(node, targetEntity);
+        }
+        break;
+      case 'toggle':
+        if (targetEntity) {
+          fireHaptic(node, haptic);
+          try {
+            const res = toggleEntity(hass, targetEntity);
+            if (callbacks?.onServiceResult) {
+              callbacks.onServiceResult(res);
+            } else if (res && typeof res.catch === 'function') {
+              res.catch(() => fireHaptic(node, 'warning'));
+            }
+          } catch {
+            callbacks?.onError?.();
+            fireHaptic(node, 'warning');
+          }
+        }
+        break;
+      case 'navigate':
+        if (cfg.navigation_path) {
+          fireHaptic(node, haptic);
+          navigateTo(cfg.navigation_path);
+        }
+        break;
+      case 'url':
+        if (cfg.url_path) {
+          fireHaptic(node, haptic);
+          window.open(cfg.url_path, '_blank', 'noopener');
+        }
+        break;
+      case 'call-service':
+      case 'perform-action': {
+        const actionName = cfg.perform_action || cfg.service;
+        if (!actionName || !actionName.includes('.')) break;
+        const [domain, service] = actionName.split('.', 2);
+        const data: Record<string, any> = {
+          ...(cfg.service_data || {}),
+          ...(cfg.data || {}),
+        };
+        if (cfg.target?.entity_id && !data.entity_id) {
+          data.entity_id = cfg.target.entity_id;
+        } else if (!data.entity_id && targetEntity && !cfg.target) {
+          data.entity_id = targetEntity;
+        }
+        fireHaptic(node, haptic);
+        try {
+          const res = hass.callService(domain, service, data);
+          if (callbacks?.onServiceResult) {
+            callbacks.onServiceResult(res);
+          } else if (res && typeof res.catch === 'function') {
+            res.catch(() => fireHaptic(node, 'warning'));
+          }
+        } catch {
+          callbacks?.onError?.();
+          fireHaptic(node, 'warning');
+        }
+        break;
+      }
+    }
+  };
 
   if (cfg.confirmation) {
     const promptText =
       typeof cfg.confirmation === 'object' && cfg.confirmation.text
         ? cfg.confirmation.text
         : 'Are you sure you want to perform this action?';
+    if (callbacks?.onConfirm) {
+      callbacks.onConfirm(promptText, perform);
+      return;
+    }
     if (!window.confirm(promptText)) return;
   }
 
-  const targetEntity = cfg.entity || defaultEntityId;
-
-  switch (cfg.action) {
-    case 'more-info':
-      if (targetEntity) {
-        fireHaptic(node, haptic);
-        fireMoreInfo(node, targetEntity);
-      }
-      break;
-    case 'toggle':
-      if (targetEntity) {
-        fireHaptic(node, haptic);
-        toggleEntity(hass, targetEntity);
-      }
-      break;
-    case 'navigate':
-      if (cfg.navigation_path) {
-        fireHaptic(node, haptic);
-        navigateTo(cfg.navigation_path);
-      }
-      break;
-    case 'url':
-      if (cfg.url_path) {
-        fireHaptic(node, haptic);
-        window.open(cfg.url_path, '_blank', 'noopener');
-      }
-      break;
-    case 'call-service':
-    case 'perform-action': {
-      const actionName = cfg.perform_action || cfg.service;
-      if (!actionName || !actionName.includes('.')) break;
-      const [domain, service] = actionName.split('.', 2);
-      const data: Record<string, any> = {
-        ...(cfg.service_data || {}),
-        ...(cfg.data || {}),
-      };
-      if (cfg.target?.entity_id && !data.entity_id) {
-        data.entity_id = cfg.target.entity_id;
-      } else if (!data.entity_id && targetEntity && !cfg.target) {
-        data.entity_id = targetEntity;
-      }
-      fireHaptic(node, haptic);
-      hass.callService(domain, service, data);
-      break;
-    }
-  }
+  perform();
 }
 
 export function hasAction(cfg?: ActionConfig): boolean {

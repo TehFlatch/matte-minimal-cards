@@ -17,6 +17,10 @@ import {
   formatSecondaryInfo,
   hasAction,
 } from "../utils/actions";
+import {
+  renderMissingEntity,
+  ServiceFeedbackController,
+} from "../utils/feedback";
 
 export interface MatteVacuumCardConfig {
   type: string;
@@ -106,15 +110,28 @@ export class MatteVacuumCard extends LitElement {
   declare private _mapExpanded: boolean;
 
   private _ticker: number | null = null;
+  private _feedback = new ServiceFeedbackController(this);
+
+  private _isEntityUnavailable(): boolean {
+    const state = this.hass?.states?.[this._config?.entity ?? ""]?.state;
+    return state === "unavailable" || state === "unknown";
+  }
+
   private _gestures = new ActionGestureController({
     onTap: () => {
       if (!this.hass || !this._config) return;
-      executeAction(
-        this,
-        this.hass,
-        this._config.tap_action,
-        this._config.entity,
-      );
+      if (hasAction(this._config.tap_action)) {
+        executeAction(
+          this,
+          this.hass,
+          this._config.tap_action,
+          this._config.entity,
+          "light",
+          this._feedback.actionCallbacks,
+        );
+      } else if (this._isEntityUnavailable()) {
+        executeAction(this, this.hass, { action: "more-info" }, this._config.entity, "light");
+      }
     },
     onHold: () => {
       if (!this.hass || !this._config) return;
@@ -123,6 +140,8 @@ export class MatteVacuumCard extends LitElement {
         this.hass,
         this._config.hold_action,
         this._config.entity,
+        "medium",
+        this._feedback.actionCallbacks,
       );
     },
     onDoubleTap: () => {
@@ -132,9 +151,11 @@ export class MatteVacuumCard extends LitElement {
         this.hass,
         this._config.double_tap_action,
         this._config.entity,
+        "light",
+        this._feedback.actionCallbacks,
       );
     },
-    hasTap: () => hasAction(this._config?.tap_action),
+    hasTap: () => hasAction(this._config?.tap_action) || this._isEntityUnavailable(),
     hasHold: () => hasAction(this._config?.hold_action),
     hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
@@ -152,6 +173,7 @@ export class MatteVacuumCard extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gestures.clear();
+    this._feedback.clear();
     if (this._ticker !== null) {
       window.clearInterval(this._ticker);
       this._ticker = null;
@@ -593,23 +615,33 @@ export class MatteVacuumCard extends LitElement {
     haptic: HapticType = "light",
   ) {
     fireHaptic(this, haptic);
-    this.hass.callService("vacuum", service, {
-      entity_id: this._config.entity,
-      ...data,
-    });
+    this._feedback.run(() =>
+      this.hass.callService("vacuum", service, {
+        entity_id: this._config.entity,
+        ...data,
+      }),
+    );
   }
 
   private _triggerShortcut(entityId: string) {
     fireHaptic(this, "light");
     const domain = entityId.split(".")[0];
     if (domain === "script") {
-      this.hass.callService("script", "turn_on", { entity_id: entityId });
+      this._feedback.run(() =>
+        this.hass.callService("script", "turn_on", { entity_id: entityId }),
+      );
     } else if (domain === "button" || domain === "input_button") {
-      this.hass.callService(domain, "press", { entity_id: entityId });
+      this._feedback.run(() =>
+        this.hass.callService(domain, "press", { entity_id: entityId }),
+      );
     } else if (domain === "scene") {
-      this.hass.callService("scene", "turn_on", { entity_id: entityId });
+      this._feedback.run(() =>
+        this.hass.callService("scene", "turn_on", { entity_id: entityId }),
+      );
     } else if (domain === "switch" || domain === "input_boolean") {
-      this.hass.callService(domain, "toggle", { entity_id: entityId });
+      this._feedback.run(() =>
+        this.hass.callService(domain, "toggle", { entity_id: entityId }),
+      );
     } else {
       fireMoreInfo(this, entityId);
     }
@@ -622,7 +654,7 @@ export class MatteVacuumCard extends LitElement {
   render() {
     if (!this.hass || !this._config) return html``;
     const entity = this.hass.states[this._config.entity];
-    if (!entity) return html``;
+    if (!entity) return renderMissingEntity(this._config.entity);
 
     const state = (entity.state || "unknown").toLowerCase();
     const isCleaning = state === "cleaning";
@@ -798,10 +830,12 @@ export class MatteVacuumCard extends LitElement {
     const hasHeaderAction =
       hasAction(this._config.tap_action) ||
       hasAction(this._config.hold_action) ||
-      hasAction(this._config.double_tap_action);
+      hasAction(this._config.double_tap_action) ||
+      isUnavailable;
 
     return html`
-      <div class="card ${isUnavailable ? "unavailable" : ""}">
+      <div class="card ${isUnavailable ? "unavailable" : ""} ${this._feedback.stateClass}">
+        ${this._feedback.renderConfirm()}
         <div
           class="header ${hasHeaderAction ? "interactive" : ""}"
           role=${hasHeaderAction ? "button" : nothing}
@@ -833,7 +867,10 @@ export class MatteVacuumCard extends LitElement {
           ${battVisual
             ? html`
                 <div
-                  class="battery-badge"
+                  class="battery-badge tabular"
+                  role=${this._config.battery_entity ? "button" : nothing}
+                  tabindex=${this._config.battery_entity ? "0" : nothing}
+                  aria-label=${`Battery: ${Math.round(batteryPct!)}%${isDocked ? " (Charging)" : ""}`}
                   title=${`Battery: ${Math.round(batteryPct!)}%${isDocked ? " (Charging)" : ""}`}
                   style="background:${rgba(battVisual.rgb, 0.14)};border-color:${rgba(battVisual.rgb, 0.35)};color:color-mix(in srgb, ${battVisual.hex} 88%, var(--mm-text));"
                   @pointerdown=${(e: Event) => {
@@ -841,6 +878,13 @@ export class MatteVacuumCard extends LitElement {
                   }}
                   @contextmenu=${(e: Event) => {
                     if (this._config.battery_entity) e.stopPropagation();
+                  }}
+                  @keydown=${(e: KeyboardEvent) => {
+                    if (this._config.battery_entity && (e.key === "Enter" || e.key === " ")) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      fireMoreInfo(this, this._config.battery_entity);
+                    }
                   }}
                   @click=${(e: Event) => {
                     if (this._config.battery_entity) {
@@ -975,6 +1019,15 @@ export class MatteVacuumCard extends LitElement {
                 <div class="map-collapse-inner">
                   <div
                     class="map-box"
+                    role="button"
+                    tabindex="0"
+                    aria-label=${`${name} map. Open details`}
+                    @keydown=${(e: KeyboardEvent) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        fireMoreInfo(this, this._config.map_entity!);
+                      }
+                    }}
                     @click=${() => fireMoreInfo(this, this._config.map_entity!)}
                   >
                     ${mapUrl
@@ -1018,10 +1071,12 @@ export class MatteVacuumCard extends LitElement {
                         @click=${() => {
                           if (useFanEntity) {
                             fireHaptic(this, "selection");
-                            this.hass.callService("select", "select_option", {
-                              entity_id: this._config.fan_speed_entity!,
-                              option: opt,
-                            });
+                            this._feedback.run(() =>
+                              this.hass.callService("select", "select_option", {
+                                entity_id: this._config.fan_speed_entity!,
+                                option: opt,
+                              }),
+                            );
                           } else {
                             this._callVacuum(
                               "set_fan_speed",
@@ -1060,10 +1115,12 @@ export class MatteVacuumCard extends LitElement {
                           : ""}
                         @click=${() => {
                           fireHaptic(this, "selection");
-                          this.hass.callService("select", "select_option", {
-                            entity_id: this._config.mop_entity!,
-                            option: opt,
-                          });
+                          this._feedback.run(() =>
+                            this.hass.callService("select", "select_option", {
+                              entity_id: this._config.mop_entity!,
+                              option: opt,
+                            }),
+                          );
                         }}
                       >
                         ${formatLabel(opt)}

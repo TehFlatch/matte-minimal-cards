@@ -15,6 +15,10 @@ import {
   hasAction,
 } from "../utils/actions";
 import { resolveSensorSeverity, ThresholdStop } from "../utils/thresholds";
+import {
+  renderMissingEntity,
+  ServiceFeedbackController,
+} from "../utils/feedback";
 
 export interface MatteApplianceCardConfig {
   type: string;
@@ -47,15 +51,31 @@ export class MatteApplianceCard extends LitElement {
   declare private _config: MatteApplianceCardConfig;
 
   private _ticker: number | null = null;
+  private _feedback = new ServiceFeedbackController(this);
+
+  private _isEntityUnavailable(): boolean {
+    const prog = this.hass?.states?.[this._config?.progress_entity ?? ""];
+    const run = this._config?.running_entity
+      ? this.hass?.states?.[this._config.running_entity]
+      : undefined;
+    return !prog || prog.state === "unavailable" || (run ? run.state === "unavailable" : false);
+  }
+
   private _gestures = new ActionGestureController({
     onTap: () => {
       if (!this.hass || !this._config) return;
-      executeAction(
-        this,
-        this.hass,
-        this._config.tap_action,
-        this._config.progress_entity,
-      );
+      if (hasAction(this._config.tap_action)) {
+        executeAction(
+          this,
+          this.hass,
+          this._config.tap_action,
+          this._config.progress_entity,
+          "light",
+          this._feedback.actionCallbacks,
+        );
+      } else if (this._isEntityUnavailable()) {
+        executeAction(this, this.hass, { action: "more-info" }, this._config.progress_entity, "light");
+      }
     },
     onHold: () => {
       if (!this.hass || !this._config) return;
@@ -64,6 +84,8 @@ export class MatteApplianceCard extends LitElement {
         this.hass,
         this._config.hold_action,
         this._config.progress_entity,
+        "light",
+        this._feedback.actionCallbacks,
       );
     },
     onDoubleTap: () => {
@@ -73,9 +95,11 @@ export class MatteApplianceCard extends LitElement {
         this.hass,
         this._config.double_tap_action,
         this._config.progress_entity,
+        "light",
+        this._feedback.actionCallbacks,
       );
     },
-    hasTap: () => hasAction(this._config?.tap_action),
+    hasTap: () => hasAction(this._config?.tap_action) || this._isEntityUnavailable(),
     hasHold: () => hasAction(this._config?.hold_action),
     hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
@@ -88,6 +112,7 @@ export class MatteApplianceCard extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gestures.clear();
+    this._feedback.clear();
     if (this._ticker !== null) {
       window.clearInterval(this._ticker);
       this._ticker = null;
@@ -168,16 +193,24 @@ export class MatteApplianceCard extends LitElement {
         font-size: 16px;
         font-weight: 600;
         color: var(--mm-text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .sub {
         font-size: 13px;
         color: var(--mm-muted);
         text-transform: capitalize;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-variant-numeric: tabular-nums;
         transition: color var(--mm-dur) var(--mm-ease);
       }
       .pct {
         font-size: 22px;
         font-weight: 700;
+        font-variant-numeric: tabular-nums;
         transition: color var(--mm-dur) var(--mm-ease);
       }
       .track {
@@ -206,6 +239,9 @@ export class MatteApplianceCard extends LitElement {
         gap: 8px;
       }
       .pill {
+        min-height: 32px;
+        display: inline-flex;
+        align-items: center;
         padding: 5px 12px;
         border-radius: 999px;
         background: var(--mm-bg-inner);
@@ -312,6 +348,7 @@ export class MatteApplianceCard extends LitElement {
   render() {
     if (!this.hass || !this._config) return html``;
     const progressEntity = this.hass.states[this._config.progress_entity];
+    if (!progressEntity) return renderMissingEntity(this._config.progress_entity);
     const runningEntity = this._config.running_entity
       ? this.hass.states[this._config.running_entity]
       : undefined;
@@ -371,10 +408,12 @@ export class MatteApplianceCard extends LitElement {
     const isInteractive =
       hasAction(this._config.tap_action) ||
       hasAction(this._config.hold_action) ||
-      hasAction(this._config.double_tap_action);
+      hasAction(this._config.double_tap_action) ||
+      isUnavailable;
 
     return html`
-      <div class="card ${isUnavailable ? "unavailable" : ""}">
+      <div class="card ${isUnavailable ? "unavailable" : ""} ${this._feedback.stateClass}">
+        ${this._feedback.renderConfirm()}
         <div
           class="top ${isInteractive ? "interactive" : ""}"
           role=${isInteractive ? "button" : nothing}
@@ -398,7 +437,7 @@ export class MatteApplianceCard extends LitElement {
             ></ha-icon>
           </div>
           <div class="info">
-            <div class="name">${this._config.name}</div>
+            <div class="name" title=${this._config.name}>${this._config.name}</div>
             ${secondaryText
               ? html`<div class="sub">
                   ${useDefaultRunningHtml
@@ -441,17 +480,29 @@ export class MatteApplianceCard extends LitElement {
                     /^Samsung (Dryer|Washer)\s+/i,
                     "",
                   );
+                  const onPillActivate = () => {
+                    fireHaptic(this, "light");
+                    if (!pillUnavailable && isSwitch) {
+                      this._feedback.run(() =>
+                        this.hass.callService("switch", "toggle", {
+                          entity_id: id,
+                        }),
+                      );
+                    } else {
+                      fireMoreInfo(this, id);
+                    }
+                  };
                   return html`
                     <div
                       class="pill ${on ? "on" : ""} ${pillUnavailable ? "unavailable" : ""}"
-                      @click=${() => {
-                        fireHaptic(this, "light");
-                        if (!pillUnavailable && isSwitch) {
-                          this.hass.callService("switch", "toggle", {
-                            entity_id: id,
-                          });
-                        } else {
-                          fireMoreInfo(this, id);
+                      role="button"
+                      tabindex="0"
+                      aria-pressed=${isSwitch ? (on ? "true" : "false") : nothing}
+                      @click=${onPillActivate}
+                      @keydown=${(ev: KeyboardEvent) => {
+                        if (ev.key === "Enter" || ev.key === " ") {
+                          ev.preventDefault();
+                          onPillActivate();
                         }
                       }}
                     >

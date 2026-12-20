@@ -17,6 +17,10 @@ import {
   formatSecondaryInfo,
   hasAction,
 } from '../utils/actions';
+import {
+  renderMissingEntity,
+  ServiceFeedbackController,
+} from '../utils/feedback';
 
 export interface MatteLightCardConfig {
   type: string;
@@ -82,12 +86,17 @@ export class MatteLightCard extends LitElement {
   private _clearDraftTimer: number | null = null;
   private _clearKelvinDraftTimer: number | null = null;
   private _relativeTimer: number | null = null;
+  private _feedback = new ServiceFeedbackController(this);
+
+  private _isEntityUnavailable(): boolean {
+    const state = this.hass?.states?.[this._config?.entity ?? '']?.state;
+    return state === 'unavailable' || state === 'unknown';
+  }
 
   private _effectiveTapAction(): ActionConfig | undefined {
     if (!this._config) return undefined;
     if (this._config.tap_action !== undefined) return this._config.tap_action;
-    const state = this.hass?.states?.[this._config.entity]?.state;
-    if (state === 'unavailable' || state === 'unknown') return undefined;
+    if (this._isEntityUnavailable()) return { action: 'more-info' };
     return { action: 'toggle' };
   }
 
@@ -95,11 +104,25 @@ export class MatteLightCard extends LitElement {
     onTap: () => {
       const tap = this._effectiveTapAction();
       if (!this.hass || !this._config || !hasAction(tap)) return;
-      executeAction(this, this.hass, tap, this._config.entity, 'light');
+      executeAction(
+        this,
+        this.hass,
+        tap,
+        this._config.entity,
+        'light',
+        this._feedback.actionCallbacks,
+      );
     },
     onHold: () => {
       if (!this.hass || !this._config || !hasAction(this._config.hold_action)) return;
-      executeAction(this, this.hass, this._config.hold_action, this._config.entity, 'medium');
+      executeAction(
+        this,
+        this.hass,
+        this._config.hold_action,
+        this._config.entity,
+        'medium',
+        this._feedback.actionCallbacks,
+      );
     },
     onDoubleTap: () => {
       if (!this.hass || !this._config || !hasAction(this._config.double_tap_action)) return;
@@ -109,6 +132,7 @@ export class MatteLightCard extends LitElement {
         this._config.double_tap_action,
         this._config.entity,
         'light',
+        this._feedback.actionCallbacks,
       );
     },
     hasTap: () => hasAction(this._effectiveTapAction()),
@@ -215,6 +239,7 @@ export class MatteLightCard extends LitElement {
         font-weight: 700;
         color: var(--mm-muted);
         white-space: nowrap;
+        font-variant-numeric: tabular-nums;
         transition:
           color var(--mm-dur) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
@@ -230,6 +255,7 @@ export class MatteLightCard extends LitElement {
         font-size: 13px;
         font-weight: 600;
         white-space: nowrap;
+        font-variant-numeric: tabular-nums;
         pointer-events: none;
         transition:
           left var(--mm-dur) var(--mm-ease),
@@ -244,7 +270,8 @@ export class MatteLightCard extends LitElement {
       }
       .slider-track-wrap {
         position: relative;
-        height: 20px;
+        height: 36px;
+        margin: -8px 0;
         display: flex;
         align-items: center;
       }
@@ -453,6 +480,7 @@ export class MatteLightCard extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gesture.clear();
+    this._feedback.clear();
     if (this._clearDraftTimer !== null) {
       window.clearTimeout(this._clearDraftTimer);
       this._clearDraftTimer = null;
@@ -612,10 +640,16 @@ export class MatteLightCard extends LitElement {
     }, 1500);
 
     fireHaptic(this, 'light');
-    this.hass.callService('light', 'turn_on', {
+    const res = this.hass.callService('light', 'turn_on', {
       entity_id: this._config.entity,
       brightness_pct: pct,
     });
+    if (res && typeof (res as Promise<any>).catch === 'function') {
+      (res as Promise<any>).catch(() => {
+        this._draftPct = null;
+      });
+    }
+    this._feedback.track(res);
   }
 
   private _onKelvinInput(e: Event) {
@@ -641,10 +675,16 @@ export class MatteLightCard extends LitElement {
     }, 1500);
 
     fireHaptic(this, 'light');
-    this.hass.callService('light', 'turn_on', {
+    const res = this.hass.callService('light', 'turn_on', {
       entity_id: this._config.entity,
       color_temp_kelvin: kelvin,
     });
+    if (res && typeof (res as Promise<any>).catch === 'function') {
+      (res as Promise<any>).catch(() => {
+        this._draftKelvin = null;
+      });
+    }
+    this._feedback.track(res);
   }
 
   private _setModeTab(tab: 'color' | 'white') {
@@ -655,10 +695,12 @@ export class MatteLightCard extends LitElement {
   private _setRgbColor(rgb: [number, number, number]) {
     this._draftRgb = null;
     fireHaptic(this, 'selection');
-    this.hass.callService('light', 'turn_on', {
-      entity_id: this._config.entity,
-      rgb_color: rgb,
-    });
+    this._feedback.run(() =>
+      this.hass.callService('light', 'turn_on', {
+        entity_id: this._config.entity,
+        rgb_color: rgb,
+      }),
+    );
   }
 
   private _onColorInput(e: Event, fallback: [number, number, number]) {
@@ -675,7 +717,7 @@ export class MatteLightCard extends LitElement {
   render() {
     if (!this.hass || !this._config) return html``;
     const entity = this.hass.states[this._config.entity];
-    if (!entity) return html``;
+    if (!entity) return renderMissingEntity(this._config.entity);
 
     const isOn = entity.state === 'on';
     const isUnavailable = entity.state === 'unavailable' || entity.state === 'unknown';
@@ -784,9 +826,10 @@ export class MatteLightCard extends LitElement {
 
     return html`
       <div
-        class="card ${compact ? 'compact' : ''} ${isUnavailable ? 'unavailable' : ''}"
+        class="card ${compact ? 'compact' : ''} ${isUnavailable ? 'unavailable' : ''} ${this._feedback.stateClass}"
         style=${cardStyle}
       >
+        ${this._feedback.renderConfirm()}
         <div
           class="header ${headerInteractive ? 'interactive' : ''}"
           role=${headerInteractive ? 'button' : nothing}
@@ -842,6 +885,7 @@ export class MatteLightCard extends LitElement {
                     step="1"
                     .value=${String(pct)}
                     aria-label="Brightness"
+                    aria-valuetext=${`${pct}%`}
                     style="--thumb-color:${activeHex};--thumb-glow:${rgba(activeRgb, 0.55)};"
                     @input=${this._onBrightnessInput}
                     @change=${this._onBrightnessChange}
@@ -938,6 +982,7 @@ export class MatteLightCard extends LitElement {
                     step="1"
                     .value=${String(kelvin)}
                     aria-label="Color temperature"
+                    aria-valuetext=${`${kelvin}K`}
                     style="--thumb-color:${kelvinHex};--thumb-glow:${rgba(kelvinRgb, 0.55)};"
                     @input=${this._onKelvinInput}
                     @change=${(e: Event) => this._onKelvinChange(e, minK, maxK)}

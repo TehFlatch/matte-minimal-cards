@@ -11,6 +11,7 @@ import {
 } from "../types";
 import { ActionGestureController, executeAction, hasAction } from "../utils/actions";
 import { resolveColorRgb } from "../utils/thresholds";
+import { ServiceFeedbackController } from "../utils/feedback";
 
 export interface AttentionRule {
   entity: string;
@@ -92,6 +93,7 @@ export class MatteAttentionCard extends LitElement {
   declare private _config: MatteAttentionCardConfig;
 
   private _gestures = new Map<string, ActionGestureController>();
+  private _feedback = new ServiceFeedbackController(this);
 
   static styles = [
     matteTokens,
@@ -239,6 +241,7 @@ export class MatteAttentionCard extends LitElement {
     super.disconnectedCallback();
     this._gestures.forEach((g) => g.clear());
     this._gestures.clear();
+    this._feedback.clear();
   }
 
   setConfig(config: MatteAttentionCardConfig) {
@@ -341,13 +344,18 @@ export class MatteAttentionCard extends LitElement {
       g = new ActionGestureController({
         onTap: () => {
           if (!this.hass || !this._config) return;
-          executeAction(
-            this,
-            this.hass,
-            this._config.tap_action,
-            entityId,
-            "light",
-          );
+          if (hasAction(this._config.tap_action)) {
+            executeAction(
+              this,
+              this.hass,
+              this._config.tap_action,
+              entityId,
+              "light",
+              this._feedback.actionCallbacks,
+            );
+          } else if (this.hass.states[entityId]?.state === "unavailable") {
+            executeAction(this, this.hass, { action: "more-info" }, entityId, "light");
+          }
         },
         onHold: () => {
           if (!this.hass || !this._config) return;
@@ -357,6 +365,7 @@ export class MatteAttentionCard extends LitElement {
             this._config.hold_action,
             entityId,
             "light",
+            this._feedback.actionCallbacks,
           );
         },
         onDoubleTap: () => {
@@ -367,9 +376,12 @@ export class MatteAttentionCard extends LitElement {
             this._config.double_tap_action,
             entityId,
             "light",
+            this._feedback.actionCallbacks,
           );
         },
-        hasTap: () => hasAction(this._config?.tap_action),
+        hasTap: () =>
+          hasAction(this._config?.tap_action) ||
+          this.hass?.states[entityId]?.state === "unavailable",
         hasHold: () => hasAction(this._config?.hold_action),
         hasDoubleTap: () => hasAction(this._config?.double_tap_action),
       });
@@ -612,7 +624,8 @@ export class MatteAttentionCard extends LitElement {
     const isInteractive =
       hasAction(this._config.tap_action) ||
       hasAction(this._config.hold_action) ||
-      hasAction(this._config.double_tap_action);
+      hasAction(this._config.double_tap_action) ||
+      alert.unavailable;
     const hex = rgbToHex(alert.rgb);
     const tileStyle = alert.unavailable
       ? `border-color:${rgba(alert.rgb, 0.28)};background:color-mix(in srgb, ${hex} 4%, var(--mm-bg-inner));`
@@ -639,9 +652,10 @@ export class MatteAttentionCard extends LitElement {
           <ha-icon .icon=${alert.icon}></ha-icon>
         </div>
         <div class="text">
-          <div class="name">${alert.name}</div>
+          <div class="name" title=${alert.name}>${alert.name}</div>
           <div
             class="detail"
+            title=${alert.detail}
             style=${alert.unavailable ? "" : `color:${hex};`}
           >
             ${alert.detail}
@@ -682,11 +696,12 @@ export class MatteAttentionCard extends LitElement {
     const cols = Number(this._config.columns) === 1 ? 1 : 2;
 
     return html`
-      <div class="card">
+      <div class="card ${this._feedback.stateClass}">
+        ${this._feedback.renderConfirm()}
         <div class="header">
-          <div class="title">${title}</div>
+          <div class="title" title=${title}>${title}</div>
           <div
-            class="count-badge"
+            class="count-badge tabular"
             style="background:${rgba(badgeRgb, 0.18)};color:${badgeHex};border-color:${rgba(badgeRgb, 0.42)};box-shadow:0 0 12px ${rgba(badgeRgb, 0.22)};"
           >
             ${alerts.length}
