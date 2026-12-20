@@ -4,10 +4,8 @@ import {
   accentTextColor,
   ACCENTS,
   ActionConfig,
-  activeCardStyle,
   fireMoreInfo,
   HomeAssistant,
-  parseRgb,
   SecondaryInfoMode,
 } from "../types";
 import {
@@ -416,16 +414,10 @@ export class MatteApplianceCard extends LitElement {
       hasAction(this._config.double_tap_action) ||
       isUnavailable;
 
-    const isAlert =
-      severity?.level === "warning" || severity?.level === "critical";
-    const cardStyle =
-      running || isAlert
-        ? activeCardStyle(parseRgb(accent.hex, [96, 165, 250]), accent.hex)
-        : "";
     const accentText = accentTextColor(accent.hex);
 
     return html`
-      <div class="card ${isUnavailable ? "unavailable" : ""} ${this._feedback.stateClass}" style=${cardStyle}>
+      <div class="card ${isUnavailable ? "unavailable" : ""} ${this._feedback.stateClass}">
         ${this._feedback.renderConfirm()}
         <div
           class="top ${isInteractive ? "interactive" : ""}"

@@ -499,6 +499,60 @@ export class MattePillBar extends LitElement {
     };
   }
 
+  private _resolvePersonLocationIcon(state: string): string {
+    const raw = String(state ?? '').trim();
+    const lower = raw.toLowerCase();
+    const slug = lower.replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+
+    if (!raw || lower === 'unknown' || lower === 'unavailable') {
+      return 'mdi:map-marker-question-outline';
+    }
+    if (lower === 'home') {
+      const homeIcon = this.hass?.states?.['zone.home']?.attributes?.icon;
+      return typeof homeIcon === 'string' && homeIcon.trim() ? homeIcon.trim() : 'mdi:home';
+    }
+    if (lower === 'not_home') {
+      return 'mdi:home-export-outline';
+    }
+
+    // 1. Match Home Assistant zone.* entity
+    const states = this.hass?.states;
+    if (states) {
+      const directZone = slug ? states[`zone.${slug}`] : undefined;
+      if (typeof directZone?.attributes?.icon === 'string' && directZone.attributes.icon.trim()) {
+        return directZone.attributes.icon.trim();
+      }
+      for (const z of Object.values(states)) {
+        if (!z?.entity_id?.startsWith('zone.')) continue;
+        const zoneSlug = z.entity_id.slice(5).toLowerCase();
+        const zoneName = String(z.attributes?.friendly_name || '').trim().toLowerCase();
+        if (zoneName === lower || zoneSlug === lower || (slug && zoneSlug === slug)) {
+          const zIcon = z.attributes?.icon;
+          if (typeof zIcon === 'string' && zIcon.trim()) return zIcon.trim();
+        }
+      }
+    }
+
+    // 2. Match Home Assistant area registry entry
+    const areas = this.hass?.areas;
+    if (areas) {
+      const directArea = areas[raw] ?? (slug ? areas[slug] : undefined);
+      if (typeof directArea?.icon === 'string' && directArea.icon.trim()) {
+        return directArea.icon.trim();
+      }
+      for (const a of Object.values(areas)) {
+        if (!a) continue;
+        const areaId = String(a.area_id || '').toLowerCase();
+        const areaName = String(a.name || '').trim().toLowerCase();
+        if (areaName === lower || areaId === lower || (slug && areaId === slug)) {
+          if (typeof a.icon === 'string' && a.icon.trim()) return a.icon.trim();
+        }
+      }
+    }
+
+    return 'mdi:map-marker';
+  }
+
   private _describe(e: HassEntity): { icon: string; color: string; text: string; sub?: string } {
     const domain = e.entity_id.split('.')[0];
     const dc = String(e.attributes.device_class || '').toLowerCase();
@@ -507,7 +561,7 @@ export class MattePillBar extends LitElement {
 
     if (domain === 'person') {
       return {
-        icon: e.attributes.icon || 'mdi:account',
+        icon: this._resolvePersonLocationIcon(e.state),
         color: 'var(--mm-icon-color)',
         text: name,
         sub: formatPersonLocation(e.state),

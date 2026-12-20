@@ -4,7 +4,6 @@ import {
   accentTextColor,
   ACCENTS,
   ActionConfig,
-  activeCardStyle,
   fireMoreInfo,
   HapticType,
   HomeAssistant,
@@ -672,19 +671,15 @@ export class MatteVacuumCard extends LitElement {
     const amberHex = rgbToHex(AMBER_RGB);
     const redHex = rgbToHex(RED_RGB);
 
-    let cardStyle = "";
     let iconStyle = "";
     let subtitleColor = "";
     if (isCleaning) {
-      cardStyle = activeCardStyle(accentRgb, accentHex);
       iconStyle = `background:${rgba(accentRgb, 0.18)};color:${accentTextColor(accentHex)};box-shadow:0 0 16px ${rgba(accentRgb, 0.4)};--pulse-low:${rgba(accentRgb, 0.28)};--pulse-high:${rgba(accentRgb, 0.65)};`;
       subtitleColor = `color:${accentTextColor(accentHex)};`;
     } else if (isReturning || isPaused) {
-      if (isReturning) cardStyle = activeCardStyle(AMBER_RGB, amberHex);
       iconStyle = `background:${rgba(AMBER_RGB, 0.18)};color:${accentTextColor(amberHex)};box-shadow:0 0 14px ${rgba(AMBER_RGB, 0.35)};`;
       subtitleColor = `color:${accentTextColor(amberHex)};`;
     } else if (isError) {
-      cardStyle = activeCardStyle(RED_RGB, redHex);
       iconStyle = `background:${rgba(RED_RGB, 0.18)};color:${accentTextColor(redHex)};box-shadow:0 0 14px ${rgba(RED_RGB, 0.4)};`;
       subtitleColor = `color:${accentTextColor(redHex)};`;
     }
@@ -840,7 +835,7 @@ export class MatteVacuumCard extends LitElement {
       isUnavailable;
 
     return html`
-      <div class="card ${isUnavailable ? "unavailable" : ""} ${this._feedback.stateClass}" style=${cardStyle}>
+      <div class="card ${isUnavailable ? "unavailable" : ""} ${this._feedback.stateClass}">
         ${this._feedback.renderConfirm()}
         <div
           class="header ${hasHeaderAction ? "interactive" : ""}"

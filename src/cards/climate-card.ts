@@ -3,7 +3,6 @@ import { matteTokens } from "../styles/tokens";
 import {
   accentTextColor,
   ActionConfig,
-  activeCardStyle,
   ColorValue,
   HomeAssistant,
   interpolateRgb,
@@ -851,7 +850,6 @@ export class MatteClimateCard extends LitElement {
       (secMode === "last-changed" || secMode === "last-updated") &&
       secondaryText !== stateFallback;
 
-    const cardStyle = !isOff ? activeCardStyle(modeRgb, modeHex) : "";
     const readOnly = Boolean(this._config.read_only);
     const hasHeaderAction =
       hasAction(this._config.tap_action) ||
@@ -860,7 +858,7 @@ export class MatteClimateCard extends LitElement {
       isUnavailable;
 
     return html`
-      <div class="card ${isUnavailable ? "unavailable" : ""} ${readOnly ? "read-only" : ""} ${this._feedback.stateClass}" style=${cardStyle}>
+      <div class="card ${isUnavailable ? "unavailable" : ""} ${readOnly ? "read-only" : ""} ${this._feedback.stateClass}">
         ${this._feedback.renderConfirm()}
         <div
           class="header ${hasHeaderAction ? "interactive" : ""}"

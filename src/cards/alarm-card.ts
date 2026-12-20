@@ -2,7 +2,6 @@ import { LitElement, html, css, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
   ActionConfig,
-  activeCardStyle,
   fireMoreInfo,
   HomeAssistant,
   rgba,
@@ -814,9 +813,9 @@ export class MatteAlarmCard extends LitElement {
 
     const cardStyle =
       state === 'triggered'
-        ? activeCardStyle(RED_RGB)
+        ? `border-color:${rgba(RED_RGB, 0.55)};box-shadow:0 0 22px ${rgba(RED_RGB, 0.22)};`
         : visual.isArmed && visual.rgb
-          ? activeCardStyle(visual.rgb)
+          ? `border-color:${rgba(visual.rgb, 0.34)};box-shadow:0 0 18px ${rgba(visual.rgb, 0.14)};`
           : '';
 
     const iconStyle = visual.rgb

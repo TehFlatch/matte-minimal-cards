@@ -4,7 +4,6 @@ import {
   accentTextColor,
   ACCENTS,
   ActionConfig,
-  activeCardStyle,
   ColorValue,
   fireMoreInfo,
   HomeAssistant,
@@ -692,7 +691,6 @@ export class MatteWaterHeaterCard extends LitElement {
       (secMode === "last-changed" || secMode === "last-updated") &&
       secondaryText !== stateFallback;
 
-    const cardStyle = !isOff ? activeCardStyle(activeRgb, activeHex) : "";
     const readOnly = Boolean(this._config.read_only);
     const hasHeaderAction =
       hasAction(this._config.tap_action) ||
@@ -701,7 +699,7 @@ export class MatteWaterHeaterCard extends LitElement {
       isUnavailable;
 
     return html`
-      <div class="card ${isUnavailable ? "unavailable" : ""} ${readOnly ? "read-only" : ""} ${this._feedback.stateClass}" style=${cardStyle}>
+      <div class="card ${isUnavailable ? "unavailable" : ""} ${readOnly ? "read-only" : ""} ${this._feedback.stateClass}">
         ${this._feedback.renderConfirm()}
         <div
           class="header ${hasHeaderAction ? "interactive" : ""}"

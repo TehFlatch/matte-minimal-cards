@@ -55,10 +55,17 @@ export interface HassDeviceRegistryEntry {
   area_id?: string | null;
 }
 
+export interface HassAreaRegistryEntry {
+  area_id: string;
+  name: string;
+  icon?: string | null;
+}
+
 export interface HomeAssistant {
   states: Record<string, HassEntity>;
   entities?: Record<string, HassEntityRegistryDisplayEntry>;
   devices?: Record<string, HassDeviceRegistryEntry>;
+  areas?: Record<string, HassAreaRegistryEntry>;
   callService: (domain: string, service: string, data?: Record<string, any>) => Promise<void>;
   callWS: <T = any>(msg: Record<string, any>) => Promise<T>;
 }

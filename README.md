@@ -152,7 +152,7 @@ secondary_info: state  # state | last-changed | last-updated | none
 | `hold_action` / `double_tap_action` | action | `none` (opt-in) | Optional hold and double-tap gesture actions. |
 
 ### Matte Pill Bar (`custom:matte-pill-bar`)
-Wrapping pill bar (`rows: 'auto'`) for sensors, people (showing their formatted area/zone like `Home`, `Away`, or a custom zone beside the name with a neutral icon), scenes, domain-smart conditional active-only alerts with semantic accents, and zero-hiding auto-count pills. Collapses cleanly to zero height when empty (`hide_when_empty: true`).
+Wrapping pill bar (`rows: 'auto'`) for sensors, people (showing the matching Home Assistant zone/area icon beside their name and formatted location like `Home`, `Away`, or a custom zone), scenes, domain-smart conditional active-only alerts with semantic accents, and zero-hiding auto-count pills. Collapses cleanly to zero height when empty (`hide_when_empty: true`).
 
 ```yaml
 type: custom:matte-pill-bar
