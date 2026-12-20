@@ -1,17 +1,343 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
-import { ActionConfig, HassEntity, HomeAssistant } from '../types';
+import {
+  ACCENTS,
+  accentTextColor,
+  ActionConfig,
+  HassEntity,
+  HomeAssistant,
+  parseRgb,
+  rgba,
+  rgbToHex,
+} from '../types';
 import { ActionGestureController, executeAction, hasAction } from '../utils/actions';
 import { ServiceFeedbackController } from '../utils/feedback';
 
+export type CountDomainPreset =
+  | 'light'
+  | 'door'
+  | 'window'
+  | 'lock'
+  | 'climate'
+  | 'cover'
+  | 'media_player'
+  | 'person';
+
+export interface CountPillConfig {
+  name?: string;
+  icon?: string;
+  domain?: string;
+  device_class?: string;
+  entities?: string[];
+  state?: string;
+  color?: string;
+  hide_when_zero?: boolean;
+  tap_action?: ActionConfig;
+}
+
 export interface MattePillBarConfig {
   type: string;
-  entities: string[];
+  entities?: string[];
   active_only_entities?: string[];
+  count_domains?: CountDomainPreset[];
+  count_pills?: CountPillConfig[];
+  exclude_entities?: string[];
+  include_groups?: boolean;
+  hide_when_empty?: boolean;
+  empty_text?: string;
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
   double_tap_action?: ActionConfig;
 }
+
+interface CountPillItem {
+  key: string;
+  icon: string;
+  color: string;
+  text: string;
+  tooltip: string;
+  count: number;
+  highlighted: boolean;
+  firstEntityId?: string;
+  tapAction?: ActionConfig;
+}
+
+const HAZARD_BINARY_CLASSES = new Set([
+  'moisture',
+  'smoke',
+  'gas',
+  'safety',
+  'problem',
+  'tamper',
+  'battery',
+]);
+
+const OPENING_BINARY_CLASSES = new Set([
+  'door',
+  'window',
+  'garage_door',
+  'opening',
+]);
+
+const MOTION_BINARY_CLASSES = new Set([
+  'motion',
+  'occupancy',
+  'presence',
+  'running',
+]);
+
+const ACTIVE_SENSOR_STATES = new Set([
+  'on',
+  'running',
+  'active',
+  'heating',
+  'cooling',
+  'open',
+  'detected',
+]);
+
+function formatPersonLocation(state: string): string {
+  const s = state.trim();
+  if (!s) return 'Unknown';
+  const lower = s.toLowerCase();
+  if (lower === 'home') return 'Home';
+  if (lower === 'not_home') return 'Away';
+  if (lower === 'unknown') return 'Unknown';
+  const cleaned = s.replace(/_/g, ' ');
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+function isEntityActive(e: HassEntity): boolean {
+  const s = String(e.state ?? '').trim().toLowerCase();
+  if (!s || s === 'unavailable' || s === 'unknown') return false;
+  const domain = e.entity_id.split('.')[0];
+  switch (domain) {
+    case 'light':
+    case 'switch':
+    case 'fan':
+    case 'input_boolean':
+    case 'siren':
+    case 'humidifier':
+    case 'binary_sensor':
+      return s === 'on';
+    case 'valve':
+      return s === 'open' || s === 'opening' || s === 'on';
+    case 'lock':
+      return s === 'unlocked' || s === 'unlocking' || s === 'jammed';
+    case 'cover':
+      return s === 'open' || s === 'opening';
+    case 'climate':
+    case 'water_heater':
+      return s !== 'off';
+    case 'media_player':
+      return s === 'playing' || s === 'buffering';
+    case 'vacuum':
+      return s === 'cleaning' || s === 'returning' || s === 'error';
+    case 'alarm_control_panel':
+      return s !== 'disarmed';
+    case 'person':
+      return s === 'home';
+    case 'timer':
+      return s === 'active';
+    case 'sensor': {
+      if (ACTIVE_SENSOR_STATES.has(s)) return true;
+      const n = Number(s);
+      return !Number.isNaN(n) && n > 0;
+    }
+    default:
+      return s === 'on' || s === 'active' || s === 'open' || s === 'running';
+  }
+}
+
+function resolveColorHex(color?: string, fallback = ACCENTS.blue.hex): string {
+  if (color) {
+    const key = color.trim().toLowerCase();
+    if (key in ACCENTS) return ACCENTS[key].hex;
+    return rgbToHex(parseRgb(color, parseRgb(fallback, [96, 165, 250])));
+  }
+  return fallback;
+}
+
+function resolvePillAccent(e: HassEntity): string {
+  const domain = e.entity_id.split('.')[0];
+  const s = String(e.state ?? '').trim().toLowerCase();
+  const dc = String(e.attributes?.device_class ?? '').toLowerCase();
+  const hvacAction = String(e.attributes?.hvac_action ?? '').toLowerCase();
+
+  // Red: security / hazards / errors
+  if (domain === 'lock' && (s === 'unlocked' || s === 'jammed' || s === 'unlocking')) {
+    return ACCENTS.red.hex;
+  }
+  if (domain === 'binary_sensor' && HAZARD_BINARY_CLASSES.has(dc)) {
+    return ACCENTS.red.hex;
+  }
+  if (domain === 'alarm_control_panel' && s === 'triggered') {
+    return ACCENTS.red.hex;
+  }
+  if (domain === 'vacuum' && s === 'error') {
+    return ACCENTS.red.hex;
+  }
+
+  // Amber: lights, heating, openings, armed alarms
+  if (domain === 'light') return ACCENTS.amber.hex;
+  if (domain === 'climate' && (s === 'heat' || hvacAction === 'heating')) {
+    return ACCENTS.amber.hex;
+  }
+  if (domain === 'binary_sensor' && OPENING_BINARY_CLASSES.has(dc)) {
+    return ACCENTS.amber.hex;
+  }
+  if (domain === 'alarm_control_panel') return ACCENTS.amber.hex;
+
+  // Cyan: water heaters, fans, covers, vacuums, motion/occupancy/running
+  if (
+    domain === 'water_heater' ||
+    domain === 'fan' ||
+    domain === 'cover' ||
+    domain === 'vacuum'
+  ) {
+    return ACCENTS.cyan.hex;
+  }
+  if (domain === 'binary_sensor' && MOTION_BINARY_CLASSES.has(dc)) {
+    return ACCENTS.cyan.hex;
+  }
+
+  // Green: people home
+  if (domain === 'person' && s === 'home') return ACCENTS.green.hex;
+
+  // Blue: cooling, media, generic active fallback
+  if (domain === 'climate' && (s === 'cool' || hvacAction === 'cooling')) {
+    return ACCENTS.blue.hex;
+  }
+  if (domain === 'media_player') return ACCENTS.blue.hex;
+  return ACCENTS.blue.hex;
+}
+
+function highlightedPillStyle(hex: string): string {
+  const rgb = parseRgb(hex, [96, 165, 250]);
+  return `background:color-mix(in srgb, ${hex} 16%, var(--mm-bg));border-color:${rgba(rgb, 0.48)};box-shadow:0 0 12px ${rgba(rgb, 0.22)};`;
+}
+
+function getBinarySensorIcon(dc: string): string {
+  switch (dc) {
+    case 'door':
+      return 'mdi:door-open';
+    case 'garage_door':
+      return 'mdi:garage-open';
+    case 'window':
+      return 'mdi:window-open-variant';
+    case 'opening':
+      return 'mdi:door-open';
+    case 'moisture':
+      return 'mdi:water-alert';
+    case 'smoke':
+      return 'mdi:smoke-detector-alert';
+    case 'gas':
+      return 'mdi:gas-cylinder';
+    case 'safety':
+    case 'tamper':
+      return 'mdi:shield-alert';
+    case 'problem':
+      return 'mdi:alert-circle';
+    case 'battery':
+      return 'mdi:battery-alert';
+    case 'motion':
+      return 'mdi:motion-sensor';
+    case 'occupancy':
+    case 'presence':
+      return 'mdi:home-account';
+    case 'running':
+      return 'mdi:play-circle-outline';
+    default:
+      return 'mdi:circle-medium';
+  }
+}
+
+interface CountPresetDef {
+  label: string;
+  singular: string;
+  plural: string;
+  icon: string;
+  color: string;
+  match: (e: HassEntity) => boolean;
+}
+
+const COUNT_DOMAIN_PRESETS: Record<CountDomainPreset, CountPresetDef> = {
+  light: {
+    label: 'Lights On',
+    singular: 'Light',
+    plural: 'Lights',
+    icon: 'mdi:lightbulb-group',
+    color: ACCENTS.amber.hex,
+    match: (e) => e.entity_id.startsWith('light.') && e.state === 'on',
+  },
+  door: {
+    label: 'Doors Open',
+    singular: 'Door',
+    plural: 'Doors',
+    icon: 'mdi:door-open',
+    color: ACCENTS.amber.hex,
+    match: (e) =>
+      e.entity_id.startsWith('binary_sensor.') &&
+      ['door', 'garage_door', 'opening'].includes(
+        String(e.attributes?.device_class || '').toLowerCase(),
+      ) &&
+      e.state === 'on',
+  },
+  window: {
+    label: 'Windows Open',
+    singular: 'Window',
+    plural: 'Windows',
+    icon: 'mdi:window-open-variant',
+    color: ACCENTS.amber.hex,
+    match: (e) =>
+      e.entity_id.startsWith('binary_sensor.') &&
+      String(e.attributes?.device_class || '').toLowerCase() === 'window' &&
+      e.state === 'on',
+  },
+  lock: {
+    label: 'Locks Unlocked',
+    singular: 'Unlocked',
+    plural: 'Unlocked',
+    icon: 'mdi:lock-open-variant',
+    color: ACCENTS.red.hex,
+    match: (e) =>
+      e.entity_id.startsWith('lock.') &&
+      ['unlocked', 'jammed', 'unlocking'].includes(String(e.state).toLowerCase()),
+  },
+  climate: {
+    label: 'Climate Active',
+    singular: 'Climate',
+    plural: 'Climate',
+    icon: 'mdi:thermostat',
+    color: ACCENTS.amber.hex,
+    match: (e) => e.entity_id.startsWith('climate.') && isEntityActive(e),
+  },
+  cover: {
+    label: 'Covers Open',
+    singular: 'Open',
+    plural: 'Open',
+    icon: 'mdi:blinds-open',
+    color: ACCENTS.cyan.hex,
+    match: (e) => e.entity_id.startsWith('cover.') && isEntityActive(e),
+  },
+  media_player: {
+    label: 'Media Playing',
+    singular: 'Playing',
+    plural: 'Playing',
+    icon: 'mdi:play-circle-outline',
+    color: ACCENTS.blue.hex,
+    match: (e) => e.entity_id.startsWith('media_player.') && isEntityActive(e),
+  },
+  person: {
+    label: 'People Home',
+    singular: 'Home',
+    plural: 'Home',
+    icon: 'mdi:account-group',
+    color: ACCENTS.green.hex,
+    match: (e) =>
+      e.entity_id.startsWith('person.') && String(e.state).toLowerCase() === 'home',
+  },
+};
 
 export class MattePillBar extends LitElement {
   static properties = {
@@ -22,12 +348,14 @@ export class MattePillBar extends LitElement {
   declare hass: HomeAssistant;
   declare private _config: MattePillBarConfig;
   private _gestures = new Map<string, ActionGestureController>();
+  private _countMeta = new Map<string, { tapAction?: ActionConfig; entityId?: string }>();
   private _feedback = new ServiceFeedbackController(this);
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gestures.forEach((g) => g.clear());
     this._gestures.clear();
+    this._countMeta.clear();
     this._feedback.clear();
   }
 
@@ -37,23 +365,23 @@ export class MattePillBar extends LitElement {
       :host {
         height: auto;
       }
+      :host([hidden]) {
+        display: none !important;
+      }
       .row {
         display: flex;
         align-items: center;
-        flex-wrap: nowrap;
+        flex-wrap: wrap;
         gap: 8px;
-        overflow-x: auto;
-        scrollbar-width: none;
         padding: 2px 0;
-      }
-      .row::-webkit-scrollbar {
-        display: none;
       }
       .pill {
         display: inline-flex;
         align-items: center;
         gap: 6px;
         height: 36px;
+        max-width: 100%;
+        box-sizing: border-box;
         padding: 0 13px;
         border-radius: var(--mm-radius-pill);
         background: var(--mm-bg);
@@ -85,15 +413,24 @@ export class MattePillBar extends LitElement {
         box-shadow: 0 0 0 2px var(--mm-border);
       }
       .pill ha-icon {
+        flex-shrink: 0;
         transition:
           color var(--mm-dur) var(--mm-ease),
           filter var(--mm-dur-glow) var(--mm-ease);
       }
+      .pill-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .pill-sub {
+        color: var(--mm-muted);
+        font-weight: 400;
+      }
       .pill.highlight {
-        background: rgba(59, 130, 246, 0.2);
-        border-color: rgba(96, 165, 250, 0.65);
+        background: color-mix(in srgb, #60a5fa 16%, var(--mm-bg));
+        border-color: rgba(96, 165, 250, 0.48);
         color: var(--mm-text);
-        box-shadow: 0 0 12px rgba(96, 165, 250, 0.28);
+        box-shadow: 0 0 12px rgba(96, 165, 250, 0.22);
       }
     `,
   ];
@@ -103,11 +440,15 @@ export class MattePillBar extends LitElement {
       ...config,
       entities: config.entities ?? [],
       active_only_entities: config.active_only_entities ?? [],
+      count_domains: config.count_domains ?? [],
+      count_pills: config.count_pills ?? [],
+      exclude_entities: config.exclude_entities ?? [],
+      hide_when_empty: config.hide_when_empty ?? true,
     };
   }
 
   getGridOptions() {
-    return { columns: 12, rows: 1, min_columns: 6, min_rows: 1 };
+    return { columns: 12, rows: 'auto' as const, min_columns: 6 };
   }
 
   static getStubConfig(): MattePillBarConfig {
@@ -122,6 +463,21 @@ export class MattePillBar extends LitElement {
       schema: [
         { name: 'entities', selector: { entity: { multiple: true } } },
         { name: 'active_only_entities', selector: { entity: { multiple: true } } },
+        {
+          name: 'count_domains',
+          selector: {
+            select: {
+              multiple: true,
+              mode: 'dropdown',
+              options: (Object.keys(COUNT_DOMAIN_PRESETS) as CountDomainPreset[]).map(
+                (key) => ({ value: key, label: COUNT_DOMAIN_PRESETS[key].label }),
+              ),
+            },
+          },
+        },
+        { name: 'exclude_entities', selector: { entity: { multiple: true } } },
+        { name: 'hide_when_empty', selector: { boolean: {} } },
+        { name: 'empty_text', selector: { text: {} } },
         { name: 'tap_action', selector: { ui_action: {} } },
         { name: 'hold_action', selector: { ui_action: {} } },
         { name: 'double_tap_action', selector: { ui_action: {} } },
@@ -129,7 +485,11 @@ export class MattePillBar extends LitElement {
       computeLabel: (s: { name: string }) => {
         const labels: Record<string, string> = {
           entities: 'Always-Visible Pills (Sensors, People, Locks, Scenes)',
-          active_only_entities: 'Conditional Pills (only shown when active/on)',
+          active_only_entities: 'Conditional Pills (shown only when active)',
+          count_domains: 'Auto-Count Pills (hidden when 0)',
+          exclude_entities: 'Exclude from Auto-Count',
+          hide_when_empty: 'Hide Bar When Empty',
+          empty_text: 'Empty-State Text (when Hide When Empty is off)',
           tap_action: 'Tap Action',
           hold_action: 'Hold Action',
           double_tap_action: 'Double Tap Action',
@@ -139,30 +499,32 @@ export class MattePillBar extends LitElement {
     };
   }
 
-  private _describe(e: HassEntity): { icon: string; color: string; text: string } {
+  private _describe(e: HassEntity): { icon: string; color: string; text: string; sub?: string } {
     const domain = e.entity_id.split('.')[0];
-    const dc = e.attributes.device_class;
+    const dc = String(e.attributes.device_class || '').toLowerCase();
     const name = e.attributes.friendly_name || e.entity_id;
+    const active = isEntityActive(e);
 
     if (domain === 'person') {
       return {
-        icon: 'mdi:account',
-        color: e.state === 'home' ? '#34D399' : 'var(--mm-subtle)',
+        icon: e.attributes.icon || 'mdi:account',
+        color: 'var(--mm-icon-color)',
         text: name,
+        sub: formatPersonLocation(e.state),
       };
     }
     if (domain === 'lock') {
       const locked = e.state === 'locked';
       return {
         icon: locked ? 'mdi:lock' : 'mdi:lock-open-variant',
-        color: locked ? '#34D399' : '#F87171',
+        color: locked ? ACCENTS.green.hex : ACCENTS.red.hex,
         text: locked ? 'Locked' : 'Unlocked',
       };
     }
     if (domain === 'scene') {
       return {
         icon: e.attributes.icon || 'mdi:palette',
-        color: name.toLowerCase().includes('blue') ? '#60A5FA' : '#F59E0B',
+        color: name.toLowerCase().includes('blue') ? ACCENTS.blue.hex : ACCENTS.amber.hex,
         text: name,
       };
     }
@@ -170,25 +532,181 @@ export class MattePillBar extends LitElement {
       const num = Number(e.state);
       const unit = e.attributes.unit_of_measurement || '';
       if (dc === 'temperature') {
-        return { icon: 'mdi:thermometer', color: '#F59E0B', text: `${Number.isNaN(num) ? e.state : num.toFixed(1)}${unit}` };
+        return {
+          icon: 'mdi:thermometer',
+          color: ACCENTS.amber.hex,
+          text: `${Number.isNaN(num) ? e.state : num.toFixed(1)}${unit}`,
+        };
       }
       if (dc === 'humidity') {
-        return { icon: 'mdi:water', color: '#60A5FA', text: `${Number.isNaN(num) ? e.state : Math.round(num)}${unit}` };
+        return {
+          icon: 'mdi:water',
+          color: ACCENTS.blue.hex,
+          text: `${Number.isNaN(num) ? e.state : Math.round(num)}${unit}`,
+        };
       }
       if (dc === 'carbon_dioxide' || e.entity_id.includes('co2')) {
-        const col = num < 800 ? '#34D399' : num < 1200 ? '#F59E0B' : '#F87171';
+        const col = num < 800 ? ACCENTS.green.hex : num < 1200 ? ACCENTS.amber.hex : ACCENTS.red.hex;
         return { icon: 'mdi:molecule-co2', color: col, text: `CO₂ ${Math.round(num)} ppm` };
       }
       if (e.entity_id.includes('tvoc')) {
         return { icon: 'mdi:weather-windy', color: '#2DD4BF', text: `TVOC ${Math.round(num)}` };
       }
-      return { icon: e.attributes.icon || 'mdi:gauge', color: 'var(--mm-icon-color)', text: `${e.state} ${unit}`.trim() };
+      return {
+        icon: e.attributes.icon || 'mdi:gauge',
+        color: 'var(--mm-icon-color)',
+        text: `${e.state} ${unit}`.trim(),
+      };
+    }
+    if (domain === 'binary_sensor') {
+      return {
+        icon: e.attributes.icon || getBinarySensorIcon(dc),
+        color: active ? resolvePillAccent(e) : 'var(--mm-icon-color)',
+        text: name,
+      };
+    }
+    if (domain === 'climate') {
+      return {
+        icon: e.attributes.icon || 'mdi:thermostat',
+        color: active ? resolvePillAccent(e) : 'var(--mm-icon-color)',
+        text: name,
+      };
+    }
+    if (domain === 'water_heater') {
+      return {
+        icon: e.attributes.icon || 'mdi:water-boiler',
+        color: active ? resolvePillAccent(e) : 'var(--mm-icon-color)',
+        text: name,
+      };
+    }
+    if (domain === 'cover') {
+      return {
+        icon: e.attributes.icon || (active ? 'mdi:blinds-open' : 'mdi:blinds'),
+        color: active ? resolvePillAccent(e) : 'var(--mm-icon-color)',
+        text: name,
+      };
+    }
+    if (domain === 'media_player') {
+      return {
+        icon: e.attributes.icon || (active ? 'mdi:play-circle-outline' : 'mdi:television'),
+        color: active ? resolvePillAccent(e) : 'var(--mm-icon-color)',
+        text: name,
+      };
+    }
+    if (domain === 'alarm_control_panel') {
+      return {
+        icon: e.attributes.icon || (active ? 'mdi:shield-alert' : 'mdi:shield-check'),
+        color: active ? resolvePillAccent(e) : ACCENTS.green.hex,
+        text: name,
+      };
+    }
+    if (domain === 'vacuum') {
+      return {
+        icon: e.attributes.icon || 'mdi:robot-vacuum',
+        color: active ? resolvePillAccent(e) : 'var(--mm-icon-color)',
+        text: name,
+      };
     }
     return {
       icon: e.attributes.icon || 'mdi:circle-medium',
-      color: e.state === 'on' ? '#60A5FA' : 'var(--mm-icon-color)',
+      color: active ? resolvePillAccent(e) : 'var(--mm-icon-color)',
       text: name,
     };
+  }
+
+  private _getAllScannableEntities(): HassEntity[] {
+    const excluded = new Set(this._config.exclude_entities ?? []);
+    const includeGroups = this._config.include_groups === true;
+    return Object.values(this.hass.states).filter((e) => {
+      if (!e || excluded.has(e.entity_id)) return false;
+      if (!includeGroups && Array.isArray(e.attributes?.entity_id)) return false;
+      return true;
+    });
+  }
+
+  private _collectCountPills(): CountPillItem[] {
+    const items: CountPillItem[] = [];
+    const scannable = this._getAllScannableEntities();
+
+    for (const presetKey of this._config.count_domains ?? []) {
+      const preset = COUNT_DOMAIN_PRESETS[presetKey];
+      if (!preset) continue;
+      const matches = scannable.filter((e) => preset.match(e));
+      if (matches.length === 0) continue;
+
+      const count = matches.length;
+      const text = `${count} ${count === 1 ? preset.singular : preset.plural}`;
+      const names = matches.map((m) => m.attributes.friendly_name || m.entity_id).join(', ');
+      let color = preset.color;
+      if (
+        presetKey === 'climate' &&
+        matches.every(
+          (m) =>
+            String(m.state).toLowerCase() === 'cool' ||
+            String(m.attributes?.hvac_action || '').toLowerCase() === 'cooling',
+        )
+      ) {
+        color = ACCENTS.blue.hex;
+      }
+
+      items.push({
+        key: `preset:${presetKey}`,
+        icon: preset.icon,
+        color,
+        text,
+        tooltip: `${text}: ${names}`,
+        count,
+        highlighted: true,
+        firstEntityId: matches[0]?.entity_id,
+      });
+    }
+
+    (this._config.count_pills ?? []).forEach((cfg, idx) => {
+      let pool: HassEntity[];
+      if (cfg.entities && cfg.entities.length > 0) {
+        pool = cfg.entities
+          .map((id) => this.hass.states[id])
+          .filter((e): e is HassEntity => Boolean(e));
+      } else {
+        const domainFilter = cfg.domain?.trim().toLowerCase();
+        const dcFilter = cfg.device_class?.trim().toLowerCase();
+        pool = scannable.filter((e) => {
+          if (domainFilter && e.entity_id.split('.')[0] !== domainFilter) return false;
+          if (dcFilter && String(e.attributes?.device_class || '').toLowerCase() !== dcFilter) {
+            return false;
+          }
+          return true;
+        });
+      }
+
+      const targetState = cfg.state !== undefined ? String(cfg.state).trim().toLowerCase() : undefined;
+      const matches = pool.filter((e) =>
+        targetState !== undefined
+          ? String(e.state ?? '').trim().toLowerCase() === targetState
+          : isEntityActive(e),
+      );
+
+      if (matches.length === 0 && cfg.hide_when_zero !== false) return;
+
+      const count = matches.length;
+      const text = cfg.name ? `${count} ${cfg.name}` : `${count} Active`;
+      const names = matches.map((m) => m.attributes.friendly_name || m.entity_id).join(', ');
+      const fallbackColor = matches.length > 0 ? resolvePillAccent(matches[0]) : ACCENTS.blue.hex;
+
+      items.push({
+        key: `custom:${idx}`,
+        icon: cfg.icon || 'mdi:counter',
+        color: resolveColorHex(cfg.color, fallbackColor),
+        text,
+        tooltip: matches.length > 0 ? `${text}: ${names}` : text,
+        count,
+        highlighted: count > 0,
+        firstEntityId: matches[0]?.entity_id,
+        tapAction: cfg.tap_action,
+      });
+    });
+
+    return items;
   }
 
   private _getGesture(entityId: string): ActionGestureController {
@@ -243,7 +761,68 @@ export class MattePillBar extends LitElement {
     return g;
   }
 
-  private _renderPill(e: HassEntity, cls: string, icon: string, iconColor: string, text: string) {
+  private _getCountGesture(item: CountPillItem): ActionGestureController {
+    const mapKey = `count:${item.key}`;
+    this._countMeta.set(mapKey, { tapAction: item.tapAction, entityId: item.firstEntityId });
+    let g = this._gestures.get(mapKey);
+    if (!g) {
+      g = new ActionGestureController({
+        onTap: () => {
+          if (!this.hass || !this._config) return;
+          const meta = this._countMeta.get(mapKey);
+          const tap = meta?.tapAction ?? this._config.tap_action;
+          if (!hasAction(tap)) return;
+          executeAction(
+            this,
+            this.hass,
+            tap,
+            meta?.entityId,
+            'light',
+            this._feedback.actionCallbacks,
+          );
+        },
+        onHold: () => {
+          if (!this.hass || !this._config || !hasAction(this._config.hold_action)) return;
+          const meta = this._countMeta.get(mapKey);
+          executeAction(
+            this,
+            this.hass,
+            this._config.hold_action,
+            meta?.entityId,
+            'light',
+            this._feedback.actionCallbacks,
+          );
+        },
+        onDoubleTap: () => {
+          if (!this.hass || !this._config || !hasAction(this._config.double_tap_action)) return;
+          const meta = this._countMeta.get(mapKey);
+          executeAction(
+            this,
+            this.hass,
+            this._config.double_tap_action,
+            meta?.entityId,
+            'light',
+            this._feedback.actionCallbacks,
+          );
+        },
+        hasTap: () => hasAction(this._countMeta.get(mapKey)?.tapAction ?? this._config?.tap_action),
+        hasHold: () => hasAction(this._config?.hold_action),
+        hasDoubleTap: () => hasAction(this._config?.double_tap_action),
+      });
+      this._gestures.set(mapKey, g);
+    }
+    return g;
+  }
+
+  private _renderPill(
+    e: HassEntity,
+    cls: string,
+    icon: string,
+    iconColor: string,
+    text: string,
+    sub?: string,
+    pillStyle?: string,
+  ) {
     const g = this._getGesture(e.entity_id);
     const isUnavailable = e.state === 'unavailable';
     const interactive =
@@ -251,13 +830,20 @@ export class MattePillBar extends LitElement {
       hasAction(this._config.hold_action) ||
       hasAction(this._config.double_tap_action) ||
       isUnavailable;
+    const friendly = e.attributes.friendly_name || e.entity_id;
+    const label = sub
+      ? `${friendly}: ${sub}`
+      : text === friendly
+        ? friendly
+        : `${friendly}: ${text}`;
     return html`
       <div
         class="${cls} ${interactive ? 'interactive' : ''}"
+        style=${pillStyle ?? nothing}
         role=${interactive ? 'button' : nothing}
         tabindex=${interactive ? '0' : nothing}
-        aria-label=${`${e.attributes.friendly_name || e.entity_id}: ${text}`}
-        title=${`${e.attributes.friendly_name || e.entity_id}: ${text}`}
+        aria-label=${label}
+        title=${label}
         @pointerdown=${g.onPointerDown}
         @pointermove=${g.onPointerMove}
         @pointercancel=${g.onPointerCancel}
@@ -267,7 +853,39 @@ export class MattePillBar extends LitElement {
         @keydown=${g.onKeyDown}
       >
         <ha-icon .icon=${icon} style="color:${iconColor};"></ha-icon>
-        <span>${text}</span>
+        <span class="pill-text">${text}${sub ? html`<span class="pill-sub"> · ${sub}</span>` : nothing}</span>
+      </div>
+    `;
+  }
+
+  private _renderCountPill(item: CountPillItem) {
+    const g = this._getCountGesture(item);
+    const effectiveTap = item.tapAction ?? this._config.tap_action;
+    const interactive =
+      hasAction(effectiveTap) ||
+      hasAction(this._config.hold_action) ||
+      hasAction(this._config.double_tap_action);
+    const pillStyle = item.highlighted ? highlightedPillStyle(item.color) : nothing;
+    const iconColor = item.highlighted ? accentTextColor(item.color) : 'var(--mm-icon-color)';
+
+    return html`
+      <div
+        class="pill ${item.highlighted ? 'highlight' : ''} ${interactive ? 'interactive' : ''}"
+        style=${pillStyle}
+        role=${interactive ? 'button' : nothing}
+        tabindex=${interactive ? '0' : nothing}
+        aria-label=${item.tooltip}
+        title=${item.tooltip}
+        @pointerdown=${g.onPointerDown}
+        @pointermove=${g.onPointerMove}
+        @pointercancel=${g.onPointerCancel}
+        @pointerup=${g.onPointerUp}
+        @click=${g.onClick}
+        @contextmenu=${g.onContextMenu}
+        @keydown=${g.onKeyDown}
+      >
+        <ha-icon .icon=${item.icon} style="color:${iconColor};"></ha-icon>
+        <span class="pill-text">${item.text}</span>
       </div>
     `;
   }
@@ -279,16 +897,39 @@ export class MattePillBar extends LitElement {
       .map((id) => this.hass.states[id])
       .filter((e): e is HassEntity => Boolean(e));
 
+    const countPills = this._collectCountPills();
+
     const activeOnly = (this._config.active_only_entities || [])
       .map((id) => this.hass.states[id])
-      .filter((e): e is HassEntity => Boolean(e && e.state === 'on'));
+      .filter((e): e is HassEntity => Boolean(e && isEntityActive(e)));
+
+    const totalPills = regular.length + countPills.length + activeOnly.length;
+
+    if (totalPills === 0) {
+      if (this._config.hide_when_empty !== false) {
+        this.toggleAttribute('hidden', true);
+        return html``;
+      }
+      this.toggleAttribute('hidden', false);
+      const emptyLabel = this._config.empty_text || 'All clear';
+      return html`
+        <div class="row">
+          <div class="pill" aria-label=${emptyLabel} title=${emptyLabel}>
+            <ha-icon icon="mdi:check-circle-outline" style="color:${ACCENTS.green.hex};"></ha-icon>
+            <span class="pill-text">${emptyLabel}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    this.toggleAttribute('hidden', false);
 
     return html`
       <div class="row ${this._feedback.stateClass}" style="position:relative;">
         ${this._feedback.renderConfirm()}
         ${regular.map((e) => {
           const isUnavailable = e.state === 'unavailable';
-          const d = isUnavailable
+          const d: { icon: string; color: string; text: string; sub?: string } = isUnavailable
             ? {
                 icon: e.attributes.icon || 'mdi:alert-circle-outline',
                 color: 'var(--mm-subtle)',
@@ -301,11 +942,22 @@ export class MattePillBar extends LitElement {
             d.icon,
             d.color,
             d.text,
+            d.sub,
           );
         })}
+        ${countPills.map((item) => this._renderCountPill(item))}
         ${activeOnly.map((e) => {
           const d = this._describe(e);
-          return this._renderPill(e, 'pill highlight', d.icon, '#60A5FA', d.text);
+          const accent = resolvePillAccent(e);
+          return this._renderPill(
+            e,
+            'pill highlight',
+            d.icon,
+            accentTextColor(accent),
+            d.text,
+            d.sub,
+            highlightedPillStyle(accent),
+          );
         })}
       </div>
     `;

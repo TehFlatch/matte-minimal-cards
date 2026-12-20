@@ -19,6 +19,7 @@ import { ServiceFeedbackController } from '../utils/feedback';
 export interface RoomBadgeConfig {
   entity: string;
   icon?: string;
+  show_when_inactive?: boolean;
 }
 
 export type RoomBadgeEntry = string | RoomBadgeConfig;
@@ -34,6 +35,7 @@ export interface MatteRoomCardConfig {
   status_entity?: string;
   badges?: RoomBadgeEntry[];
   include_badges_in_status?: boolean;
+  active_only_badges?: boolean;
   secondary_info?: SecondaryInfoMode;
   icon_tap_action?: ActionConfig;
   tap_action?: ActionConfig;
@@ -50,7 +52,10 @@ function normalizeBadge(entry: RoomBadgeEntry): RoomBadgeConfig | null {
     const entity = entry.entity.trim();
     if (!entity) return null;
     const icon = typeof entry.icon === 'string' ? entry.icon.trim() : '';
-    return icon ? { entity, icon } : { entity };
+    const out: RoomBadgeConfig = { entity };
+    if (icon) out.icon = icon;
+    if (entry.show_when_inactive === true) out.show_when_inactive = true;
+    return out;
   }
   return null;
 }
@@ -58,7 +63,14 @@ function normalizeBadge(entry: RoomBadgeEntry): RoomBadgeConfig | null {
 function serializeBadge(badge: RoomBadgeConfig): RoomBadgeEntry {
   const entity = badge.entity.trim();
   const icon = badge.icon?.trim();
-  return icon ? { entity, icon } : entity;
+  if (icon || badge.show_when_inactive === true) {
+    return {
+      entity,
+      ...(icon ? { icon } : {}),
+      ...(badge.show_when_inactive === true ? { show_when_inactive: true } : {}),
+    };
+  }
+  return entity;
 }
 
 const HAZARD_BINARY_CLASSES = new Set([
@@ -482,16 +494,27 @@ export class MatteRoomCard extends LitElement {
       .filter((b): b is RoomBadgeConfig => Boolean(b));
     if (badges.length === 0) return '';
 
+    const evaluated = badges.map((badge) => {
+      const ent: HassEntity | undefined = this.hass.states[badge.entity];
+      const s = ent?.state ?? 'unavailable';
+      const visual = this._describeEntityStatus(badge.entity);
+      const isUnavailable = !ent || !visual || visual.unavailable;
+      const isActive = !isUnavailable && visual.active;
+      return { badge, ent, s, visual, isUnavailable, isActive };
+    });
+
+    const visible =
+      this._config.active_only_badges === true
+        ? evaluated.filter((item) => item.isActive || item.badge.show_when_inactive === true)
+        : evaluated;
+
+    if (visible.length === 0) return '';
+
     return html`
       <div class="badges-row">
-        ${badges.map((badge) => {
-          const ent: HassEntity | undefined = this.hass.states[badge.entity];
-          const s = ent?.state ?? 'unavailable';
-          const visual = this._describeEntityStatus(badge.entity);
-          const isUnavailable = !ent || !visual || visual.unavailable;
-          const isActive = !isUnavailable && visual.active;
+        ${visible.map(({ badge, ent, s, visual, isUnavailable, isActive }) => {
           const icon = badge.icon || ent?.attributes.icon || getDomainFallbackIcon(badge.entity, s);
-          const style = isActive && visual.color
+          const style = isActive && visual?.color
             ? `background:${visual.bg};color:${visual.color};border-color:${visual.border};box-shadow:0 0 10px ${visual.bg};`
             : '';
           const title = ent?.attributes.friendly_name
@@ -850,6 +873,7 @@ const EDITOR_LABELS: Record<string, string> = {
   humidity_entity: 'Humidity Sensor',
   status_entity: 'Status Entity',
   include_badges_in_status: 'Include Secondary Entities in Status Pill',
+  active_only_badges: 'Only show active mini badges',
   entity: 'Entity',
   secondary_info: 'Secondary Info',
   icon_tap_action: 'Icon Tap Action',
@@ -907,6 +931,7 @@ const BADGE_ROW_SCHEMA = [
 
 const BOTTOM_KEYS: Array<keyof MatteRoomCardConfig> = [
   'include_badges_in_status',
+  'active_only_badges',
   'secondary_info',
   'icon_tap_action',
   'tap_action',
@@ -916,6 +941,7 @@ const BOTTOM_KEYS: Array<keyof MatteRoomCardConfig> = [
 
 const BOTTOM_SCHEMA = [
   { name: 'include_badges_in_status', selector: { boolean: {} } },
+  { name: 'active_only_badges', selector: { boolean: {} } },
   {
     name: 'secondary_info',
     selector: {
@@ -1087,6 +1113,8 @@ export class MatteRoomCardEditor extends LitElement {
     for (const k of keys) {
       if (k === 'include_badges_in_status' && this._config[k] === undefined) {
         out[k] = true;
+      } else if (k === 'active_only_badges' && this._config[k] === undefined) {
+        out[k] = false;
       } else if (this._config[k] !== undefined) {
         out[k] = this._config[k];
       }
@@ -1120,7 +1148,11 @@ export class MatteRoomCardEditor extends LitElement {
     if (!entity) {
       badges.splice(index, 1);
     } else {
-      badges[index] = icon ? { entity, icon } : { entity };
+      const keepInactive = badges[index]?.show_when_inactive === true;
+      const updated: RoomBadgeConfig = { entity };
+      if (icon) updated.icon = icon;
+      if (keepInactive) updated.show_when_inactive = true;
+      badges[index] = updated;
     }
     this._emitBadges(badges);
   }
