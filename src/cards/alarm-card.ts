@@ -2,6 +2,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
   ActionConfig,
+  activeCardStyle,
   fireMoreInfo,
   HomeAssistant,
   rgba,
@@ -447,7 +448,7 @@ export class MatteAlarmCard extends LitElement {
         justify-content: center;
         gap: 5px;
         padding: 10px 6px;
-        border-radius: 12px;
+        border-radius: var(--mm-radius-btn);
         background: var(--mm-bg-inner);
         border: 1px solid var(--mm-border);
         color: var(--mm-muted);
@@ -479,7 +480,7 @@ export class MatteAlarmCard extends LitElement {
         flex-direction: column;
         gap: 10px;
         padding: 12px;
-        border-radius: 14px;
+        border-radius: var(--mm-radius-tile);
         background: color-mix(in srgb, var(--mm-bg-inner) 72%, var(--mm-bg));
         border: 1px solid var(--mm-border);
         transition:
@@ -536,7 +537,7 @@ export class MatteAlarmCard extends LitElement {
       }
       .key-btn {
         height: 40px;
-        border-radius: 11px;
+        border-radius: var(--mm-radius-btn);
         background: var(--mm-bg-inner);
         border: 1px solid var(--mm-border);
         color: var(--mm-text);
@@ -813,9 +814,9 @@ export class MatteAlarmCard extends LitElement {
 
     const cardStyle =
       state === 'triggered'
-        ? `border-color:${rgba(RED_RGB, 0.55)};box-shadow:0 0 22px ${rgba(RED_RGB, 0.22)};`
+        ? activeCardStyle(RED_RGB)
         : visual.isArmed && visual.rgb
-          ? `border-color:${rgba(visual.rgb, 0.34)};box-shadow:0 0 18px ${rgba(visual.rgb, 0.14)};`
+          ? activeCardStyle(visual.rgb)
           : '';
 
     const iconStyle = visual.rgb

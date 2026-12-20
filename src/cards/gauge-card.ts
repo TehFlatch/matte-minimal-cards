@@ -1,6 +1,7 @@
 import { LitElement, html, svg, css, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
+  accentTextColor,
   ACCENTS,
   ActionConfig,
   HomeAssistant,
@@ -200,7 +201,7 @@ export class MatteGaugeCard extends LitElement {
         min-width: 0;
       }
       .name {
-        font-size: 15px;
+        font-size: var(--mm-title-size);
         font-weight: 600;
         color: var(--mm-text);
         white-space: nowrap;
@@ -226,6 +227,7 @@ export class MatteGaugeCard extends LitElement {
         font-size: 24px;
         font-weight: 700;
         line-height: 1;
+        letter-spacing: var(--mm-display-tracking);
         color: var(--mm-text);
         transition: color var(--mm-dur) var(--mm-ease);
       }
@@ -314,6 +316,7 @@ export class MatteGaugeCard extends LitElement {
         font-size: 28px;
         font-weight: 700;
         line-height: 1;
+        letter-spacing: var(--mm-display-tracking);
         color: var(--mm-text);
         transition: color var(--mm-dur) var(--mm-ease);
       }
@@ -550,7 +553,7 @@ export class MatteGaugeCard extends LitElement {
                     : html`
                         <span
                           class="bar-value"
-                          style="color:${activeColor.hex};"
+                          style="color:${accentTextColor(activeColor.hex)};"
                           >${entity.state}</span
                         >
                         ${displayUnit

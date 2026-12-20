@@ -1,10 +1,13 @@
 import { LitElement, html, css, nothing } from "lit";
 import { matteTokens } from "../styles/tokens";
 import {
+  accentTextColor,
   ACCENTS,
   ActionConfig,
+  activeCardStyle,
   fireMoreInfo,
   HomeAssistant,
+  parseRgb,
   SecondaryInfoMode,
 } from "../types";
 import {
@@ -190,7 +193,7 @@ export class MatteApplianceCard extends LitElement {
         min-width: 0;
       }
       .name {
-        font-size: 16px;
+        font-size: var(--mm-title-size);
         font-weight: 600;
         color: var(--mm-text);
         white-space: nowrap;
@@ -211,6 +214,8 @@ export class MatteApplianceCard extends LitElement {
         font-size: 22px;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
+        letter-spacing: var(--mm-display-tracking);
+        line-height: 1;
         transition: color var(--mm-dur) var(--mm-ease);
       }
       .track {
@@ -411,8 +416,16 @@ export class MatteApplianceCard extends LitElement {
       hasAction(this._config.double_tap_action) ||
       isUnavailable;
 
+    const isAlert =
+      severity?.level === "warning" || severity?.level === "critical";
+    const cardStyle =
+      running || isAlert
+        ? activeCardStyle(parseRgb(accent.hex, [96, 165, 250]), accent.hex)
+        : "";
+    const accentText = accentTextColor(accent.hex);
+
     return html`
-      <div class="card ${isUnavailable ? "unavailable" : ""} ${this._feedback.stateClass}">
+      <div class="card ${isUnavailable ? "unavailable" : ""} ${this._feedback.stateClass}" style=${cardStyle}>
         ${this._feedback.renderConfirm()}
         <div
           class="top ${isInteractive ? "interactive" : ""}"
@@ -441,7 +454,7 @@ export class MatteApplianceCard extends LitElement {
             ${secondaryText
               ? html`<div class="sub">
                   ${useDefaultRunningHtml
-                    ? html`<span style="color:${accent.hex};font-weight:500;"
+                    ? html`<span style="color:${accentText};font-weight:500;"
                           >${phase}</span
                         >${mins ? ` · ${mins} min left` : ""}`
                     : secondaryText}
@@ -449,7 +462,7 @@ export class MatteApplianceCard extends LitElement {
               : ""}
           </div>
           ${showBar
-            ? html`<div class="pct" style="color:${accent.hex};">${pct}%</div>`
+            ? html`<div class="pct" style="color:${accentText};">${pct}%</div>`
             : ""}
         </div>
 

@@ -15,6 +15,13 @@ export const matteTokens = css`
     --mm-dur-fast: 0.18s;
     --mm-dur: 0.35s;
     --mm-dur-glow: 0.45s;
+    --mm-radius-card: 18px;
+    --mm-radius-tile: 12px;
+    --mm-radius-btn: 10px;
+    --mm-radius-pill: 999px;
+    --mm-title-size: 15px;
+    --mm-sub-size: 13px;
+    --mm-display-tracking: -0.025em;
     --mm-focus-ring: 0 0 0 2px color-mix(in srgb, var(--mm-text) 38%, transparent);
     --mm-error: #f87171;
     display: block;

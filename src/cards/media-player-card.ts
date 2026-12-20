@@ -1,14 +1,17 @@
 import { LitElement, html, css, nothing, PropertyValues } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
+  accentTextColor,
   ACCENTS,
   ActionConfig,
+  activeCardStyle,
   HapticType,
   HomeAssistant,
   parseRgb,
   rgba,
   rgbToHex,
   SecondaryInfoMode,
+  sliderThumbPos,
 } from '../types';
 import {
   ActionGestureController,
@@ -262,7 +265,7 @@ export class MatteMediaPlayerCard extends LitElement {
         appearance: none;
         font-family: inherit;
         height: 38px;
-        border-radius: 12px;
+        border-radius: var(--mm-radius-btn);
         padding: 0 10px;
         display: flex;
         align-items: center;
@@ -296,8 +299,19 @@ export class MatteMediaPlayerCard extends LitElement {
       }
       .volume-row {
         display: flex;
-        align-items: flex-end;
+        align-items: center;
         gap: 10px;
+      }
+      .vol-pct {
+        font-size: 12.5px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        min-width: 34px;
+        text-align: right;
+        color: var(--mm-muted);
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: color var(--mm-dur) var(--mm-ease);
       }
       .mute-btn {
         appearance: none;
@@ -338,11 +352,11 @@ export class MatteMediaPlayerCard extends LitElement {
         position: relative;
         flex: 1;
         min-width: 0;
-        padding-top: 18px;
+        padding-top: 2px;
       }
       .bubble {
         position: absolute;
-        top: 0;
+        top: -20px;
         transform: translateX(-50%);
         font-size: 12.5px;
         font-weight: 600;
@@ -801,7 +815,7 @@ export class MatteMediaPlayerCard extends LitElement {
       this._brokenImgSrc !== entityPicture;
 
     const cardStyle = isPlaying
-      ? `border-color:${accentObj.border};background:color-mix(in srgb, ${accentHex} 6%, var(--mm-bg));box-shadow:0 0 18px ${rgba(accentRgb, 0.18)};`
+      ? activeCardStyle(accentRgb, accentHex)
       : isOn
         ? `border-color:${rgba(accentRgb, 0.3)};`
         : '';
@@ -823,7 +837,7 @@ export class MatteMediaPlayerCard extends LitElement {
       : '';
 
     const playBtnStyle = isPlaying
-      ? `background:${accentObj.bg};border-color:${accentObj.border};color:${accentHex};box-shadow:0 0 16px ${rgba(accentRgb, 0.35)};`
+      ? `background:${accentObj.bg};border-color:${accentObj.border};color:${accentTextColor(accentHex)};box-shadow:0 0 16px ${rgba(accentRgb, 0.35)};`
       : '';
 
     // Volume state
@@ -842,7 +856,7 @@ export class MatteMediaPlayerCard extends LitElement {
       isOn && (hasVolume || this._draftVolume !== null);
 
     const fillStyle = showVolActive
-      ? `width:${volPct}%;opacity:${isMuted ? 0.45 : 1};background:linear-gradient(to right, ${rgba(accentRgb, 0.65)} 0%, ${accentHex} 100%);box-shadow:0 0 12px ${rgba(accentRgb, isMuted ? 0.25 : 0.55)}, 0 0 24px ${rgba(accentRgb, isMuted ? 0.12 : 0.28)};`
+      ? `width:${sliderThumbPos(volPct)};opacity:${isMuted ? 0.45 : 1};background:linear-gradient(to right, ${rgba(accentRgb, 0.65)} 0%, ${accentHex} 100%);box-shadow:0 0 12px ${rgba(accentRgb, isMuted ? 0.25 : 0.55)}, 0 0 24px ${rgba(accentRgb, isMuted ? 0.12 : 0.28)};`
       : 'width:0%;opacity:0;box-shadow:none;';
 
     const muteBtnStyle =
@@ -896,7 +910,7 @@ export class MatteMediaPlayerCard extends LitElement {
           <div class="title-wrap">
             <div class="title">${name}</div>
             ${subtitle
-              ? html`<div class="sub" style=${isPlaying ? `color:${accentHex};` : ''}>
+              ? html`<div class="sub" style=${isPlaying ? `color:${accentTextColor(accentHex)};` : ''}>
                   ${subtitle}
                 </div>`
               : ''}
@@ -972,10 +986,10 @@ export class MatteMediaPlayerCard extends LitElement {
                 </button>
                 <div class="slider-wrap ${this._isDragging ? 'dragging' : ''}">
                   <div
-                    class="bubble ${showVolActive ? '' : 'hidden'}"
-                    style="left:${volPct}%;color:${accentHex};text-shadow:0 0 10px ${rgba(accentRgb, 0.45)};"
+                    class="bubble ${this._isDragging && showVolActive ? '' : 'hidden'}"
+                    style="left:${sliderThumbPos(volPct)};color:${accentTextColor(accentHex)};text-shadow:0 0 10px ${rgba(accentRgb, 0.45)};"
                   >
-                    ${showVolActive ? `${volPct}%` : ''}
+                    ${this._isDragging && showVolActive ? `${volPct}%` : ''}
                   </div>
                   <div class="slider-track-wrap">
                     <div class="slider-track">
@@ -997,6 +1011,9 @@ export class MatteMediaPlayerCard extends LitElement {
                     />
                   </div>
                 </div>
+                ${showVolActive
+                  ? html`<span class="vol-pct" style=${isMuted ? '' : `color:${accentTextColor(accentHex)};`}>${volPct}%</span>`
+                  : html`<span class="vol-pct">--</span>`}
               </div>
             `
           : ''}
@@ -1011,7 +1028,7 @@ export class MatteMediaPlayerCard extends LitElement {
                   ${sourceList.map((source) => {
                     const selected = source === currentSource;
                     const pillStyle = selected
-                      ? `background:${accentObj.bg};border-color:${accentObj.border};color:${accentHex};box-shadow:0 0 10px ${rgba(accentRgb, 0.25)};`
+                      ? `background:${accentObj.bg};border-color:${accentObj.border};color:${accentTextColor(accentHex)};box-shadow:0 0 10px ${rgba(accentRgb, 0.25)};`
                       : '';
                     return html`
                       <button

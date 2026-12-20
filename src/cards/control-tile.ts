@@ -1,9 +1,12 @@
 import { LitElement, html, svg, css, nothing } from "lit";
 import { matteTokens } from "../styles/tokens";
 import {
+  accentTextColor,
   ACCENTS,
   ActionConfig,
+  activeCardStyle,
   HomeAssistant,
+  parseRgb,
   SecondaryInfoMode,
 } from "../types";
 import {
@@ -428,9 +431,9 @@ export class MatteControlTile extends LitElement {
       severity?.level === "warning" || severity?.level === "critical";
 
     const tileStyle = isOn
-      ? `border-color:${accent.border};background:color-mix(in srgb, ${accent.hex} 6%, var(--mm-bg));box-shadow:0 0 16px color-mix(in srgb, ${accent.hex} 18%, transparent);`
+      ? activeCardStyle(parseRgb(accent.hex, [245, 158, 11]), accent.hex)
       : severity && isAlert
-        ? `border-color:${severity.border};background:color-mix(in srgb, ${severity.hex} 6%, var(--mm-bg));box-shadow:0 0 16px color-mix(in srgb, ${severity.hex} 18%, transparent);`
+        ? activeCardStyle(parseRgb(severity.hex, [245, 158, 11]), severity.hex)
         : "";
     const iconStyle = severity
       ? `background:${severity.bg};color:${severity.hex};${isAlert ? `box-shadow:0 0 12px ${severity.bg};` : ""}`
@@ -497,7 +500,7 @@ export class MatteControlTile extends LitElement {
             ? html`<div
                 class="state"
                 title=${secondaryText}
-                style=${`${isOn ? `color:${accent.hex};` : ""}${isRelativeSec ? "text-transform:none;" : ""}`}
+                style=${`${isOn ? `color:${accentTextColor(accent.hex)};` : ""}${isRelativeSec ? "text-transform:none;" : ""}`}
               >
                 ${secondaryText}
               </div>`

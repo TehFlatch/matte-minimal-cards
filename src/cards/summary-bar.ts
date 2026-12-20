@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing } from "lit";
 import { matteTokens } from "../styles/tokens";
-import { ActionConfig, HassEntity, HomeAssistant } from "../types";
+import { accentTextColor, ActionConfig, HassEntity, HomeAssistant } from "../types";
 import { ActionGestureController, executeAction, hasAction } from "../utils/actions";
 import { resolveSensorSeverity, ThresholdStop } from "../utils/thresholds";
 import { ServiceFeedbackController } from "../utils/feedback";
@@ -93,6 +93,7 @@ export class MatteSummaryBar extends LitElement {
         font-size: 16px;
         font-weight: 600;
         line-height: 1.2;
+        letter-spacing: var(--mm-display-tracking);
         max-width: 100%;
         white-space: nowrap;
         overflow: hidden;
@@ -277,7 +278,7 @@ export class MatteSummaryBar extends LitElement {
         <div
           class="val"
           style=${severity && isAlert
-            ? `color:${severity.hex};text-shadow:0 0 10px color-mix(in srgb, ${severity.hex} 35%, transparent);`
+            ? `color:${accentTextColor(severity.hex)};text-shadow:0 0 10px color-mix(in srgb, ${severity.hex} 35%, transparent);`
             : ""}
         >
           ${val}

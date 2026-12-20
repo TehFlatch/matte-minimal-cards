@@ -1,8 +1,10 @@
 import { LitElement, html, css, nothing } from "lit";
 import { matteTokens } from "../styles/tokens";
 import {
+  accentTextColor,
   ACCENTS,
   ActionConfig,
+  activeCardStyle,
   ColorValue,
   fireMoreInfo,
   HomeAssistant,
@@ -11,6 +13,7 @@ import {
   rgba,
   rgbToHex,
   SecondaryInfoMode,
+  sliderThumbPos,
 } from "../types";
 import {
   ActionGestureController,
@@ -191,11 +194,17 @@ export class MatteWaterHeaterCard extends LitElement {
         color: var(--mm-text);
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
+        letter-spacing: var(--mm-display-tracking);
+        line-height: 1;
         transition: color var(--mm-dur) var(--mm-ease);
       }
       .slider-wrap {
         position: relative;
         padding-top: 22px;
+        transition: padding-top var(--mm-dur) var(--mm-ease);
+      }
+      .slider-wrap.collapsed {
+        padding-top: 2px;
       }
       .bubble {
         position: absolute;
@@ -252,6 +261,7 @@ export class MatteWaterHeaterCard extends LitElement {
         border-radius: 50%;
         transform: translate(-50%, -50%);
         border: 2px solid var(--mm-bg);
+        box-sizing: border-box;
         pointer-events: none;
         z-index: 2;
         transition:
@@ -348,9 +358,9 @@ export class MatteWaterHeaterCard extends LitElement {
       .sw-tile {
         display: flex;
         align-items: center;
-        gap: 10px;
-        padding: 10px 12px;
-        border-radius: 12px;
+        gap: 8px;
+        padding: 10px;
+        border-radius: var(--mm-radius-tile);
         background: var(--mm-bg-inner);
         border: 1px solid var(--mm-border);
         cursor: pointer;
@@ -411,7 +421,7 @@ export class MatteWaterHeaterCard extends LitElement {
         transition: color var(--mm-dur) var(--mm-ease);
       }
       .sw-tile.on .sw-state {
-        color: #38bdf8;
+        color: color-mix(in srgb, #38bdf8 82%, var(--mm-text));
       }
       .card.read-only input[type="range"],
       .card.read-only .sw-tile {
@@ -649,7 +659,7 @@ export class MatteWaterHeaterCard extends LitElement {
       : `background:linear-gradient(135deg, ${rgba(coldRgb, 0.22)}, ${rgba(hotRgb, 0.22)});color:${activeHex};box-shadow:0 0 14px ${rgba(activeRgb, 0.32)};`;
 
     const fillStyle = showTempSetting
-      ? `width:${pct}%;opacity:1;background:linear-gradient(to right, ${coldHex} 0%, ${activeHex} 100%);box-shadow:0 0 12px ${rgba(activeRgb, 0.6)}, 0 0 24px ${rgba(activeRgb, 0.3)};`
+      ? `width:${sliderThumbPos(pct)};opacity:1;background:linear-gradient(to right, ${coldHex} 0%, ${activeHex} 100%);box-shadow:0 0 12px ${rgba(activeRgb, 0.6)}, 0 0 24px ${rgba(activeRgb, 0.3)};`
       : "width:0%;opacity:0;box-shadow:none;";
 
     const rawPower = this._config.power_entity
@@ -682,6 +692,7 @@ export class MatteWaterHeaterCard extends LitElement {
       (secMode === "last-changed" || secMode === "last-updated") &&
       secondaryText !== stateFallback;
 
+    const cardStyle = !isOff ? activeCardStyle(activeRgb, activeHex) : "";
     const readOnly = Boolean(this._config.read_only);
     const hasHeaderAction =
       hasAction(this._config.tap_action) ||
@@ -690,7 +701,7 @@ export class MatteWaterHeaterCard extends LitElement {
       isUnavailable;
 
     return html`
-      <div class="card ${isUnavailable ? "unavailable" : ""} ${readOnly ? "read-only" : ""} ${this._feedback.stateClass}">
+      <div class="card ${isUnavailable ? "unavailable" : ""} ${readOnly ? "read-only" : ""} ${this._feedback.stateClass}" style=${cardStyle}>
         ${this._feedback.renderConfirm()}
         <div
           class="header ${hasHeaderAction ? "interactive" : ""}"
@@ -725,7 +736,7 @@ export class MatteWaterHeaterCard extends LitElement {
                       <span
                         style="color:${isOff
                           ? "var(--mm-subtle)"
-                          : ACCENTS.green.hex};font-weight:600;"
+                          : accentTextColor(ACCENTS.green.hex)};font-weight:600;"
                         >${statusLabel}</span
                       >${detailLabel ? ` · ${detailLabel}` : ""}
                     </div>
@@ -737,10 +748,10 @@ export class MatteWaterHeaterCard extends LitElement {
             : ""}
         </div>
 
-        <div class="slider-wrap ${this._isDragging ? "dragging" : ""}">
+        <div class="slider-wrap ${this._isDragging ? "dragging" : ""} ${showTempSetting ? "" : "collapsed"}">
           <div
             class="bubble ${showTempSetting ? "" : "hidden"}"
-            style="left:${pct}%;color:${activeHex};text-shadow:0 0 10px ${rgba(activeRgb, 0.45)};"
+            style="left:${sliderThumbPos(pct)};color:${activeHex};text-shadow:0 0 10px ${rgba(activeRgb, 0.45)};"
           >
             ${showTempSetting
               ? `${step < 1 ? target.toFixed(1) : Math.round(target)}°C`
@@ -754,7 +765,7 @@ export class MatteWaterHeaterCard extends LitElement {
                     <div
                       class="curr-marker"
                       title=${`Current: ${curr!.toFixed(1)}°C`}
-                      style="left:${currPct}%;background:${currHex};box-shadow:0 0 8px ${rgba(currRgb, 0.75)};"
+                      style="left:${sliderThumbPos(currPct)};background:${currHex};box-shadow:0 0 8px ${rgba(currRgb, 0.75)};"
                     ></div>
                   `
                 : ""}

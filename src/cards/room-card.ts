@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
+  accentTextColor,
   ACCENTS,
   ActionConfig,
   HassEntity,
@@ -350,7 +351,7 @@ export class MatteRoomCard extends LitElement {
         font-size: 12px;
         font-weight: 600;
         padding: 4px 10px;
-        border-radius: 8px;
+        border-radius: var(--mm-radius-btn);
         display: inline-block;
         align-self: flex-start;
         max-width: 100%;
@@ -823,7 +824,7 @@ export class MatteRoomCard extends LitElement {
                         class="badge ${status.color && !isRelativeSec ? '' : 'muted'}"
                         title=${statusText}
                         style=${status.color && !isRelativeSec
-                          ? `background:${status.bg};color:${status.color};box-shadow:0 0 10px ${status.bg};`
+                          ? `background:${status.bg};color:${accentTextColor(status.color)};box-shadow:0 0 10px ${status.bg};`
                           : ''}
                       >
                         ${statusText}

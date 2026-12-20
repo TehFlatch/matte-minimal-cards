@@ -1,13 +1,16 @@
 import { LitElement, html, css, PropertyValues, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
+  accentTextColor,
   ACCENTS,
   ActionConfig,
+  activeCardStyle,
   HomeAssistant,
   parseRgb,
   rgba,
   rgbToHex,
   SecondaryInfoMode,
+  sliderThumbPos,
 } from '../types';
 import {
   ActionGestureController,
@@ -217,17 +220,19 @@ export class MatteFanCard extends LitElement {
         color: var(--mm-muted);
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
+        letter-spacing: var(--mm-display-tracking);
+        line-height: 1;
         transition:
           color var(--mm-dur) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
       .slider-wrap {
         position: relative;
-        padding-top: 22px;
+        padding-top: 2px;
       }
       .bubble {
         position: absolute;
-        top: 0;
+        top: -20px;
         transform: translateX(-50%);
         font-size: 13px;
         font-weight: 600;
@@ -613,16 +618,14 @@ export class MatteFanCard extends LitElement {
 
     const showSliderFill = !isUnavailable && (isOn || this._draftPct !== null);
 
-    const cardStyle = isOn
-      ? `border-color:${rgba(accentRgb, 0.42)};background:color-mix(in srgb, ${activeHex} 6%, var(--mm-bg));box-shadow:0 0 18px ${rgba(accentRgb, 0.18)};`
-      : '';
+    const cardStyle = isOn ? activeCardStyle(accentRgb, activeHex) : '';
     const iconStyle = isOn
       ? `background:${rgba(accentRgb, 0.18)};color:${activeHex};box-shadow:0 0 14px ${rgba(accentRgb, 0.34)};`
       : '';
     const fillStyle = showSliderFill
-      ? `width:${pct}%;opacity:1;background:linear-gradient(to right, ${rgba(accentRgb, 0.65)} 0%, ${activeHex} 100%);box-shadow:0 0 12px ${rgba(accentRgb, 0.55)}, 0 0 24px ${rgba(accentRgb, 0.28)};`
+      ? `width:${sliderThumbPos(pct)};opacity:1;background:linear-gradient(to right, ${rgba(accentRgb, 0.65)} 0%, ${activeHex} 100%);box-shadow:0 0 12px ${rgba(accentRgb, 0.55)}, 0 0 24px ${rgba(accentRgb, 0.28)};`
       : 'width:0%;opacity:0;box-shadow:none;';
-    const activePillStyle = `background:${rgba(accentRgb, 0.16)};border-color:${rgba(accentRgb, 0.5)};color:${activeHex};box-shadow:0 0 12px ${rgba(accentRgb, 0.24)};`;
+    const activePillStyle = `background:${rgba(accentRgb, 0.16)};border-color:${rgba(accentRgb, 0.5)};color:${accentTextColor(activeHex)};box-shadow:0 0 12px ${rgba(accentRgb, 0.24)};`;
 
     const name =
       this._config.name ||
@@ -707,7 +710,7 @@ export class MatteFanCard extends LitElement {
                   style=${isTimeMode
                     ? 'text-transform:none;'
                     : isOn
-                      ? `color:${activeHex};`
+                      ? `color:${accentTextColor(activeHex)};`
                       : ''}
                 >
                   ${secondaryText}
@@ -715,7 +718,7 @@ export class MatteFanCard extends LitElement {
               : ''}
           </div>
           ${showPercentage && showSliderFill && (hasPercentage || this._draftPct !== null)
-            ? html`<div class="right-pct" style="color:${activeHex};">
+            ? html`<div class="right-pct" style="color:${accentTextColor(activeHex)};">
                 ${pct}%
               </div>`
             : ''}
@@ -725,10 +728,10 @@ export class MatteFanCard extends LitElement {
           ? html`
               <div class="slider-wrap ${this._isDragging ? 'dragging' : ''}">
                 <div
-                  class="bubble ${showSliderFill ? '' : 'hidden'}"
-                  style="left:${pct}%;color:${activeHex};text-shadow:0 0 10px ${rgba(accentRgb, 0.45)};"
+                  class="bubble ${this._isDragging && showSliderFill ? '' : 'hidden'}"
+                  style="left:${sliderThumbPos(pct)};color:${accentTextColor(activeHex)};text-shadow:0 0 10px ${rgba(accentRgb, 0.45)};"
                 >
-                  ${showSliderFill ? `${pct}%` : ''}
+                  ${this._isDragging && showSliderFill ? `${pct}%` : ''}
                 </div>
                 <div class="slider-track-wrap">
                   <div class="slider-track">

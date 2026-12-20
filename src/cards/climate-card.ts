@@ -1,7 +1,9 @@
 import { LitElement, html, css, nothing } from "lit";
 import { matteTokens } from "../styles/tokens";
 import {
+  accentTextColor,
   ActionConfig,
+  activeCardStyle,
   ColorValue,
   HomeAssistant,
   interpolateRgb,
@@ -9,6 +11,7 @@ import {
   rgba,
   rgbToHex,
   SecondaryInfoMode,
+  sliderThumbPos,
 } from "../types";
 import {
   ActionGestureController,
@@ -183,11 +186,17 @@ export class MatteClimateCard extends LitElement {
         color: var(--mm-text);
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
+        letter-spacing: var(--mm-display-tracking);
+        line-height: 1;
         transition: color var(--mm-dur) var(--mm-ease);
       }
       .slider-wrap {
         position: relative;
         padding-top: 22px;
+        transition: padding-top var(--mm-dur) var(--mm-ease);
+      }
+      .slider-wrap.collapsed {
+        padding-top: 2px;
       }
       .bubble {
         position: absolute;
@@ -746,7 +755,7 @@ export class MatteClimateCard extends LitElement {
             : "mdi:fire";
 
     const fillStyle = showTempSetting
-      ? `width:${pct}%;opacity:1;background:linear-gradient(to right, ${coldHex} 0%, ${activeHex} 100%);box-shadow:0 0 12px ${rgba(activeRgb, 0.6)}, 0 0 24px ${rgba(activeRgb, 0.3)};`
+      ? `width:${sliderThumbPos(pct)};opacity:1;background:linear-gradient(to right, ${coldHex} 0%, ${activeHex} 100%);box-shadow:0 0 12px ${rgba(activeRgb, 0.6)}, 0 0 24px ${rgba(activeRgb, 0.3)};`
       : "width:0%;opacity:0;box-shadow:none;";
 
     const actionLabel = (
@@ -842,6 +851,7 @@ export class MatteClimateCard extends LitElement {
       (secMode === "last-changed" || secMode === "last-updated") &&
       secondaryText !== stateFallback;
 
+    const cardStyle = !isOff ? activeCardStyle(modeRgb, modeHex) : "";
     const readOnly = Boolean(this._config.read_only);
     const hasHeaderAction =
       hasAction(this._config.tap_action) ||
@@ -850,7 +860,7 @@ export class MatteClimateCard extends LitElement {
       isUnavailable;
 
     return html`
-      <div class="card ${isUnavailable ? "unavailable" : ""} ${readOnly ? "read-only" : ""} ${this._feedback.stateClass}">
+      <div class="card ${isUnavailable ? "unavailable" : ""} ${readOnly ? "read-only" : ""} ${this._feedback.stateClass}" style=${cardStyle}>
         ${this._feedback.renderConfirm()}
         <div
           class="header ${hasHeaderAction ? "interactive" : ""}"
@@ -884,7 +894,7 @@ export class MatteClimateCard extends LitElement {
                       <span
                         style="color:${isOff
                           ? "var(--mm-subtle)"
-                          : accent};font-weight:600;"
+                          : accentTextColor(accent)};font-weight:600;"
                         >${actionLabel}</span
                       >
                     </div>
@@ -896,10 +906,10 @@ export class MatteClimateCard extends LitElement {
             : ""}
         </div>
 
-        <div class="slider-wrap ${this._isDragging ? "dragging" : ""}">
+        <div class="slider-wrap ${this._isDragging ? "dragging" : ""} ${showTempSetting ? "" : "collapsed"}">
           <div
             class="bubble ${showTempSetting ? "" : "hidden"}"
-            style="left:${pct}%;color:color-mix(in srgb, ${activeHex} 88%, var(--mm-text));text-shadow:0 0 10px ${rgba(activeRgb, 0.45)};"
+            style="left:${sliderThumbPos(pct)};color:color-mix(in srgb, ${activeHex} 88%, var(--mm-text));text-shadow:0 0 10px ${rgba(activeRgb, 0.45)};"
           >
             ${showTempSetting
               ? `${step < 1 ? target.toFixed(1) : Math.round(target)}°C`
@@ -913,7 +923,7 @@ export class MatteClimateCard extends LitElement {
                     <div
                       class="curr-marker"
                       title=${`Current: ${curr!.toFixed(1)}°C`}
-                      style="left:${currPct}%;background:${currHex};box-shadow:0 0 0 1px ${rgba(currRgb, 0.55)}, 0 0 10px ${rgba(currRgb, 0.75)};"
+                      style="left:${sliderThumbPos(currPct)};background:${currHex};box-shadow:0 0 0 1px ${rgba(currRgb, 0.55)}, 0 0 10px ${rgba(currRgb, 0.75)};"
                     ></div>
                   `
                 : ""}

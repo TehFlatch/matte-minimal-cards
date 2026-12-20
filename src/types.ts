@@ -162,3 +162,27 @@ export function interpolateRgb(
     clampChannel(a[2] + (b[2] - a[2]) * k),
   ];
 }
+
+/** Compute the exact horizontal center of an <input type="range"> thumb (default 16px wide). */
+export function sliderThumbPos(pct: number, thumbSize = 16): string {
+  const p = Math.min(100, Math.max(0, pct));
+  const half = thumbSize / 2;
+  const offset = half - (thumbSize * p) / 100;
+  return offset >= 0
+    ? `calc(${p.toFixed(2)}% + ${offset.toFixed(2)}px)`
+    : `calc(${p.toFixed(2)}% - ${Math.abs(offset).toFixed(2)}px)`;
+}
+
+/** Unified active card border, subtle background wash, and soft glow for device control cards. */
+export function activeCardStyle(
+  rgb: [number, number, number],
+  hex?: string,
+): string {
+  const h = hex || rgbToHex(rgb);
+  return `border-color:${rgba(rgb, 0.42)};background:color-mix(in srgb, ${h} 6%, var(--mm-bg));box-shadow:0 0 18px ${rgba(rgb, 0.16)};`;
+}
+
+/** Theme-adaptive accent text color that stays vibrant on dark themes and readable on light themes. */
+export function accentTextColor(hex: string): string {
+  return `color-mix(in srgb, ${hex} 82%, var(--mm-text))`;
+}

@@ -107,7 +107,7 @@ export class MatteTrendCard extends LitElement {
         justify-content: space-between;
         background: var(--mm-bg);
         border: 1px solid var(--mm-border);
-        border-radius: 18px;
+        border-radius: var(--mm-radius-card);
         padding: 16px;
         box-sizing: border-box;
         cursor: default;

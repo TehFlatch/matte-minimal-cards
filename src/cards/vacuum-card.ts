@@ -1,8 +1,10 @@
 import { LitElement, html, css, nothing } from "lit";
 import { matteTokens } from "../styles/tokens";
 import {
+  accentTextColor,
   ACCENTS,
   ActionConfig,
+  activeCardStyle,
   fireMoreInfo,
   HapticType,
   HomeAssistant,
@@ -355,7 +357,7 @@ export class MatteVacuumCard extends LitElement {
         flex: 1 1 0;
         min-width: 66px;
         padding: 9px 8px;
-        border-radius: 11px;
+        border-radius: var(--mm-radius-btn);
         background: var(--mm-bg-inner);
         border: 1px solid var(--mm-border);
         color: var(--mm-icon-color);
@@ -670,17 +672,21 @@ export class MatteVacuumCard extends LitElement {
     const amberHex = rgbToHex(AMBER_RGB);
     const redHex = rgbToHex(RED_RGB);
 
+    let cardStyle = "";
     let iconStyle = "";
     let subtitleColor = "";
     if (isCleaning) {
-      iconStyle = `background:${rgba(accentRgb, 0.18)};color:color-mix(in srgb, ${accentHex} 88%, var(--mm-text));box-shadow:0 0 16px ${rgba(accentRgb, 0.4)};--pulse-low:${rgba(accentRgb, 0.28)};--pulse-high:${rgba(accentRgb, 0.65)};`;
-      subtitleColor = `color:color-mix(in srgb, ${accentHex} 85%, var(--mm-text));`;
+      cardStyle = activeCardStyle(accentRgb, accentHex);
+      iconStyle = `background:${rgba(accentRgb, 0.18)};color:${accentTextColor(accentHex)};box-shadow:0 0 16px ${rgba(accentRgb, 0.4)};--pulse-low:${rgba(accentRgb, 0.28)};--pulse-high:${rgba(accentRgb, 0.65)};`;
+      subtitleColor = `color:${accentTextColor(accentHex)};`;
     } else if (isReturning || isPaused) {
-      iconStyle = `background:${rgba(AMBER_RGB, 0.18)};color:color-mix(in srgb, ${amberHex} 88%, var(--mm-text));box-shadow:0 0 14px ${rgba(AMBER_RGB, 0.35)};`;
-      subtitleColor = `color:color-mix(in srgb, ${amberHex} 85%, var(--mm-text));`;
+      if (isReturning) cardStyle = activeCardStyle(AMBER_RGB, amberHex);
+      iconStyle = `background:${rgba(AMBER_RGB, 0.18)};color:${accentTextColor(amberHex)};box-shadow:0 0 14px ${rgba(AMBER_RGB, 0.35)};`;
+      subtitleColor = `color:${accentTextColor(amberHex)};`;
     } else if (isError) {
-      iconStyle = `background:${rgba(RED_RGB, 0.18)};color:color-mix(in srgb, ${redHex} 88%, var(--mm-text));box-shadow:0 0 14px ${rgba(RED_RGB, 0.4)};`;
-      subtitleColor = `color:color-mix(in srgb, ${redHex} 85%, var(--mm-text));`;
+      cardStyle = activeCardStyle(RED_RGB, redHex);
+      iconStyle = `background:${rgba(RED_RGB, 0.18)};color:${accentTextColor(redHex)};box-shadow:0 0 14px ${rgba(RED_RGB, 0.4)};`;
+      subtitleColor = `color:${accentTextColor(redHex)};`;
     }
 
     const name =
@@ -834,7 +840,7 @@ export class MatteVacuumCard extends LitElement {
       isUnavailable;
 
     return html`
-      <div class="card ${isUnavailable ? "unavailable" : ""} ${this._feedback.stateClass}">
+      <div class="card ${isUnavailable ? "unavailable" : ""} ${this._feedback.stateClass}" style=${cardStyle}>
         ${this._feedback.renderConfirm()}
         <div
           class="header ${hasHeaderAction ? "interactive" : ""}"

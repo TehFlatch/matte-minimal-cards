@@ -55,7 +55,7 @@ export class MattePillBar extends LitElement {
         gap: 6px;
         height: 36px;
         padding: 0 13px;
-        border-radius: 999px;
+        border-radius: var(--mm-radius-pill);
         background: var(--mm-bg);
         border: 1px solid var(--mm-border);
         color: var(--mm-text);

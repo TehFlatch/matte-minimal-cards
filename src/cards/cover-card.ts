@@ -1,13 +1,16 @@
 import { LitElement, html, css, nothing, PropertyValues } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
+  accentTextColor,
   ACCENTS,
   ActionConfig,
+  activeCardStyle,
   HomeAssistant,
   parseRgb,
   rgba,
   rgbToHex,
   SecondaryInfoMode,
+  sliderThumbPos,
 } from '../types';
 import {
   ActionGestureController,
@@ -226,6 +229,8 @@ export class MatteCoverCard extends LitElement {
         color: var(--mm-muted);
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
+        letter-spacing: var(--mm-display-tracking);
+        line-height: 1;
         transition:
           color var(--mm-dur) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
@@ -243,11 +248,11 @@ export class MatteCoverCard extends LitElement {
       }
       .slider-wrap {
         position: relative;
-        padding-top: 22px;
+        padding-top: 2px;
       }
       .bubble {
         position: absolute;
-        top: 0;
+        top: -20px;
         transform: translateX(-50%);
         font-size: 13px;
         font-weight: 600;
@@ -374,7 +379,7 @@ export class MatteCoverCard extends LitElement {
         gap: 6px;
         min-width: 0;
         padding: 10px 8px;
-        border-radius: 12px;
+        border-radius: var(--mm-radius-btn);
         background: var(--mm-bg-inner);
         border: 1px solid var(--mm-border);
         color: var(--mm-icon-color);
@@ -658,11 +663,10 @@ export class MatteCoverCard extends LitElement {
     } = opts;
 
     const showFill = available && (pct > 0 || isDragging);
-    const showBubble = available && (pct > 0 || isDragging);
     const showThumb = available && interactive;
 
     const fillStyle = showFill
-      ? `width:${pct}%;opacity:1;background:linear-gradient(to right, ${rgba(accentRgb, 0.6)} 0%, ${accentHex} 100%);box-shadow:0 0 12px ${rgba(accentRgb, 0.55)}, 0 0 24px ${rgba(accentRgb, 0.25)};`
+      ? `width:${sliderThumbPos(pct)};opacity:1;background:linear-gradient(to right, ${rgba(accentRgb, 0.6)} 0%, ${accentHex} 100%);box-shadow:0 0 12px ${rgba(accentRgb, 0.55)}, 0 0 24px ${rgba(accentRgb, 0.25)};`
       : 'width:0%;opacity:0;box-shadow:none;';
 
     return html`
@@ -670,10 +674,10 @@ export class MatteCoverCard extends LitElement {
         ${label ? html`<div class="slider-label">${label}</div>` : ''}
         <div class="slider-wrap ${isDragging ? 'dragging' : ''}">
           <div
-            class="bubble ${showBubble ? '' : 'hidden'}"
-            style="left:${pct}%;color:${accentHex};text-shadow:0 0 10px ${rgba(accentRgb, 0.45)};"
+            class="bubble ${isDragging && available ? '' : 'hidden'}"
+            style="left:${sliderThumbPos(pct)};color:${accentTextColor(accentHex)};text-shadow:0 0 10px ${rgba(accentRgb, 0.45)};"
           >
-            ${showBubble ? `${pct}%` : ''}
+            ${isDragging && available ? `${pct}%` : ''}
           </div>
           <div class="slider-track-wrap">
             <div class="slider-track">
@@ -766,9 +770,7 @@ export class MatteCoverCard extends LitElement {
     const tiltAvailable = !isUnavailable && (liveTilt !== null || this._draftTilt !== null);
     const displayTilt = this._draftTilt ?? liveTilt ?? 0;
 
-    const cardStyle = isOpenOrMoving
-      ? `border-color:${rgba(accentRgb, 0.42)};background:color-mix(in srgb, ${accentHex} 6%, var(--mm-bg));box-shadow:0 0 18px ${rgba(accentRgb, 0.18)};`
-      : '';
+    const cardStyle = isOpenOrMoving ? activeCardStyle(accentRgb, accentHex) : '';
     const iconStyle = isOpenOrMoving
       ? `background:${rgba(accentRgb, 0.18)};color:${accentHex};box-shadow:0 0 14px ${rgba(accentRgb, 0.34)};`
       : '';
@@ -791,8 +793,8 @@ export class MatteCoverCard extends LitElement {
       displayPos,
     );
 
-    const activeBtnStyle = `background:${rgba(accentRgb, 0.16)};border-color:${rgba(accentRgb, 0.48)};color:${accentHex};box-shadow:0 0 12px ${rgba(accentRgb, 0.24)};`;
-    const movingBtnStyle = `background:${rgba(accentRgb, 0.22)};border-color:${rgba(accentRgb, 0.6)};color:${accentHex};box-shadow:0 0 16px ${rgba(accentRgb, 0.36)};`;
+    const activeBtnStyle = `background:${rgba(accentRgb, 0.16)};border-color:${rgba(accentRgb, 0.48)};color:${accentTextColor(accentHex)};box-shadow:0 0 12px ${rgba(accentRgb, 0.24)};`;
+    const movingBtnStyle = `background:${rgba(accentRgb, 0.22)};border-color:${rgba(accentRgb, 0.6)};color:${accentTextColor(accentHex)};box-shadow:0 0 16px ${rgba(accentRgb, 0.36)};`;
     const settledCloseStyle = `background:color-mix(in srgb, var(--mm-text) 8%, var(--mm-bg-inner));border-color:color-mix(in srgb, var(--mm-text) 22%, transparent);color:var(--mm-text);`;
     const readyStopStyle = `border-color:color-mix(in srgb, var(--mm-text) 22%, transparent);color:var(--mm-text);`;
 
@@ -881,7 +883,7 @@ export class MatteCoverCard extends LitElement {
             ${secondaryText
               ? html`<div
                   class="sub"
-                  style=${!isTimeMode && isOpenOrMoving ? `color:${accentHex};` : ''}
+                  style=${!isTimeMode && isOpenOrMoving ? `color:${accentTextColor(accentHex)};` : ''}
                 >
                   ${secondaryText}
                 </div>`
@@ -890,7 +892,7 @@ export class MatteCoverCard extends LitElement {
           ${renderPositionSlider && positionAvailable
             ? html`<div
                 class="right-pct"
-                style=${isOpenOrMoving ? `color:${accentHex};` : ''}
+                style=${isOpenOrMoving ? `color:${accentTextColor(accentHex)};` : ''}
               >
                 ${displayPos}%
               </div>`

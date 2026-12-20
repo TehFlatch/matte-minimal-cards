@@ -1,14 +1,17 @@
 import { LitElement, html, css, PropertyValues, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
+  accentTextColor,
   ACCENTS,
   ActionConfig,
+  activeCardStyle,
   HomeAssistant,
   interpolateRgb,
   parseRgb,
   rgba,
   rgbToHex,
   SecondaryInfoMode,
+  sliderThumbPos,
 } from '../types';
 import {
   ActionGestureController,
@@ -240,17 +243,19 @@ export class MatteLightCard extends LitElement {
         color: var(--mm-muted);
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
+        letter-spacing: var(--mm-display-tracking);
+        line-height: 1;
         transition:
           color var(--mm-dur) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
       .slider-wrap {
         position: relative;
-        padding-top: 22px;
+        padding-top: 2px;
       }
       .bubble {
         position: absolute;
-        top: 0;
+        top: -20px;
         transform: translateX(-50%);
         font-size: 13px;
         font-weight: 600;
@@ -375,8 +380,11 @@ export class MatteLightCard extends LitElement {
       .swatches {
         display: flex;
         align-items: center;
+        justify-content: space-between;
+        flex: 1;
+        min-width: 0;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: 6px;
       }
       .swatch {
         width: 24px;
@@ -782,17 +790,15 @@ export class MatteLightCard extends LitElement {
     const showKelvinFill = !isUnavailable && (isOn || this._draftKelvin !== null);
     const showCardGlow = isOn || this._draftRgb !== null;
 
-    const cardStyle = showCardGlow
-      ? `border-color:${rgba(activeRgb, 0.42)};background:color-mix(in srgb, ${activeHex} 6%, var(--mm-bg));box-shadow:0 0 18px ${rgba(activeRgb, 0.18)};`
-      : '';
+    const cardStyle = showCardGlow ? activeCardStyle(activeRgb, activeHex) : '';
     const iconStyle = showCardGlow
       ? `background:${rgba(activeRgb, 0.18)};color:${activeHex};box-shadow:0 0 14px ${rgba(activeRgb, 0.34)};`
       : '';
     const fillStyle = showSliderFill
-      ? `width:${pct}%;opacity:1;background:linear-gradient(to right, ${rgba(activeRgb, 0.65)} 0%, ${activeHex} 100%);box-shadow:0 0 12px ${rgba(activeRgb, 0.55)}, 0 0 24px ${rgba(activeRgb, 0.28)};`
+      ? `width:${sliderThumbPos(pct)};opacity:1;background:linear-gradient(to right, ${rgba(activeRgb, 0.65)} 0%, ${activeHex} 100%);box-shadow:0 0 12px ${rgba(activeRgb, 0.55)}, 0 0 24px ${rgba(activeRgb, 0.28)};`
       : 'width:0%;opacity:0;box-shadow:none;';
     const kelvinFillStyle = showKelvinFill
-      ? `width:${kelvinPct}%;opacity:1;background:linear-gradient(to right, #FFB347 0%, ${kelvinHex} 100%);box-shadow:0 0 12px ${rgba(kelvinRgb, 0.55)}, 0 0 24px ${rgba(kelvinRgb, 0.28)};`
+      ? `width:${sliderThumbPos(kelvinPct)};opacity:1;background:linear-gradient(to right, #FFB347 0%, ${kelvinHex} 100%);box-shadow:0 0 12px ${rgba(kelvinRgb, 0.55)}, 0 0 24px ${rgba(kelvinRgb, 0.28)};`
       : 'width:0%;opacity:0;box-shadow:none;';
     const kelvinTrackStyle = showKelvinFill
       ? 'background:linear-gradient(to right, rgba(255, 179, 71, 0.22), rgba(207, 232, 255, 0.22));'
@@ -850,14 +856,14 @@ export class MatteLightCard extends LitElement {
             ${secondaryText
               ? html`<div
                   class="sub"
-                  style=${`${isOn ? `color:${activeHex};` : ''}${isRelativeSec ? 'text-transform:none;' : ''}`}
+                  style=${`${isOn ? `color:${accentTextColor(activeHex)};` : ''}${isRelativeSec ? 'text-transform:none;' : ''}`}
                 >
                   ${secondaryText}
                 </div>`
               : ''}
           </div>
           ${dimmable && showSliderFill
-            ? html`<div class="right-pct" style="color:${activeHex};">
+            ? html`<div class="right-pct" style="color:${accentTextColor(activeHex)};">
                 ${pct}%
               </div>`
             : ''}
@@ -867,10 +873,10 @@ export class MatteLightCard extends LitElement {
           ? html`
               <div class="slider-wrap ${this._isDragging ? 'dragging' : ''}">
                 <div
-                  class="bubble ${showSliderFill ? '' : 'hidden'}"
-                  style="left:${pct}%;color:${activeHex};text-shadow:0 0 10px ${rgba(activeRgb, 0.45)};"
+                  class="bubble ${this._isDragging && showSliderFill ? '' : 'hidden'}"
+                  style="left:${sliderThumbPos(pct)};color:${accentTextColor(activeHex)};text-shadow:0 0 10px ${rgba(activeRgb, 0.45)};"
                 >
-                  ${showSliderFill ? `${pct}%` : ''}
+                  ${this._isDragging && showSliderFill ? `${pct}%` : ''}
                 </div>
                 <div class="slider-track-wrap">
                   <div class="slider-track">
@@ -964,10 +970,10 @@ export class MatteLightCard extends LitElement {
           ? html`
               <div class="slider-wrap ${this._isDraggingKelvin ? 'dragging' : ''}">
                 <div
-                  class="bubble ${showKelvinFill ? '' : 'hidden'}"
-                  style="left:${kelvinPct}%;color:${kelvinHex};text-shadow:0 0 10px ${rgba(kelvinRgb, 0.45)};"
+                  class="bubble ${this._isDraggingKelvin && showKelvinFill ? '' : 'hidden'}"
+                  style="left:${sliderThumbPos(kelvinPct)};color:${accentTextColor(kelvinHex)};text-shadow:0 0 10px ${rgba(kelvinRgb, 0.45)};"
                 >
-                  ${showKelvinFill ? `${kelvin}K` : ''}
+                  ${this._isDraggingKelvin && showKelvinFill ? `${kelvin}K` : ''}
                 </div>
                 <div class="slider-track-wrap">
                   <div class="slider-track" style=${kelvinTrackStyle}>

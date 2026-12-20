@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing } from "lit";
 import { matteTokens } from "../styles/tokens";
 import {
+  accentTextColor,
   ACCENTS,
   ActionConfig,
   ColorValue,
@@ -127,7 +128,7 @@ export class MatteAttentionCard extends LitElement {
         gap: 10px;
       }
       .title {
-        font-size: 14px;
+        font-size: var(--mm-title-size);
         font-weight: 600;
         color: var(--mm-text);
         white-space: nowrap;
@@ -164,7 +165,7 @@ export class MatteAttentionCard extends LitElement {
         min-width: 0;
         box-sizing: border-box;
         padding: 8px 12px;
-        border-radius: 14px;
+        border-radius: var(--mm-radius-tile);
         border: 1px solid var(--mm-border);
         background: var(--mm-bg-inner);
         display: flex;
@@ -656,7 +657,7 @@ export class MatteAttentionCard extends LitElement {
           <div
             class="detail"
             title=${alert.detail}
-            style=${alert.unavailable ? "" : `color:${hex};`}
+            style=${alert.unavailable ? "" : `color:${accentTextColor(hex)};`}
           >
             ${alert.detail}
           </div>
@@ -702,7 +703,7 @@ export class MatteAttentionCard extends LitElement {
           <div class="title" title=${title}>${title}</div>
           <div
             class="count-badge tabular"
-            style="background:${rgba(badgeRgb, 0.18)};color:${badgeHex};border-color:${rgba(badgeRgb, 0.42)};box-shadow:0 0 12px ${rgba(badgeRgb, 0.22)};"
+            style="background:${rgba(badgeRgb, 0.18)};color:${accentTextColor(badgeHex)};border-color:${rgba(badgeRgb, 0.42)};box-shadow:0 0 12px ${rgba(badgeRgb, 0.22)};"
           >
             ${alerts.length}
           </div>

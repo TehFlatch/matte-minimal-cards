@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing, PropertyValues } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
+  accentTextColor,
   ACCENTS,
   ActionConfig,
   HomeAssistant,
@@ -298,7 +299,8 @@ export class MatteWeatherCard extends LitElement {
         font-size: 28px;
         font-weight: 700;
         color: var(--mm-text);
-        letter-spacing: -0.02em;
+        letter-spacing: var(--mm-display-tracking);
+        line-height: 1;
         transition: color var(--mm-dur) var(--mm-ease);
       }
       .temp-unit {
@@ -311,7 +313,7 @@ export class MatteWeatherCard extends LitElement {
         display: grid;
         background: var(--mm-bg-inner);
         border: 1px solid var(--mm-border);
-        border-radius: 14px;
+        border-radius: var(--mm-radius-tile);
         padding: 10px 4px;
         box-sizing: border-box;
         transition:
@@ -679,7 +681,7 @@ export class MatteWeatherCard extends LitElement {
               class="forecast-col ${idx === 0 ? 'is-first' : ''}"
               style=${idx === 0 ? `border-color: ${rgba(accentRgb, 0.3)};` : ''}
             >
-              <div class="forecast-day" style=${idx === 0 ? `color: ${accentHex};` : ''}>
+              <div class="forecast-day" style=${idx === 0 ? `color: ${accentTextColor(accentHex)};` : ''}>
                 ${label}
               </div>
               <div
@@ -763,7 +765,7 @@ export class MatteWeatherCard extends LitElement {
           <div class="temp-readout tabular">
             <span class="temp-val">${tempVal}</span>
             ${tempUnit
-              ? html`<span class="temp-unit" style="color:${accent.hex};">${tempUnit}</span>`
+              ? html`<span class="temp-unit" style="color:${accentTextColor(accent.hex)};">${tempUnit}</span>`
               : ''}
           </div>
         </div>
