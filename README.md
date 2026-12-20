@@ -93,6 +93,7 @@ badges: # Visual-only mini status indicators (entity ID string or { entity, icon
   - entity: binary_sensor.living_room_window
     icon: mdi:window-open-variant
   - binary_sensor.living_room_motion
+include_badges_in_status: true # Promote active badges to status pill & icon glow
 secondary_info: state # state | last-changed | last-updated | none
 icon_tap_action: # Optional; no default unless configured
   action: toggle
@@ -108,6 +109,7 @@ icon_tap_action: # Optional; no default unless configured
 | `humidity_entity` | string | — | Humidity sensor entity. |
 | `status_entity` | string | — | Entity driving active state highlight, device-name status label (pulled from HA device registry, falling back to entity name), and default target for `icon_tap_action`. |
 | `badges` | list | `[]` | Visual-only mini status icon indicators (`entity_id` strings or `{ entity, icon }` objects; configurable via the visual editor icon pickers). |
+| `include_badges_in_status` | boolean | `true` | Promote active secondary badge entities into the status pill and room icon glow (critical alerts first, then main `status_entity`, then badges in configured order; falls back to main entity's off/idle state or `Off` for badge-only cards). |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
 | `icon_tap_action` | action | `none` | Optional gesture action on the room icon (no default unless configured). |
 | `tap_action` | action | `navigate` (if `navigation_path` set), else `none` | Card tap gesture action. |

@@ -32,6 +32,7 @@ export interface MatteRoomCardConfig {
   humidity_entity?: string;
   status_entity?: string;
   badges?: RoomBadgeEntry[];
+  include_badges_in_status?: boolean;
   secondary_info?: SecondaryInfoMode;
   icon_tap_action?: ActionConfig;
   tap_action?: ActionConfig;
@@ -57,6 +58,39 @@ function serializeBadge(badge: RoomBadgeConfig): RoomBadgeEntry {
   const entity = badge.entity.trim();
   const icon = badge.icon?.trim();
   return icon ? { entity, icon } : entity;
+}
+
+const HAZARD_BINARY_CLASSES = new Set([
+  'moisture',
+  'smoke',
+  'gas',
+  'safety',
+  'problem',
+  'tamper',
+]);
+
+const OPENING_BINARY_CLASSES = new Set([
+  'door',
+  'window',
+  'garage_door',
+  'opening',
+]);
+
+const MOTION_BINARY_CLASSES = new Set([
+  'motion',
+  'occupancy',
+  'presence',
+]);
+
+interface EntityStatusVisual {
+  entityId?: string;
+  label: string;
+  color: string;
+  bg: string;
+  border: string;
+  active: boolean;
+  critical: boolean;
+  unavailable: boolean;
 }
 
 const BADGE_ACTIVE_STATES = new Set([
@@ -452,19 +486,12 @@ export class MatteRoomCard extends LitElement {
         ${badges.map((badge) => {
           const ent: HassEntity | undefined = this.hass.states[badge.entity];
           const s = ent?.state ?? 'unavailable';
-          const isUnavailable = !ent || s === 'unavailable' || s === 'unknown';
-          const isActive = !isUnavailable && BADGE_ACTIVE_STATES.has(s);
+          const visual = this._describeEntityStatus(badge.entity);
+          const isUnavailable = !ent || !visual || visual.unavailable;
+          const isActive = !isUnavailable && visual.active;
           const icon = badge.icon || ent?.attributes.icon || getDomainFallbackIcon(badge.entity, s);
-          const accent =
-            s === 'cooling' || s === 'cool'
-              ? ACCENTS.blue
-              : s === 'unlocked'
-                ? ACCENTS.red
-                : s === 'active' || badge.entity.startsWith('binary_sensor.')
-                  ? ACCENTS.cyan
-                  : ACCENTS.amber;
-          const style = isActive
-            ? `background:${accent.bg};color:${accent.hex};border-color:${accent.border};box-shadow:0 0 10px ${accent.bg};`
+          const style = isActive && visual.color
+            ? `background:${visual.bg};color:${visual.color};border-color:${visual.border};box-shadow:0 0 10px ${visual.bg};`
             : '';
           const title = ent?.attributes.friendly_name
             ? `${ent.attributes.friendly_name}: ${s}`
@@ -499,57 +526,183 @@ export class MatteRoomCard extends LitElement {
     return raw.trim();
   }
 
-  private _getStatusVisual() {
-    const id = this._config.status_entity;
-    const entity = id ? this.hass.states[id] : undefined;
-    if (!entity || !id) return { label: '', color: '', bg: '' };
+  private _describeEntityStatus(entityId: string): EntityStatusVisual | null {
+    const entity = this.hass.states[entityId];
+    if (!entity) return null;
 
-    const domain = id.split('.')[0];
+    const domain = entityId.split('.')[0];
     const s = entity.state;
-    const deviceName = this._getStatusDeviceName(id, entity);
+    const deviceName = this._getStatusDeviceName(entityId, entity);
     const fmt = (stateText: string) =>
       deviceName ? `${deviceName}: ${stateText}` : stateText;
+    const idle = (label: string, unavailable = false): EntityStatusVisual => ({
+      entityId,
+      label,
+      color: '',
+      bg: '',
+      border: '',
+      active: false,
+      critical: false,
+      unavailable,
+    });
+    const active = (
+      label: string,
+      accent: { hex: string; bg: string; border: string },
+      critical = false,
+    ): EntityStatusVisual => ({
+      entityId,
+      label,
+      color: accent.hex,
+      bg: accent.bg,
+      border: accent.border,
+      active: true,
+      critical,
+      unavailable: false,
+    });
 
-    if (s === 'unavailable') return { label: fmt('Unavailable'), color: '', bg: '' };
+    if (s === 'unavailable' || s === 'unknown') {
+      return idle(fmt('Unavailable'), true);
+    }
+
     const cap = s.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 
     if (domain === 'climate') {
-      if (s === 'heat') return { label: fmt('Heating'), color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.18)' };
-      if (s === 'cool') return { label: fmt('Cooling'), color: '#60A5FA', bg: 'rgba(96, 165, 250, 0.18)' };
-      if (s !== 'off' && s !== 'unavailable')
-        return { label: fmt(cap), color: '#38BDF8', bg: 'rgba(56, 189, 248, 0.18)' };
-      return { label: fmt('Off'), color: '', bg: '' };
+      if (s === 'heat') return active(fmt('Heating'), ACCENTS.amber);
+      if (s === 'cool') return active(fmt('Cooling'), ACCENTS.blue);
+      if (s !== 'off') return active(fmt(cap), ACCENTS.cyan);
+      return idle(fmt('Off'));
     }
     if (domain === 'lock') {
-      return s === 'locked'
-        ? { label: fmt('Locked'), color: '', bg: '' }
-        : { label: fmt('Unlocked'), color: '#F87171', bg: 'rgba(248, 113, 113, 0.18)' };
+      if (s === 'locked') return idle(fmt('Locked'));
+      return active(fmt(s === 'unlocked' ? 'Unlocked' : cap), ACCENTS.red, true);
     }
     if (domain === 'alarm_control_panel') {
-      return s === 'disarmed'
-        ? { label: fmt('Disarmed'), color: '', bg: '' }
-        : { label: fmt(cap), color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.18)' };
+      if (s === 'disarmed') return idle(fmt('Disarmed'));
+      if (s === 'triggered') return active(fmt('Triggered'), ACCENTS.red, true);
+      return active(fmt(cap), ACCENTS.amber);
     }
     if (domain === 'light') {
       return s === 'on'
-        ? { label: deviceName ? `${deviceName}: On` : 'Lights On', color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.18)' }
-        : { label: deviceName ? `${deviceName}: Off` : 'Lights Off', color: '', bg: '' };
+        ? active(deviceName ? `${deviceName}: On` : 'Lights On', ACCENTS.amber)
+        : idle(deviceName ? `${deviceName}: Off` : 'Lights Off');
     }
     if (domain === 'binary_sensor') {
-      return s === 'on'
-        ? { label: fmt('Active'), color: '#38BDF8', bg: 'rgba(56, 189, 248, 0.18)' }
-        : { label: fmt('Idle'), color: '', bg: '' };
+      if (s !== 'on') return idle(fmt('Idle'));
+      const dc = String(entity.attributes.device_class || '').toLowerCase();
+      if (HAZARD_BINARY_CLASSES.has(dc)) {
+        const dcLabel = dc.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+        return active(fmt(dcLabel || 'Alert'), ACCENTS.red, true);
+      }
+      if (OPENING_BINARY_CLASSES.has(dc)) {
+        return active(fmt('Open'), ACCENTS.amber);
+      }
+      if (MOTION_BINARY_CLASSES.has(dc)) {
+        return active(fmt(dc === 'occupancy' ? 'Occupied' : 'Motion'), ACCENTS.cyan);
+      }
+      if (dc === 'running') {
+        return active(fmt('Running'), ACCENTS.cyan);
+      }
+      return active(fmt('Active'), ACCENTS.cyan);
     }
     if (domain === 'water_heater') {
       const curr = entity.attributes.current_temperature;
       const hasCurr = curr != null && curr !== '' && !Number.isNaN(Number(curr));
+      const label = hasCurr
+        ? `${deviceName || 'Boiler'}: ${Math.round(Number(curr))}°C`
+        : s === 'off'
+          ? fmt('Off')
+          : fmt(cap);
+      return s !== 'off' ? active(label, ACCENTS.cyan) : idle(label);
+    }
+    if (domain === 'media_player') {
+      if (s === 'playing' || s === 'buffering') {
+        return active(fmt(cap), ACCENTS.blue);
+      }
+      return idle(fmt(s === 'paused' ? 'Paused' : cap));
+    }
+    if (domain === 'fan') {
+      return s === 'on' ? active(fmt('On'), ACCENTS.cyan) : idle(fmt('Off'));
+    }
+    if (domain === 'cover') {
+      if (s === 'open' || s === 'opening' || s === 'closing') {
+        return active(fmt(cap), ACCENTS.blue);
+      }
+      return idle(fmt(s === 'closed' ? 'Closed' : cap));
+    }
+    if (domain === 'vacuum') {
+      if (s === 'error') return active(fmt('Error'), ACCENTS.red, true);
+      if (s === 'cleaning' || s === 'returning') {
+        return active(fmt(cap), ACCENTS.cyan);
+      }
+      return idle(fmt(cap));
+    }
+    if (domain === 'switch' || domain === 'input_boolean') {
+      return s === 'on' ? active(fmt('On'), ACCENTS.amber) : idle(fmt('Off'));
+    }
+    if (BADGE_ACTIVE_STATES.has(s)) {
+      return active(fmt(cap), ACCENTS.amber);
+    }
+    return idle(fmt(cap));
+  }
+
+  private _getStatusVisual(): EntityStatusVisual {
+    const empty: EntityStatusVisual = {
+      entityId: undefined,
+      label: '',
+      color: '',
+      bg: '',
+      border: '',
+      active: false,
+      critical: false,
+      unavailable: false,
+    };
+
+    const mainId = this._config.status_entity;
+    const mainStatus = mainId ? this._describeEntityStatus(mainId) : null;
+
+    if (this._config.include_badges_in_status === false) {
+      return mainStatus ?? empty;
+    }
+
+    const badgeIds = (this._config.badges ?? [])
+      .map(normalizeBadge)
+      .filter((b): b is RoomBadgeConfig => Boolean(b))
+      .map((b) => b.entity)
+      .filter((id) => id !== mainId);
+
+    const badgeStatuses = badgeIds
+      .map((id) => this._describeEntityStatus(id))
+      .filter((st): st is EntityStatusVisual => Boolean(st));
+
+    // 1. Critical security/hazard alert (main first, then badges in configured order)
+    if (mainStatus?.critical) return mainStatus;
+    const criticalBadge = badgeStatuses.find((st) => st.critical);
+    if (criticalBadge) return criticalBadge;
+
+    // 2. Active main entity
+    if (mainStatus?.active) return mainStatus;
+
+    // 3. First active badge entity in configured order
+    const activeBadge = badgeStatuses.find((st) => st.active);
+    if (activeBadge) return activeBadge;
+
+    // 4. Idle fallback
+    if (mainStatus) return mainStatus;
+    if (badgeIds.length > 0) {
+      const hasAvailableBadge = badgeStatuses.some((st) => !st.unavailable);
       return {
-        label: hasCurr ? `${deviceName || 'Boiler'}: ${Math.round(Number(curr))}°C` : fmt(cap),
-        color: s !== 'off' ? '#38BDF8' : '',
-        bg: s !== 'off' ? 'rgba(56, 189, 248, 0.18)' : '',
+        entityId: badgeIds[0],
+        label: hasAvailableBadge ? 'Off' : 'Unavailable',
+        color: '',
+        bg: '',
+        border: '',
+        active: false,
+        critical: false,
+        unavailable: !hasAvailableBadge,
       };
     }
-    return { label: fmt(cap), color: '', bg: '' };
+
+    return empty;
   }
 
   private _getMetricsText(): string {
@@ -573,11 +726,16 @@ export class MatteRoomCard extends LitElement {
     const status = this._getStatusVisual();
     const rawMetrics = this._getMetricsText();
     const secMode = this._config.secondary_info;
+    const badgeEntityIds = (this._config.badges ?? [])
+      .map(normalizeBadge)
+      .filter((b): b is RoomBadgeConfig => Boolean(b))
+      .map((b) => b.entity);
     const primaryId =
+      status.entityId ||
       this._config.status_entity ||
       this._config.temperature_entity ||
       this._config.humidity_entity ||
-      this._config.badges?.map(normalizeBadge).find(Boolean)?.entity;
+      badgeEntityIds[0];
     const primaryEntity = primaryId ? this.hass.states[primaryId] : undefined;
     const useFormatSecondary =
       secMode === 'last-changed' || secMode === 'last-updated' || secMode === 'none';
@@ -588,11 +746,12 @@ export class MatteRoomCard extends LitElement {
       : status.label;
     const metrics = secMode === 'none' ? '' : rawMetrics;
 
-    const trackedIds = [
+    const baseTrackedIds = [
       this._config.temperature_entity,
       this._config.humidity_entity,
       this._config.status_entity,
     ].filter((id): id is string => Boolean(id));
+    const trackedIds = baseTrackedIds.length > 0 ? baseTrackedIds : badgeEntityIds;
     const isUnavailable =
       trackedIds.length > 0 &&
       trackedIds.every((id) => {
@@ -689,6 +848,7 @@ const EDITOR_LABELS: Record<string, string> = {
   temperature_entity: 'Temperature Sensor',
   humidity_entity: 'Humidity Sensor',
   status_entity: 'Status Entity',
+  include_badges_in_status: 'Include Secondary Entities in Status Pill',
   entity: 'Entity',
   secondary_info: 'Secondary Info',
   icon_tap_action: 'Icon Tap Action',
@@ -745,6 +905,7 @@ const BADGE_ROW_SCHEMA = [
 ];
 
 const BOTTOM_KEYS: Array<keyof MatteRoomCardConfig> = [
+  'include_badges_in_status',
   'secondary_info',
   'icon_tap_action',
   'tap_action',
@@ -753,6 +914,7 @@ const BOTTOM_KEYS: Array<keyof MatteRoomCardConfig> = [
 ];
 
 const BOTTOM_SCHEMA = [
+  { name: 'include_badges_in_status', selector: { boolean: {} } },
   {
     name: 'secondary_info',
     selector: {
@@ -922,7 +1084,9 @@ export class MatteRoomCardEditor extends LitElement {
   private _pickFormData(keys: Array<keyof MatteRoomCardConfig>): Record<string, any> {
     const out: Record<string, any> = {};
     for (const k of keys) {
-      if (this._config[k] !== undefined) {
+      if (k === 'include_badges_in_status' && this._config[k] === undefined) {
+        out[k] = true;
+      } else if (this._config[k] !== undefined) {
         out[k] = this._config[k];
       }
     }
