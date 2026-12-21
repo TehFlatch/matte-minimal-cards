@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import '../../../src/cards/control-tile';
+import { createMockHass } from '../../helpers/mock-hass';
+import { mountCard } from '../../setup';
+
+describe('matte-control-tile', () => {
+  it('throws when entity is missing', () => {
+    const el = document.createElement('matte-control-tile') as any;
+    expect(() => el.setConfig({ type: 'custom:matte-control-tile' })).toThrow('Entity is required');
+  });
+
+  it('renders missing entity placeholder', async () => {
+    const el = await mountCard(
+      'matte-control-tile',
+      { type: 'custom:matte-control-tile', entity: 'light.missing' },
+      createMockHass(),
+    );
+    expect(el.shadowRoot!.querySelector('.mm-missing')).not.toBeNull();
+  });
+
+  it('toggles light entity on click and supports keyboard Enter', async () => {
+    const hass = createMockHass({
+      states: {
+        'light.desk': {
+          entity_id: 'light.desk',
+          state: 'on',
+          attributes: { friendly_name: 'Desk Lamp' },
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-control-tile',
+      { type: 'custom:matte-control-tile', entity: 'light.desk' },
+      hass,
+    );
+    const tile = el.shadowRoot!.querySelector('.tile') as HTMLElement;
+    tile.click();
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'light',
+      service: 'toggle',
+      data: { entity_id: 'light.desk' },
+      target: undefined,
+    });
+
+    tile.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(hass.serviceCalls).toHaveLength(2);
+  });
+
+  it('fetches sparkline history when show_sparkline is enabled and marks unavailable', async () => {
+    const hass = createMockHass({
+      states: {
+        'sensor.temp': {
+          entity_id: 'sensor.temp',
+          state: '22.5',
+          attributes: { friendly_name: 'Temp', unit_of_measurement: '°C', device_class: 'temperature' },
+        },
+        'switch.dead': {
+          entity_id: 'switch.dead',
+          state: 'unavailable',
+          attributes: { friendly_name: 'Dead' },
+        },
+      },
+    });
+    const sparkEl = await mountCard(
+      'matte-control-tile',
+      { type: 'custom:matte-control-tile', entity: 'sensor.temp', show_sparkline: true, sparkline_layout: 'bottom' },
+      hass,
+    );
+    expect(sparkEl.shadowRoot!.querySelector('.tile')?.classList.contains('spark-bottom')).toBe(true);
+    expect(hass.wsCalls.some((c) => c.type === 'history/history_during_period')).toBe(true);
+
+    const deadEl = await mountCard(
+      'matte-control-tile',
+      { type: 'custom:matte-control-tile', entity: 'switch.dead' },
+      hass,
+    );
+    expect(deadEl.shadowRoot!.querySelector('.tile')?.classList.contains('unavailable')).toBe(true);
+  });
+});
