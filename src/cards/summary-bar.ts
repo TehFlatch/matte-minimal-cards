@@ -123,7 +123,7 @@ export class MatteSummaryBar extends LitElement {
         "sensor.living_room_temperature",
         "sensor.living_room_humidity",
         "sensor.living_room_airq_co2",
-        "sensor.ecoflow_river_3_plus_r631zeb4wgcg0654_charge_level",
+        "sensor.ups_battery",
       ],
     };
   }
@@ -225,7 +225,9 @@ export class MatteSummaryBar extends LitElement {
 
     if (dc === "temperature") {
       top = html`<ha-icon icon="mdi:thermometer"></ha-icon>`;
-      val = isUnavailable ? "Unavailable" : `${Number.isNaN(num) ? e.state : num.toFixed(1)}°C`;
+      val = isUnavailable
+        ? "Unavailable"
+        : `${Number.isNaN(num) ? e.state : num.toFixed(1)}${unit || "°C"}`;
     } else if (dc === "humidity") {
       top = html`<ha-icon icon="mdi:water"></ha-icon>`;
       val = isUnavailable ? "Unavailable" : `${Number.isNaN(num) ? e.state : Math.round(num)}%`;
@@ -233,7 +235,16 @@ export class MatteSummaryBar extends LitElement {
       top = html`CO₂`;
       val = isUnavailable ? "Unavailable" : `${Number.isNaN(num) ? e.state : Math.round(num)}`;
     } else if (dc === "battery" || e.entity_id.includes("charge_level")) {
-      top = html`UPS`;
+      const clampedBatt = Number.isNaN(num) ? 0 : Math.min(100, Math.max(0, Math.round(num)));
+      const battStep = Math.round(clampedBatt / 10) * 10;
+      const defaultBattIcon = isUnavailable || Number.isNaN(num)
+        ? "mdi:battery-outline"
+        : battStep >= 100
+          ? "mdi:battery"
+          : battStep <= 0
+            ? "mdi:battery-outline"
+            : `mdi:battery-${battStep}`;
+      top = html`<ha-icon .icon=${e.attributes.icon || defaultBattIcon}></ha-icon>`;
       val = isUnavailable ? "Unavailable" : `${Number.isNaN(num) ? e.state : Math.round(num)}%`;
     }
 
@@ -271,7 +282,7 @@ export class MatteSummaryBar extends LitElement {
       >
         <div
           class="top"
-          style=${severity ? `color:${severity.hex};` : ""}
+          style=${severity ? `color:${accentTextColor(severity.hex)};` : ""}
         >
           ${top}
         </div>

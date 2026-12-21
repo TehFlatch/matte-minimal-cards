@@ -66,7 +66,17 @@ export interface HomeAssistant {
   entities?: Record<string, HassEntityRegistryDisplayEntry>;
   devices?: Record<string, HassDeviceRegistryEntry>;
   areas?: Record<string, HassAreaRegistryEntry>;
-  callService: (domain: string, service: string, data?: Record<string, any>) => Promise<void>;
+  config?: {
+    unit_system?: {
+      temperature?: string;
+    };
+  };
+  callService: (
+    domain: string,
+    service: string,
+    data?: Record<string, any>,
+    target?: Record<string, any>,
+  ) => Promise<void>;
   callWS: <T = any>(msg: Record<string, any>) => Promise<T>;
 }
 

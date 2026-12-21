@@ -99,6 +99,9 @@ export class MatteAttentionCard extends LitElement {
   static styles = [
     matteTokens,
     css`
+      :host([hidden]) {
+        display: none !important;
+      }
       .card {
         height: 100%;
         box-sizing: border-box;
@@ -673,7 +676,11 @@ export class MatteAttentionCard extends LitElement {
     const title = this._config.title || "Needs Attention";
 
     if (alerts.length === 0) {
-      if (this._config.hide_when_empty) return html``;
+      if (this._config.hide_when_empty) {
+        this.toggleAttribute("hidden", true);
+        return html``;
+      }
+      this.toggleAttribute("hidden", false);
       const green = ACCENTS.green;
       return html`
         <div class="card empty">
@@ -685,11 +692,13 @@ export class MatteAttentionCard extends LitElement {
           </div>
           <div class="text">
             <div class="name">${title}</div>
-            <div class="detail" style="color:${green.hex};">All clear</div>
+            <div class="detail" style="color:${accentTextColor(green.hex)};">All clear</div>
           </div>
         </div>
       `;
     }
+
+    this.toggleAttribute("hidden", false);
 
     const hasCritical = alerts.some((a) => a.priority === 0);
     const badgeRgb = hasCritical ? RED_RGB : AMBER_RGB;

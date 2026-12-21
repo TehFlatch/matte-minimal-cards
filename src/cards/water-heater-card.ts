@@ -34,6 +34,9 @@ export interface MatteWaterHeaterCardConfig {
   min_temp?: number;
   max_temp?: number;
   step?: number;
+  show_modes?: boolean;
+  show_power?: boolean;
+  show_steppers?: boolean;
   power_entity?: string;
   switches?: string[];
   cold_color?: ColorValue;
@@ -47,6 +50,7 @@ export interface MatteWaterHeaterCardConfig {
 
 const DEFAULT_COLD_RGB: [number, number, number] = [56, 189, 248];
 const DEFAULT_HOT_RGB: [number, number, number] = [245, 158, 11];
+const WH_FEATURE_ON_OFF = 8;
 
 function formatStateLabel(state: string): string {
   return state.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
@@ -187,6 +191,12 @@ export class MatteWaterHeaterCard extends LitElement {
         color: var(--mm-muted);
         transition: color var(--mm-dur) var(--mm-ease);
       }
+      .header-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+      }
       .big-temp {
         font-size: 24px;
         font-weight: 700;
@@ -197,6 +207,41 @@ export class MatteWaterHeaterCard extends LitElement {
         line-height: 1;
         transition: color var(--mm-dur) var(--mm-ease);
       }
+      .power-btn {
+        appearance: none;
+        font-family: inherit;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-icon-color);
+        --mdc-icon-size: 18px;
+        cursor: pointer;
+        user-select: none;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .power-btn:not(:disabled):hover {
+        color: var(--mm-text);
+      }
+      .power-btn:not(:disabled):active {
+        transform: scale(0.92);
+      }
+      .power-btn:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
       .slider-wrap {
         position: relative;
         padding-top: 22px;
@@ -205,9 +250,50 @@ export class MatteWaterHeaterCard extends LitElement {
       .slider-wrap.collapsed {
         padding-top: 2px;
       }
+      .slider-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .slider-main {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+      }
+      .stepper-btn {
+        appearance: none;
+        font-family: inherit;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        padding: 0;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-text);
+        cursor: pointer;
+        user-select: none;
+        --mdc-icon-size: 16px;
+        transition:
+          background var(--mm-dur-fast) var(--mm-ease),
+          border-color var(--mm-dur-fast) var(--mm-ease),
+          color var(--mm-dur-fast) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .stepper-btn:not(:disabled):active {
+        transform: scale(0.92);
+      }
+      .stepper-btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
       .bubble {
         position: absolute;
-        top: 0;
+        top: -22px;
         transform: translateX(-50%);
         font-size: 13px;
         font-weight: 600;
@@ -422,10 +508,72 @@ export class MatteWaterHeaterCard extends LitElement {
       .sw-tile.on .sw-state {
         color: color-mix(in srgb, #38bdf8 82%, var(--mm-text));
       }
+      .modes-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .modes-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--mm-muted);
+        white-space: nowrap;
+        --mdc-icon-size: 14px;
+      }
+      .mode-pills {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        flex: 1;
+        min-width: 0;
+      }
+      .mode-pill {
+        appearance: none;
+        font-family: inherit;
+        min-height: 32px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-muted);
+        font-size: 11.5px;
+        font-weight: 600;
+        line-height: 1.2;
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      @media (hover: hover) {
+        .mode-pill:hover {
+          color: var(--mm-text);
+        }
+      }
+      .mode-pill:active {
+        transform: scale(0.95);
+      }
       .card.read-only input[type="range"],
-      .card.read-only .sw-tile {
+      .card.read-only .sw-tile,
+      .card.read-only .mode-pill,
+      .card.read-only .power-btn,
+      .card.read-only .stepper-btn {
         cursor: default;
         pointer-events: none;
+      }
+      .card.read-only .mode-pill:disabled,
+      .card.read-only .power-btn:disabled,
+      .card.read-only .stepper-btn:disabled {
+        opacity: 1;
       }
     `,
   ];
@@ -507,16 +655,19 @@ export class MatteWaterHeaterCard extends LitElement {
         { name: "icon", selector: { icon: {} } },
         {
           name: "min_temp",
-          selector: { number: { min: 10, max: 70, mode: "box" } },
+          selector: { number: { min: 10, max: 160, step: 0.5, mode: "box" } },
         },
         {
           name: "max_temp",
-          selector: { number: { min: 30, max: 95, mode: "box" } },
+          selector: { number: { min: 30, max: 200, step: 0.5, mode: "box" } },
         },
         {
           name: "step",
           selector: { number: { min: 0.5, max: 5, step: 0.5, mode: "box" } },
         },
+        { name: "show_modes", selector: { boolean: {} } },
+        { name: "show_power", selector: { boolean: {} } },
+        { name: "show_steppers", selector: { boolean: {} } },
         {
           name: "power_entity",
           selector: { entity: { domain: "sensor", device_class: "power" } },
@@ -558,6 +709,14 @@ export class MatteWaterHeaterCard extends LitElement {
       computeLabel: (s: { name: string }) => {
         const map: Record<string, string> = {
           entity: "Water Heater Entity",
+          name: "Name",
+          icon: "Icon",
+          min_temp: "Minimum Temperature",
+          max_temp: "Maximum Temperature",
+          step: "Temperature Step",
+          show_modes: "Show Operation Mode Pills",
+          show_power: "Show Header Power Toggle",
+          show_steppers: "Show − / + Temperature Steppers",
           power_entity: "Optional Power Sensor",
           switches: "Optional Nested Switches (2×2 Grid)",
           cold_color: "Cold Color (Low Temperature)",
@@ -579,9 +738,7 @@ export class MatteWaterHeaterCard extends LitElement {
     this._draftTemp = Number((e.target as HTMLInputElement).value);
   }
 
-  private _onChange(e: Event) {
-    if (this._config?.read_only) return;
-    const val = Number((e.target as HTMLInputElement).value);
+  private _commitTemp(val: number, haptic: "light" | "selection" = "light") {
     this._isDragging = false;
     this._draftTemp = val;
     this._lastEntityRef = this.hass?.states[this._config.entity] ?? null;
@@ -592,7 +749,7 @@ export class MatteWaterHeaterCard extends LitElement {
       this._draftTemp = null;
       this._clearDraftTimer = null;
     }, 1500);
-    fireHaptic(this, "light");
+    fireHaptic(this, haptic);
     const res = this.hass.callService("water_heater", "set_temperature", {
       entity_id: this._config.entity,
       temperature: val,
@@ -605,14 +762,73 @@ export class MatteWaterHeaterCard extends LitElement {
     this._feedback.track(res);
   }
 
+  private _onChange(e: Event) {
+    if (this._config?.read_only) return;
+    const val = Number((e.target as HTMLInputElement).value);
+    this._commitTemp(val, "light");
+  }
+
+  private _stepTemp(currentTarget: number, delta: number, min: number, max: number, step: number) {
+    if (this._config?.read_only) return;
+    const raw = Math.min(max, Math.max(min, currentTarget + delta));
+    const snapped = Number((min + Math.round((raw - min) / step) * step).toFixed(2));
+    const clamped = Math.min(max, Math.max(min, snapped));
+    if (clamped === currentTarget) return;
+    this._commitTemp(clamped, "selection");
+  }
+
+  private _setOperationMode(mode: string) {
+    if (this._config?.read_only) return;
+    fireHaptic(this, "selection");
+    this._feedback.run(() =>
+      this.hass.callService("water_heater", "set_operation_mode", {
+        entity_id: this._config.entity,
+        operation_mode: mode,
+      }),
+    );
+  }
+
+  private _togglePower(isOff: boolean) {
+    if (this._config?.read_only) return;
+    fireHaptic(this, "medium");
+    this._feedback.run(() =>
+      this.hass.callService("water_heater", isOff ? "turn_on" : "turn_off", {
+        entity_id: this._config.entity,
+      }),
+    );
+  }
+
   render() {
     if (!this.hass || !this._config) return html``;
     const entity = this.hass.states[this._config.entity];
     if (!entity) return renderMissingEntity(this._config.entity);
 
-    const min = this._config.min_temp ?? 40;
-    const max = this._config.max_temp ?? 75;
-    const step = this._config.step ?? 1;
+    const parseAttrNum = (v: unknown): number | null => {
+      if (v === null || v === undefined || v === "") return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
+
+    const hassUnit = this.hass?.config?.unit_system?.temperature;
+    const attrMin = parseAttrNum(entity.attributes.min_temp);
+    const attrMax = parseAttrNum(entity.attributes.max_temp);
+    const attrStep = parseAttrNum(entity.attributes.target_temp_step);
+    const isFahrenheit =
+      hassUnit === "°F" ||
+      (!hassUnit &&
+        ((attrMax !== null && attrMax > 100) ||
+          (this._config.max_temp !== undefined && this._config.max_temp > 100)));
+    const tempUnit = hassUnit || (isFahrenheit ? "°F" : "°C");
+
+    const min =
+      this._config.min_temp ??
+      (attrMin !== null ? attrMin : isFahrenheit ? 100 : 40);
+    const max =
+      this._config.max_temp ??
+      (attrMax !== null ? attrMax : isFahrenheit ? 165 : 75);
+    const step =
+      this._config.step ??
+      (attrStep !== null && attrStep > 0 ? attrStep : 1);
 
     const rawTarget = entity.attributes.temperature;
     const hasTargetTemp =
@@ -661,26 +877,47 @@ export class MatteWaterHeaterCard extends LitElement {
       ? `width:${sliderThumbPos(pct)};opacity:1;background:linear-gradient(to right, ${coldHex} 0%, ${activeHex} 100%);box-shadow:0 0 12px ${rgba(activeRgb, 0.6)}, 0 0 24px ${rgba(activeRgb, 0.3)};`
       : "width:0%;opacity:0;box-shadow:none;";
 
-    const rawPower = this._config.power_entity
-      ? Number(this.hass.states[this._config.power_entity]?.state)
-      : NaN;
-    const powerVal = Number.isFinite(rawPower) ? rawPower : 0;
-    const hasPowerEntity = Boolean(
-      this._config.power_entity && this.hass.states[this._config.power_entity],
-    );
+    const powerState = this._config.power_entity
+      ? this.hass.states[this._config.power_entity]
+      : undefined;
+    const rawPower =
+      powerState &&
+      powerState.state !== "unavailable" &&
+      powerState.state !== "unknown" &&
+      powerState.state !== ""
+        ? Number(powerState.state)
+        : NaN;
+    const hasPowerVal = Number.isFinite(rawPower);
+    const powerVal = hasPowerVal ? rawPower : 0;
 
     const statusLabel = isOff
       ? entity.state === "off"
         ? "Off"
         : formatStateLabel(entity.state)
       : "On";
-    const detailLabel = hasPowerEntity
+    const roundedPower = Math.round(powerVal);
+    const detailLabel = hasPowerVal
       ? powerVal > 10
-        ? `Heating · ${Math.round(powerVal)} W`
-        : "0 W standby"
+        ? `Heating · ${roundedPower} W`
+        : `${roundedPower} W standby`
       : !isOff && entity.state !== "on"
         ? formatStateLabel(entity.state)
         : "";
+
+    const rawSf = entity.attributes.supported_features;
+    const hasSf = rawSf !== undefined && rawSf !== null && rawSf !== "" && !Number.isNaN(Number(rawSf));
+    const sf = hasSf ? Number(rawSf) : 0;
+    const showPower =
+      this._config.show_power === true ||
+      (this._config.show_power !== false && (!hasSf || (sf & WH_FEATURE_ON_OFF) !== 0));
+
+    const operationList: string[] = Array.isArray(entity.attributes.operation_list)
+      ? entity.attributes.operation_list
+      : [];
+    const currentOperation: string =
+      entity.attributes.operation_mode ?? entity.state;
+    const showModes = this._config.show_modes !== false && operationList.length > 0;
+    const showSteppers = Boolean(this._config.show_steppers) && showTempSetting;
 
     const secMode = this._config.secondary_info;
     const stateFallback = detailLabel
@@ -741,54 +978,156 @@ export class MatteWaterHeaterCard extends LitElement {
                   `
               : ""}
           </div>
-          ${curr !== null
-            ? html`<div class="big-temp">${curr.toFixed(1)}°C</div>`
+          ${curr !== null || showPower
+            ? html`
+                <div class="header-right">
+                  ${curr !== null
+                    ? html`<div class="big-temp">${curr.toFixed(1)}${tempUnit}</div>`
+                    : ""}
+                  ${showPower
+                    ? html`
+                        <button
+                          type="button"
+                          class="power-btn"
+                          ?disabled=${readOnly || isUnavailable}
+                          tabindex=${readOnly ? "-1" : nothing}
+                          aria-label=${isOff ? "Turn on" : "Turn off"}
+                          aria-pressed=${isOff ? "false" : "true"}
+                          style=${!isOff
+                            ? `background:${rgba(activeRgb, 0.18)};border-color:${rgba(activeRgb, 0.45)};color:${accentTextColor(activeHex)};box-shadow:0 0 10px ${rgba(activeRgb, 0.25)};`
+                            : ""}
+                          @pointerdown=${(e: Event) => e.stopPropagation()}
+                          @pointerup=${(e: Event) => e.stopPropagation()}
+                          @contextmenu=${(e: Event) => e.stopPropagation()}
+                          @keydown=${(e: Event) => e.stopPropagation()}
+                          @click=${(e: Event) => {
+                            e.stopPropagation();
+                            if (!readOnly && !isUnavailable) {
+                              this._togglePower(isOff);
+                            }
+                          }}
+                        >
+                          <ha-icon icon="mdi:power"></ha-icon>
+                        </button>
+                      `
+                    : nothing}
+                </div>
+              `
             : ""}
         </div>
 
         <div class="slider-wrap ${this._isDragging ? "dragging" : ""} ${showTempSetting ? "" : "collapsed"}">
-          <div
-            class="bubble ${showTempSetting ? "" : "hidden"}"
-            style="left:${sliderThumbPos(pct)};color:${activeHex};text-shadow:0 0 10px ${rgba(activeRgb, 0.45)};"
-          >
-            ${showTempSetting
-              ? `${step < 1 ? target.toFixed(1) : Math.round(target)}°C`
-              : ""}
-          </div>
-          <div class="slider-track-wrap">
-            <div class="slider-track">
-              <div class="slider-fill" style=${fillStyle}></div>
-              ${currPct !== null && currRgb !== null
-                ? html`
-                    <div
-                      class="curr-marker"
-                      title=${`Current: ${curr!.toFixed(1)}°C`}
-                      style="left:${sliderThumbPos(currPct)};background:${currHex};box-shadow:0 0 8px ${rgba(currRgb, 0.75)};"
-                    ></div>
-                  `
-                : ""}
+          <div class="slider-row">
+            ${showSteppers
+              ? html`
+                  <button
+                    type="button"
+                    class="stepper-btn"
+                    aria-label="Decrease temperature"
+                    ?disabled=${readOnly || isUnavailable || clamped <= min}
+                    tabindex=${readOnly ? "-1" : nothing}
+                    @click=${readOnly
+                      ? nothing
+                      : () => this._stepTemp(clamped, -step, min, max, step)}
+                  >
+                    <ha-icon icon="mdi:minus"></ha-icon>
+                  </button>
+                `
+              : nothing}
+            <div class="slider-main">
+              <div
+                class="bubble ${showTempSetting ? "" : "hidden"}"
+                style="left:${sliderThumbPos(pct)};color:${accentTextColor(activeHex)};text-shadow:0 0 10px ${rgba(activeRgb, 0.45)};"
+              >
+                ${showTempSetting
+                  ? `${step < 1 ? target.toFixed(1) : Math.round(target)}${tempUnit}`
+                  : ""}
+              </div>
+              <div class="slider-track-wrap">
+                <div class="slider-track">
+                  <div class="slider-fill" style=${fillStyle}></div>
+                  ${currPct !== null && currRgb !== null
+                    ? html`
+                        <div
+                          class="curr-marker"
+                          title=${`Current: ${curr!.toFixed(1)}${tempUnit}`}
+                          style="left:${sliderThumbPos(currPct)};background:${currHex};box-shadow:0 0 8px ${rgba(currRgb, 0.75)};"
+                        ></div>
+                      `
+                    : ""}
+                </div>
+                <input
+                  type="range"
+                  class=${showTempSetting ? "" : "hidden-thumb"}
+                  ?disabled=${!showTempSetting || readOnly}
+                  tabindex=${readOnly ? "-1" : nothing}
+                  min=${min}
+                  max=${max}
+                  step=${step}
+                  .value=${String(clamped)}
+                  aria-label="Target temperature"
+                  aria-valuetext=${`${step < 1 ? target.toFixed(1) : Math.round(target)}${tempUnit}`}
+                  style="--thumb-color:${activeHex};--thumb-glow:${rgba(activeRgb, 0.55)};"
+                  @input=${this._onInput}
+                  @change=${this._onChange}
+                />
+              </div>
             </div>
-            <input
-              type="range"
-              class=${showTempSetting ? "" : "hidden-thumb"}
-              ?disabled=${!showTempSetting || readOnly}
-              tabindex=${readOnly ? "-1" : nothing}
-              min=${min}
-              max=${max}
-              step=${step}
-              .value=${String(clamped)}
-              aria-label="Target temperature"
-              aria-valuetext=${`${step < 1 ? target.toFixed(1) : Math.round(target)}°C`}
-              style="--thumb-color:${activeHex};--thumb-glow:${rgba(activeRgb, 0.55)};"
-              @input=${this._onInput}
-              @change=${this._onChange}
-            />
+            ${showSteppers
+              ? html`
+                  <button
+                    type="button"
+                    class="stepper-btn"
+                    aria-label="Increase temperature"
+                    ?disabled=${readOnly || isUnavailable || clamped >= max}
+                    tabindex=${readOnly ? "-1" : nothing}
+                    @click=${readOnly
+                      ? nothing
+                      : () => this._stepTemp(clamped, step, min, max, step)}
+                  >
+                    <ha-icon icon="mdi:plus"></ha-icon>
+                  </button>
+                `
+              : nothing}
           </div>
           <div class="range-labels">
-            <span>${min}°C</span>
-            <span>${max}°C</span>
+            <span>${min}${tempUnit}</span>
+            <span>${max}${tempUnit}</span>
           </div>
         </div>
+
+        ${showModes
+          ? html`
+              <div class="modes-row" role="group" aria-label="Operation mode">
+                <span class="modes-label">
+                  <ha-icon icon="mdi:tune-variant"></ha-icon>
+                  <span>Mode</span>
+                </span>
+                <div class="mode-pills">
+                  ${operationList.map((mode) => {
+                    const active = currentOperation === mode;
+                    const modeIsOff = mode.toLowerCase() === "off";
+                    const activeStyle = modeIsOff
+                      ? "background:color-mix(in srgb, var(--mm-text) 12%, var(--mm-bg-inner));border-color:color-mix(in srgb, var(--mm-text) 28%, transparent);color:var(--mm-text);"
+                      : `background:${rgba(activeRgb, 0.18)};border-color:${rgba(activeRgb, 0.45)};color:${accentTextColor(activeHex)};box-shadow:0 0 10px ${rgba(activeRgb, 0.25)};`;
+                    return html`
+                      <button
+                        type="button"
+                        class="mode-pill ${active ? "active" : ""}"
+                        ?disabled=${readOnly || isUnavailable}
+                        aria-disabled=${readOnly ? "true" : nothing}
+                        aria-pressed=${active ? "true" : "false"}
+                        style=${active ? activeStyle : ""}
+                        @click=${readOnly ? nothing : () => this._setOperationMode(mode)}
+                      >
+                        ${formatStateLabel(mode)}
+                      </button>
+                    `;
+                  })}
+                </div>
+              </div>
+            `
+          : ""}
 
         ${this._config.switches?.length
           ? html`

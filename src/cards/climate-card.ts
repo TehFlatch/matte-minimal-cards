@@ -29,6 +29,10 @@ export interface MatteClimateCardConfig {
   entity: string;
   name?: string;
   icon?: string;
+  humidity_entity?: string;
+  hvac_modes?: string[];
+  show_steppers?: boolean;
+  show_swing_modes?: boolean;
   min_temp?: number;
   max_temp?: number;
   step?: number;
@@ -45,6 +49,9 @@ const DEFAULT_COLD_RGB: [number, number, number] = [56, 189, 248];
 const DEFAULT_HOT_RGB: [number, number, number] = [245, 158, 11];
 const AUTO_RGB: [number, number, number] = [52, 211, 153];
 const FAN_RGB: [number, number, number] = [96, 165, 250];
+const DRY_RGB: [number, number, number] = [56, 189, 248];
+
+const MODE_ORDER = ["heat", "cool", "heat_cool", "auto", "dry", "fan_only", "off"];
 
 export class MatteClimateCard extends LitElement {
   static properties = {
@@ -179,6 +186,13 @@ export class MatteClimateCard extends LitElement {
         color: var(--mm-muted);
         transition: color var(--mm-dur) var(--mm-ease);
       }
+      .big-metrics {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 3px;
+        flex-shrink: 0;
+      }
       .big-temp {
         font-size: 24px;
         font-weight: 700;
@@ -189,6 +203,18 @@ export class MatteClimateCard extends LitElement {
         line-height: 1;
         transition: color var(--mm-dur) var(--mm-ease);
       }
+      .big-humidity {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--mm-muted);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+        --mdc-icon-size: 13px;
+      }
       .slider-wrap {
         position: relative;
         padding-top: 22px;
@@ -197,9 +223,50 @@ export class MatteClimateCard extends LitElement {
       .slider-wrap.collapsed {
         padding-top: 2px;
       }
+      .slider-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .slider-main {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+      }
+      .stepper-btn {
+        appearance: none;
+        font-family: inherit;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        padding: 0;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-text);
+        cursor: pointer;
+        user-select: none;
+        --mdc-icon-size: 16px;
+        transition:
+          background var(--mm-dur-fast) var(--mm-ease),
+          border-color var(--mm-dur-fast) var(--mm-ease),
+          color var(--mm-dur-fast) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .stepper-btn:not(:disabled):active {
+        transform: scale(0.92);
+      }
+      .stepper-btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
       .bubble {
         position: absolute;
-        top: 0;
+        top: -22px;
         transform: translateX(-50%);
         font-size: 13px;
         font-weight: 600;
@@ -344,7 +411,7 @@ export class MatteClimateCard extends LitElement {
       }
       .modes {
         display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
         gap: 6px;
       }
       .mode-btn {
@@ -437,12 +504,14 @@ export class MatteClimateCard extends LitElement {
       }
       .card.read-only input[type="range"],
       .card.read-only .mode-btn,
-      .card.read-only .fan-pill {
+      .card.read-only .fan-pill,
+      .card.read-only .stepper-btn {
         cursor: default;
         pointer-events: none;
       }
       .card.read-only .mode-btn:disabled,
-      .card.read-only .fan-pill:disabled {
+      .card.read-only .fan-pill:disabled,
+      .card.read-only .stepper-btn:disabled {
         opacity: 1;
       }
     `,
@@ -524,12 +593,36 @@ export class MatteClimateCard extends LitElement {
         { name: "name", selector: { text: {} } },
         { name: "icon", selector: { icon: {} } },
         {
+          name: "humidity_entity",
+          selector: { entity: { domain: "sensor", device_class: "humidity" } },
+        },
+        {
+          name: "hvac_modes",
+          selector: {
+            select: {
+              multiple: true,
+              mode: "dropdown",
+              options: [
+                { value: "heat", label: "Heat" },
+                { value: "cool", label: "Cool" },
+                { value: "heat_cool", label: "Heat / Cool" },
+                { value: "auto", label: "Auto" },
+                { value: "dry", label: "Dry" },
+                { value: "fan_only", label: "Fan" },
+                { value: "off", label: "Off" },
+              ],
+            },
+          },
+        },
+        { name: "show_steppers", selector: { boolean: {} } },
+        { name: "show_swing_modes", selector: { boolean: {} } },
+        {
           name: "min_temp",
-          selector: { number: { min: 5, max: 50, step: 0.5, mode: "box" } },
+          selector: { number: { min: 0, max: 100, step: 0.5, mode: "box" } },
         },
         {
           name: "max_temp",
-          selector: { number: { min: 10, max: 90, step: 0.5, mode: "box" } },
+          selector: { number: { min: 10, max: 120, step: 0.5, mode: "box" } },
         },
         {
           name: "step",
@@ -570,6 +663,10 @@ export class MatteClimateCard extends LitElement {
           entity: "Climate Entity",
           name: "Name",
           icon: "Icon",
+          humidity_entity: "Optional Humidity Sensor",
+          hvac_modes: "HVAC Modes Override (auto-detected if empty)",
+          show_steppers: "Show − / + Temperature Steppers",
+          show_swing_modes: "Show Swing Mode Pills",
           min_temp: "Minimum Temperature",
           max_temp: "Maximum Temperature",
           step: "Temperature Step",
@@ -592,9 +689,7 @@ export class MatteClimateCard extends LitElement {
     this._draftTemp = Number((e.target as HTMLInputElement).value);
   }
 
-  private _onChange(e: Event) {
-    if (this._config?.read_only) return;
-    const val = Number((e.target as HTMLInputElement).value);
+  private _commitTemp(val: number, haptic: "light" | "selection" = "light") {
     this._isDragging = false;
     this._draftTemp = val;
     this._lastEntityRef = this.hass?.states[this._config.entity] ?? null;
@@ -605,7 +700,7 @@ export class MatteClimateCard extends LitElement {
       this._draftTemp = null;
       this._clearDraftTimer = null;
     }, 1500);
-    fireHaptic(this, "light");
+    fireHaptic(this, haptic);
     const res = this.hass.callService("climate", "set_temperature", {
       entity_id: this._config.entity,
       temperature: val,
@@ -616,6 +711,32 @@ export class MatteClimateCard extends LitElement {
       });
     }
     this._feedback.track(res);
+  }
+
+  private _onChange(e: Event) {
+    if (this._config?.read_only) return;
+    const val = Number((e.target as HTMLInputElement).value);
+    this._commitTemp(val, "light");
+  }
+
+  private _stepTemp(currentTarget: number, delta: number, min: number, max: number, step: number) {
+    if (this._config?.read_only) return;
+    const raw = Math.min(max, Math.max(min, currentTarget + delta));
+    const snapped = Number((min + Math.round((raw - min) / step) * step).toFixed(2));
+    const clamped = Math.min(max, Math.max(min, snapped));
+    if (clamped === currentTarget) return;
+    this._commitTemp(clamped, "selection");
+  }
+
+  private _setSwingMode(swingMode: string) {
+    if (this._config?.read_only) return;
+    fireHaptic(this, "selection");
+    this._feedback.run(() =>
+      this.hass.callService("climate", "set_swing_mode", {
+        entity_id: this._config.entity,
+        swing_mode: swingMode,
+      }),
+    );
   }
 
   private _setMode(mode: string) {
@@ -662,9 +783,32 @@ export class MatteClimateCard extends LitElement {
     const entity = this.hass.states[this._config.entity];
     if (!entity) return renderMissingEntity(this._config.entity);
 
-    const min = this._config.min_temp ?? 18;
-    const max = this._config.max_temp ?? 28;
-    const step = this._config.step ?? 0.5;
+    const parseAttrNum = (v: unknown): number | null => {
+      if (v === null || v === undefined || v === "") return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
+
+    const hassUnit = this.hass?.config?.unit_system?.temperature;
+    const attrMin = parseAttrNum(entity.attributes.min_temp);
+    const attrMax = parseAttrNum(entity.attributes.max_temp);
+    const attrStep = parseAttrNum(entity.attributes.target_temp_step);
+    const isFahrenheit =
+      hassUnit === "°F" ||
+      (!hassUnit &&
+        ((attrMax !== null && attrMax > 45) ||
+          (this._config.max_temp !== undefined && this._config.max_temp > 45)));
+    const tempUnit = hassUnit || (isFahrenheit ? "°F" : "°C");
+
+    const min =
+      this._config.min_temp ??
+      (attrMin !== null ? attrMin : isFahrenheit ? 60 : 16);
+    const max =
+      this._config.max_temp ??
+      (attrMax !== null ? attrMax : isFahrenheit ? 86 : 30);
+    const step =
+      this._config.step ??
+      (attrStep !== null && attrStep > 0 ? attrStep : isFahrenheit ? 1 : 0.5);
     const span = max - min > 0 ? max - min : 1;
 
     const rawTarget = entity.attributes.temperature;
@@ -675,6 +819,7 @@ export class MatteClimateCard extends LitElement {
       !Number.isNaN(Number(rawTarget));
 
     const isCool = entity.state === "cool";
+    const isDry = entity.state === "dry";
     const isFan = entity.state === "fan_only";
     const isAuto = entity.state === "auto" || entity.state === "heat_cool";
     const isUnavailable =
@@ -697,12 +842,30 @@ export class MatteClimateCard extends LitElement {
     const currPct =
       currClamped !== null ? ((currClamped - min) / span) * 100 : null;
 
+    const humEntity = this._config.humidity_entity
+      ? this.hass.states[this._config.humidity_entity]
+      : undefined;
+    const rawHum =
+      humEntity &&
+      humEntity.state !== "unavailable" &&
+      humEntity.state !== "unknown" &&
+      humEntity.state !== ""
+        ? humEntity.state
+        : entity.attributes.current_humidity;
+    const hasHumidity =
+      rawHum !== null &&
+      rawHum !== undefined &&
+      rawHum !== "" &&
+      !Number.isNaN(Number(rawHum));
+    const humidity = hasHumidity ? Math.round(Number(rawHum)) : null;
+
     const coldRgb = parseRgb(this._config.cold_color, DEFAULT_COLD_RGB);
     const hotRgb = parseRgb(this._config.hot_color, DEFAULT_HOT_RGB);
     const coldHex = rgbToHex(coldRgb);
     const hotHex = rgbToHex(hotRgb);
     const autoHex = rgbToHex(AUTO_RGB);
     const fanHex = rgbToHex(FAN_RGB);
+    const dryHex = rgbToHex(DRY_RGB);
 
     const activeRgb = interpolateRgb(coldRgb, hotRgb, pct / 100);
     const activeHex = rgbToHex(activeRgb);
@@ -717,41 +880,49 @@ export class MatteClimateCard extends LitElement {
       ? "var(--mm-icon-color)"
       : isCool
         ? coldHex
-        : isFan
-          ? fanHex
-          : isAuto
-            ? autoHex
-            : hotHex;
+        : isDry
+          ? dryHex
+          : isFan
+            ? fanHex
+            : isAuto
+              ? autoHex
+              : hotHex;
 
     const iconBg = isOff
       ? "var(--mm-icon-bg)"
       : isCool
         ? rgba(coldRgb, 0.18)
-        : isFan
-          ? rgba(FAN_RGB, 0.18)
-          : isAuto
-            ? rgba(AUTO_RGB, 0.18)
-            : rgba(hotRgb, 0.18);
+        : isDry
+          ? rgba(DRY_RGB, 0.18)
+          : isFan
+            ? rgba(FAN_RGB, 0.18)
+            : isAuto
+              ? rgba(AUTO_RGB, 0.18)
+              : rgba(hotRgb, 0.18);
 
     const iconGlow = isOff
       ? "none"
       : isCool
         ? `0 0 14px ${rgba(coldRgb, 0.35)}`
-        : isFan
-          ? `0 0 14px ${rgba(FAN_RGB, 0.35)}`
-          : isAuto
-            ? `0 0 14px ${rgba(AUTO_RGB, 0.35)}`
-            : `0 0 14px ${rgba(hotRgb, 0.35)}`;
+        : isDry
+          ? `0 0 14px ${rgba(DRY_RGB, 0.35)}`
+          : isFan
+            ? `0 0 14px ${rgba(FAN_RGB, 0.35)}`
+            : isAuto
+              ? `0 0 14px ${rgba(AUTO_RGB, 0.35)}`
+              : `0 0 14px ${rgba(hotRgb, 0.35)}`;
 
     const defaultIcon = isOff
       ? "mdi:thermostat"
       : isCool
         ? "mdi:snowflake"
-        : isFan
-          ? "mdi:fan"
-          : isAuto
-            ? "mdi:autorenew"
-            : "mdi:fire";
+        : isDry
+          ? "mdi:water-percent"
+          : isFan
+            ? "mdi:fan"
+            : isAuto
+              ? "mdi:autorenew"
+              : "mdi:fire";
 
     const fillStyle = showTempSetting
       ? `width:${sliderThumbPos(pct)};opacity:1;background:linear-gradient(to right, ${coldHex} 0%, ${activeHex} 100%);box-shadow:0 0 12px ${rgba(activeRgb, 0.6)}, 0 0 24px ${rgba(activeRgb, 0.3)};`
@@ -765,17 +936,11 @@ export class MatteClimateCard extends LitElement {
       .replace(/_/g, " ")
       .replace(/^\w/, (c: string) => c.toUpperCase());
 
-    const availableModes: string[] = Array.isArray(entity.attributes.hvac_modes)
-      ? entity.attributes.hvac_modes
-      : [];
-    const autoMode = availableModes.includes("auto")
-      ? "auto"
-      : availableModes.includes("heat_cool")
-        ? "heat_cool"
-        : "auto";
-
-    const modeDefs = [
-      {
+    const catalog: Record<
+      string,
+      { id: string; label: string; icon: string; col: string; bg: string; bdr: string; glow: string }
+    > = {
+      heat: {
         id: "heat",
         label: "Heat",
         icon: "mdi:fire",
@@ -784,7 +949,7 @@ export class MatteClimateCard extends LitElement {
         bdr: rgba(hotRgb, 0.45),
         glow: rgba(hotRgb, 0.28),
       },
-      {
+      cool: {
         id: "cool",
         label: "Cool",
         icon: "mdi:snowflake",
@@ -793,8 +958,8 @@ export class MatteClimateCard extends LitElement {
         bdr: rgba(coldRgb, 0.45),
         glow: rgba(coldRgb, 0.28),
       },
-      {
-        id: autoMode,
+      heat_cool: {
+        id: "heat_cool",
         label: "Auto",
         icon: "mdi:autorenew",
         col: `color-mix(in srgb, ${autoHex} 85%, var(--mm-text))`,
@@ -802,7 +967,25 @@ export class MatteClimateCard extends LitElement {
         bdr: rgba(AUTO_RGB, 0.45),
         glow: rgba(AUTO_RGB, 0.28),
       },
-      {
+      auto: {
+        id: "auto",
+        label: "Auto",
+        icon: "mdi:autorenew",
+        col: `color-mix(in srgb, ${autoHex} 85%, var(--mm-text))`,
+        bg: rgba(AUTO_RGB, 0.18),
+        bdr: rgba(AUTO_RGB, 0.45),
+        glow: rgba(AUTO_RGB, 0.28),
+      },
+      dry: {
+        id: "dry",
+        label: "Dry",
+        icon: "mdi:water-percent",
+        col: `color-mix(in srgb, ${dryHex} 85%, var(--mm-text))`,
+        bg: rgba(DRY_RGB, 0.18),
+        bdr: rgba(DRY_RGB, 0.45),
+        glow: rgba(DRY_RGB, 0.28),
+      },
+      fan_only: {
         id: "fan_only",
         label: "Fan",
         icon: "mdi:fan",
@@ -811,7 +994,7 @@ export class MatteClimateCard extends LitElement {
         bdr: rgba(FAN_RGB, 0.45),
         glow: rgba(FAN_RGB, 0.28),
       },
-      {
+      off: {
         id: "off",
         label: "Off",
         icon: "mdi:power",
@@ -820,13 +1003,51 @@ export class MatteClimateCard extends LitElement {
         bdr: "color-mix(in srgb, var(--mm-text) 28%, transparent)",
         glow: "color-mix(in srgb, var(--mm-text) 14%, transparent)",
       },
-    ];
+    };
+
+    const configuredModes = Array.isArray(this._config.hvac_modes) && this._config.hvac_modes.length > 0
+      ? this._config.hvac_modes
+      : null;
+    const entityModes: string[] = Array.isArray(entity.attributes.hvac_modes)
+      ? entity.attributes.hvac_modes
+      : [];
+
+    let resolvedModeIds: string[];
+    if (configuredModes) {
+      resolvedModeIds = configuredModes;
+    } else if (entityModes.length > 0) {
+      const knownOrdered = MODE_ORDER.filter((m) => entityModes.includes(m));
+      const extras = entityModes.filter((m) => !MODE_ORDER.includes(m));
+      resolvedModeIds = [...knownOrdered, ...extras];
+    } else {
+      resolvedModeIds = ["heat", "cool", "auto", "fan_only", "off"];
+    }
+
+    const modeDefs = resolvedModeIds.map((id) => {
+      if (catalog[id]) return catalog[id];
+      return {
+        id,
+        label: this._formatOptionLabel(id),
+        icon: "mdi:thermostat",
+        col: `color-mix(in srgb, ${fanHex} 85%, var(--mm-text))`,
+        bg: rgba(FAN_RGB, 0.18),
+        bdr: rgba(FAN_RGB, 0.45),
+        glow: rgba(FAN_RGB, 0.28),
+      };
+    });
 
     const fanModes: string[] = Array.isArray(entity.attributes.fan_modes)
       ? entity.attributes.fan_modes
       : [];
     const currentFanMode: string | undefined = entity.attributes.fan_mode;
     const showFanModes = fanModes.length > 0 && !isOff;
+
+    const swingModes: string[] = Array.isArray(entity.attributes.swing_modes)
+      ? entity.attributes.swing_modes
+      : [];
+    const currentSwingMode: string | undefined = entity.attributes.swing_mode;
+    const showSwingModes =
+      this._config.show_swing_modes !== false && swingModes.length > 0 && !isOff;
 
     const presetModes: string[] = Array.isArray(entity.attributes.preset_modes)
       ? entity.attributes.preset_modes
@@ -836,12 +1057,15 @@ export class MatteClimateCard extends LitElement {
 
     const modeRgb = isCool
       ? coldRgb
-      : isFan
-        ? FAN_RGB
-        : isAuto
-          ? AUTO_RGB
-          : hotRgb;
+      : isDry
+        ? DRY_RGB
+        : isFan
+          ? FAN_RGB
+          : isAuto
+            ? AUTO_RGB
+            : hotRgb;
     const modeHex = rgbToHex(modeRgb);
+    const showSteppers = Boolean(this._config.show_steppers) && showTempSetting;
 
     const secMode = this._config.secondary_info;
     const stateFallback = actionLabel;
@@ -899,79 +1123,138 @@ export class MatteClimateCard extends LitElement {
                   `
               : ""}
           </div>
-          ${curr !== null
-            ? html`<div class="big-temp">${curr.toFixed(1)}°C</div>`
+          ${curr !== null || humidity !== null
+            ? html`
+                <div class="big-metrics">
+                  ${curr !== null
+                    ? html`<div class="big-temp">${curr.toFixed(1)}${tempUnit}</div>`
+                    : ""}
+                  ${humidity !== null
+                    ? html`
+                        <div class="big-humidity" title=${`Humidity: ${humidity}%`}>
+                          <ha-icon icon="mdi:water"></ha-icon>
+                          <span>${humidity}%</span>
+                        </div>
+                      `
+                    : ""}
+                </div>
+              `
             : ""}
         </div>
 
         <div class="slider-wrap ${this._isDragging ? "dragging" : ""} ${showTempSetting ? "" : "collapsed"}">
-          <div
-            class="bubble ${showTempSetting ? "" : "hidden"}"
-            style="left:${sliderThumbPos(pct)};color:color-mix(in srgb, ${activeHex} 88%, var(--mm-text));text-shadow:0 0 10px ${rgba(activeRgb, 0.45)};"
-          >
-            ${showTempSetting
-              ? `${step < 1 ? target.toFixed(1) : Math.round(target)}°C`
-              : ""}
-          </div>
-          <div class="slider-track-wrap">
-            <div class="slider-track">
-              <div class="slider-fill" style=${fillStyle}></div>
-              ${currPct !== null
-                ? html`
-                    <div
-                      class="curr-marker"
-                      title=${`Current: ${curr!.toFixed(1)}°C`}
-                      style="left:${sliderThumbPos(currPct)};background:${currHex};box-shadow:0 0 0 1px ${rgba(currRgb, 0.55)}, 0 0 10px ${rgba(currRgb, 0.75)};"
-                    ></div>
-                  `
-                : ""}
+          <div class="slider-row">
+            ${showSteppers
+              ? html`
+                  <button
+                    type="button"
+                    class="stepper-btn"
+                    aria-label="Decrease temperature"
+                    ?disabled=${readOnly || isUnavailable || clamped <= min}
+                    tabindex=${readOnly ? "-1" : nothing}
+                    @click=${readOnly
+                      ? nothing
+                      : () => this._stepTemp(clamped, -step, min, max, step)}
+                  >
+                    <ha-icon icon="mdi:minus"></ha-icon>
+                  </button>
+                `
+              : nothing}
+            <div class="slider-main">
+              <div
+                class="bubble ${showTempSetting ? "" : "hidden"}"
+                style="left:${sliderThumbPos(pct)};color:${accentTextColor(activeHex)};text-shadow:0 0 10px ${rgba(activeRgb, 0.45)};"
+              >
+                ${showTempSetting
+                  ? `${step < 1 ? target.toFixed(1) : Math.round(target)}${tempUnit}`
+                  : ""}
+              </div>
+              <div class="slider-track-wrap">
+                <div class="slider-track">
+                  <div class="slider-fill" style=${fillStyle}></div>
+                  ${currPct !== null
+                    ? html`
+                        <div
+                          class="curr-marker"
+                          title=${`Current: ${curr!.toFixed(1)}${tempUnit}`}
+                          style="left:${sliderThumbPos(currPct)};background:${currHex};box-shadow:0 0 0 1px ${rgba(currRgb, 0.55)}, 0 0 10px ${rgba(currRgb, 0.75)};"
+                        ></div>
+                      `
+                    : ""}
+                </div>
+                <input
+                  type="range"
+                  class=${showTempSetting ? "" : "hidden-thumb"}
+                  ?disabled=${!showTempSetting || readOnly}
+                  tabindex=${readOnly ? "-1" : nothing}
+                  min=${min}
+                  max=${max}
+                  step=${step}
+                  .value=${String(clamped)}
+                  aria-label="Target temperature"
+                  aria-valuetext=${`${step < 1 ? target.toFixed(1) : Math.round(target)}${tempUnit}`}
+                  style="--thumb-color:${activeHex};--thumb-glow:${rgba(activeRgb, 0.55)};"
+                  @input=${this._onInput}
+                  @change=${this._onChange}
+                />
+              </div>
             </div>
-            <input
-              type="range"
-              class=${showTempSetting ? "" : "hidden-thumb"}
-              ?disabled=${!showTempSetting || readOnly}
-              tabindex=${readOnly ? "-1" : nothing}
-              min=${min}
-              max=${max}
-              step=${step}
-              .value=${String(clamped)}
-              aria-label="Target temperature"
-              aria-valuetext=${`${step < 1 ? target.toFixed(1) : Math.round(target)}°C`}
-              style="--thumb-color:${activeHex};--thumb-glow:${rgba(activeRgb, 0.55)};"
-              @input=${this._onInput}
-              @change=${this._onChange}
-            />
+            ${showSteppers
+              ? html`
+                  <button
+                    type="button"
+                    class="stepper-btn"
+                    aria-label="Increase temperature"
+                    ?disabled=${readOnly || isUnavailable || clamped >= max}
+                    tabindex=${readOnly ? "-1" : nothing}
+                    @click=${readOnly
+                      ? nothing
+                      : () => this._stepTemp(clamped, step, min, max, step)}
+                  >
+                    <ha-icon icon="mdi:plus"></ha-icon>
+                  </button>
+                `
+              : nothing}
           </div>
           <div class="range-labels">
-            <span>${min}°C</span>
-            <span>${max}°C</span>
+            <span>${min}${tempUnit}</span>
+            <span>${max}${tempUnit}</span>
           </div>
         </div>
 
-        <div class="modes" role="group" aria-label="HVAC mode">
-          ${modeDefs.map((m) => {
-            const active =
-              m.id === autoMode
-                ? isAuto
-                : entity.state === m.id;
-            return html`
-              <button
-                type="button"
-                class="mode-btn"
-                ?disabled=${readOnly}
-                aria-disabled=${readOnly ? "true" : nothing}
-                aria-pressed=${active ? "true" : "false"}
-                style=${active
-                  ? `background:${m.bg};border-color:${m.bdr};color:${m.col};box-shadow:0 0 14px ${m.glow};`
-                  : ""}
-                @click=${readOnly ? nothing : () => this._setMode(m.id)}
+        ${modeDefs.length > 0
+          ? html`
+              <div
+                class="modes"
+                role="group"
+                aria-label="HVAC mode"
+                style="grid-template-columns: repeat(${Math.min(modeDefs.length, 6)}, minmax(0, 1fr));"
               >
-                <ha-icon .icon=${m.icon}></ha-icon>
-                <span>${m.label}</span>
-              </button>
-            `;
-          })}
-        </div>
+                ${modeDefs.map((m) => {
+                  const active =
+                    m.id === "auto" && !resolvedModeIds.includes("heat_cool")
+                      ? isAuto
+                      : entity.state === m.id;
+                  return html`
+                    <button
+                      type="button"
+                      class="mode-btn"
+                      ?disabled=${readOnly || isUnavailable}
+                      aria-disabled=${readOnly || isUnavailable ? "true" : nothing}
+                      aria-pressed=${active ? "true" : "false"}
+                      style=${active
+                        ? `background:${m.bg};border-color:${m.bdr};color:${m.col};box-shadow:0 0 14px ${m.glow};`
+                        : ""}
+                      @click=${readOnly ? nothing : () => this._setMode(m.id)}
+                    >
+                      <ha-icon .icon=${m.icon}></ha-icon>
+                      <span>${m.label}</span>
+                    </button>
+                  `;
+                })}
+              </div>
+            `
+          : ""}
 
         ${showFanModes
           ? html`
@@ -987,8 +1270,8 @@ export class MatteClimateCard extends LitElement {
                       <button
                         type="button"
                         class="fan-pill ${active ? "active" : ""}"
-                        ?disabled=${readOnly}
-                        aria-disabled=${readOnly ? "true" : nothing}
+                        ?disabled=${readOnly || isUnavailable}
+                        aria-disabled=${readOnly || isUnavailable ? "true" : nothing}
                         aria-pressed=${active ? "true" : "false"}
                         style=${active
                           ? `background:${rgba(FAN_RGB, 0.18)};border-color:${rgba(FAN_RGB, 0.45)};color:color-mix(in srgb, ${fanHex} 85%, var(--mm-text));box-shadow:0 0 10px ${rgba(FAN_RGB, 0.25)};`
@@ -996,6 +1279,37 @@ export class MatteClimateCard extends LitElement {
                         @click=${readOnly ? nothing : () => this._setFanMode(fm)}
                       >
                         ${this._formatOptionLabel(fm)}
+                      </button>
+                    `;
+                  })}
+                </div>
+              </div>
+            `
+          : ""}
+
+        ${showSwingModes
+          ? html`
+              <div class="fan-row" role="group" aria-label="Swing mode">
+                <span class="fan-label">
+                  <ha-icon icon="mdi:arrow-oscillating"></ha-icon>
+                  <span>Swing</span>
+                </span>
+                <div class="fan-pills">
+                  ${swingModes.map((sm) => {
+                    const active = currentSwingMode === sm;
+                    return html`
+                      <button
+                        type="button"
+                        class="fan-pill ${active ? "active" : ""}"
+                        ?disabled=${readOnly || isUnavailable}
+                        aria-disabled=${readOnly || isUnavailable ? "true" : nothing}
+                        aria-pressed=${active ? "true" : "false"}
+                        style=${active
+                          ? `background:${rgba(modeRgb, 0.18)};border-color:${rgba(modeRgb, 0.45)};color:color-mix(in srgb, ${modeHex} 85%, var(--mm-text));box-shadow:0 0 10px ${rgba(modeRgb, 0.25)};`
+                          : ""}
+                        @click=${readOnly ? nothing : () => this._setSwingMode(sm)}
+                      >
+                        ${this._formatOptionLabel(sm)}
                       </button>
                     `;
                   })}
@@ -1018,8 +1332,8 @@ export class MatteClimateCard extends LitElement {
                       <button
                         type="button"
                         class="fan-pill ${active ? "active" : ""}"
-                        ?disabled=${readOnly}
-                        aria-disabled=${readOnly ? "true" : nothing}
+                        ?disabled=${readOnly || isUnavailable}
+                        aria-disabled=${readOnly || isUnavailable ? "true" : nothing}
                         aria-pressed=${active ? "true" : "false"}
                         style=${active
                           ? `background:${rgba(modeRgb, 0.18)};border-color:${rgba(modeRgb, 0.45)};color:color-mix(in srgb, ${modeHex} 85%, var(--mm-text));box-shadow:0 0 10px ${rgba(modeRgb, 0.25)};`

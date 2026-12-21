@@ -73,7 +73,13 @@ export function toggleEntity(
   if (domain === 'button' || domain === 'input_button') {
     return hass.callService(domain, 'press', { entity_id: entityId });
   }
-  if (['light', 'switch', 'fan', 'input_boolean', 'media_player', 'climate', 'water_heater'].includes(domain)) {
+  if (domain === 'climate' || domain === 'water_heater') {
+    const isOff = !entity || entity.state === 'off';
+    return hass.callService(domain, isOff ? 'turn_on' : 'turn_off', {
+      entity_id: entityId,
+    });
+  }
+  if (['light', 'switch', 'fan', 'input_boolean', 'media_player'].includes(domain)) {
     return hass.callService(domain, 'toggle', { entity_id: entityId });
   }
   return hass.callService('homeassistant', 'toggle', { entity_id: entityId });
@@ -139,18 +145,19 @@ export function executeAction(
         const actionName = cfg.perform_action || cfg.service;
         if (!actionName || !actionName.includes('.')) break;
         const [domain, service] = actionName.split('.', 2);
+        const hasTarget = Boolean(cfg.target && Object.keys(cfg.target).length > 0);
         const data: Record<string, any> = {
           ...(cfg.service_data || {}),
           ...(cfg.data || {}),
         };
-        if (cfg.target?.entity_id && !data.entity_id) {
-          data.entity_id = cfg.target.entity_id;
-        } else if (!data.entity_id && targetEntity && !cfg.target) {
+        if (!hasTarget && !data.entity_id && targetEntity) {
           data.entity_id = targetEntity;
         }
         fireHaptic(node, haptic);
         try {
-          const res = hass.callService(domain, service, data);
+          const res = hasTarget
+            ? hass.callService(domain, service, data, cfg.target)
+            : hass.callService(domain, service, data);
           if (callbacks?.onServiceResult) {
             callbacks.onServiceResult(res);
           } else if (res && typeof res.catch === 'function') {

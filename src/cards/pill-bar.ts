@@ -4,13 +4,20 @@ import {
   ACCENTS,
   accentTextColor,
   ActionConfig,
+  fireMoreInfo,
   HassEntity,
   HomeAssistant,
   parseRgb,
   rgba,
   rgbToHex,
 } from '../types';
-import { ActionGestureController, executeAction, hasAction } from '../utils/actions';
+import {
+  ActionGestureController,
+  executeAction,
+  fireHaptic,
+  hasAction,
+  toggleEntity,
+} from '../utils/actions';
 import { ServiceFeedbackController } from '../utils/feedback';
 
 export type CountDomainPreset =
@@ -43,6 +50,9 @@ export interface MattePillBarConfig {
   count_pills?: CountPillConfig[];
   exclude_entities?: string[];
   include_groups?: boolean;
+  layout?: 'wrap' | 'scroll';
+  align?: 'left' | 'center' | 'right';
+  show_person_picture?: boolean;
   hide_when_empty?: boolean;
   empty_text?: string;
   tap_action?: ActionConfig;
@@ -60,7 +70,36 @@ interface CountPillItem {
   highlighted: boolean;
   firstEntityId?: string;
   tapAction?: ActionConfig;
+  matches: HassEntity[];
 }
+
+const CONTROLLABLE_DOMAINS = new Set([
+  'light',
+  'switch',
+  'fan',
+  'input_boolean',
+  'lock',
+  'cover',
+  'climate',
+  'water_heater',
+  'media_player',
+  'vacuum',
+  'valve',
+  'siren',
+  'humidifier',
+]);
+
+const TURN_OFF_DOMAINS = new Set([
+  'light',
+  'switch',
+  'fan',
+  'input_boolean',
+  'climate',
+  'water_heater',
+  'media_player',
+  'siren',
+  'humidifier',
+]);
 
 const HAZARD_BINARY_CLASSES = new Set([
   'moisture',
@@ -343,13 +382,30 @@ export class MattePillBar extends LitElement {
   static properties = {
     hass: { attribute: false },
     _config: { state: true },
+    _expandedCountKey: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare private _config: MattePillBarConfig;
+  declare private _expandedCountKey: string | null;
   private _gestures = new Map<string, ActionGestureController>();
-  private _countMeta = new Map<string, { tapAction?: ActionConfig; entityId?: string }>();
+  private _countMeta = new Map<
+    string,
+    { key: string; tapAction?: ActionConfig; entityId?: string; matchCount: number }
+  >();
   private _feedback = new ServiceFeedbackController(this);
+  private _expandedFoundInRender = false;
+
+  constructor() {
+    super();
+    this._expandedCountKey = null;
+  }
+
+  updated() {
+    if (this._expandedCountKey !== null && !this._expandedFoundInRender) {
+      this._expandedCountKey = null;
+    }
+  }
 
   disconnectedCallback() {
     super.disconnectedCallback();
@@ -374,6 +430,24 @@ export class MattePillBar extends LitElement {
         flex-wrap: wrap;
         gap: 8px;
         padding: 2px 0;
+      }
+      .row.scroll {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        padding: 4px 2px;
+      }
+      .row.scroll::-webkit-scrollbar {
+        display: none;
+      }
+      .row.align-center {
+        justify-content: center;
+        justify-content: safe center;
+      }
+      .row.align-right {
+        justify-content: flex-end;
+        justify-content: safe flex-end;
       }
       .pill {
         display: inline-flex;
@@ -410,7 +484,7 @@ export class MattePillBar extends LitElement {
       }
       .pill:focus-visible {
         outline: none;
-        box-shadow: 0 0 0 2px var(--mm-border);
+        box-shadow: var(--mm-focus-ring);
       }
       .pill ha-icon {
         flex-shrink: 0;
@@ -426,11 +500,93 @@ export class MattePillBar extends LitElement {
         color: var(--mm-muted);
         font-weight: 400;
       }
+      .pill-chevron {
+        --mdc-icon-size: 14px;
+        opacity: 0.72;
+        margin-right: -3px;
+        transition: transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .pill-chevron.open {
+        transform: rotate(180deg);
+      }
       .pill.highlight {
         background: color-mix(in srgb, #60a5fa 16%, var(--mm-bg));
         border-color: rgba(96, 165, 250, 0.48);
         color: var(--mm-text);
         box-shadow: 0 0 12px rgba(96, 165, 250, 0.22);
+      }
+      .avatar-wrap {
+        position: relative;
+        width: 22px;
+        height: 22px;
+        flex-shrink: 0;
+        margin-left: -4px;
+      }
+      .person-avatar {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        object-fit: cover;
+        display: block;
+        border: 1px solid var(--mm-border);
+        box-sizing: border-box;
+      }
+      .avatar-dot {
+        position: absolute;
+        right: -1px;
+        bottom: -1px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        border: 1.5px solid var(--mm-bg);
+        box-sizing: border-box;
+      }
+      .drawer {
+        margin-top: 8px;
+        padding: 8px;
+        border-radius: 14px;
+        background: var(--mm-bg);
+        border: 1px solid var(--mm-border);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        animation: mm-fade-in 0.16s var(--mm-ease);
+      }
+      .drawer-chip {
+        appearance: none;
+        font-family: inherit;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 30px;
+        max-width: 100%;
+        padding: 0 10px;
+        border-radius: var(--mm-radius-pill);
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-text);
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
+        --mdc-icon-size: 14px;
+        transition:
+          background var(--mm-dur-fast) var(--mm-ease),
+          border-color var(--mm-dur-fast) var(--mm-ease),
+          color var(--mm-dur-fast) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .drawer-chip:active {
+        transform: scale(0.95);
+      }
+      .drawer-chip span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .drawer-chip.bulk {
+        font-weight: 600;
       }
     `,
   ];
@@ -443,8 +599,12 @@ export class MattePillBar extends LitElement {
       count_domains: config.count_domains ?? [],
       count_pills: config.count_pills ?? [],
       exclude_entities: config.exclude_entities ?? [],
+      layout: config.layout === 'scroll' ? 'scroll' : 'wrap',
+      align: config.align ?? 'left',
+      show_person_picture: config.show_person_picture ?? false,
       hide_when_empty: config.hide_when_empty ?? true,
     };
+    this._expandedCountKey = null;
   }
 
   getGridOptions() {
@@ -476,6 +636,33 @@ export class MattePillBar extends LitElement {
           },
         },
         { name: 'exclude_entities', selector: { entity: { multiple: true } } },
+        { name: 'include_groups', selector: { boolean: {} } },
+        {
+          name: 'layout',
+          selector: {
+            select: {
+              mode: 'dropdown',
+              options: [
+                { value: 'wrap', label: 'Wrap' },
+                { value: 'scroll', label: 'Horizontal Scroll' },
+              ],
+            },
+          },
+        },
+        {
+          name: 'align',
+          selector: {
+            select: {
+              mode: 'dropdown',
+              options: [
+                { value: 'left', label: 'Left' },
+                { value: 'center', label: 'Center' },
+                { value: 'right', label: 'Right' },
+              ],
+            },
+          },
+        },
+        { name: 'show_person_picture', selector: { boolean: {} } },
         { name: 'hide_when_empty', selector: { boolean: {} } },
         { name: 'empty_text', selector: { text: {} } },
         { name: 'tap_action', selector: { ui_action: {} } },
@@ -488,6 +675,10 @@ export class MattePillBar extends LitElement {
           active_only_entities: 'Conditional Pills (shown only when active)',
           count_domains: 'Auto-Count Pills (hidden when 0)',
           exclude_entities: 'Exclude from Auto-Count',
+          include_groups: 'Include Group Entities in Auto-Count',
+          layout: 'Pill Layout',
+          align: 'Alignment',
+          show_person_picture: 'Show Person Avatar Pictures',
           hide_when_empty: 'Hide Bar When Empty',
           empty_text: 'Empty-State Text (when Hide When Empty is off)',
           tap_action: 'Tap Action',
@@ -578,7 +769,7 @@ export class MattePillBar extends LitElement {
     if (domain === 'scene') {
       return {
         icon: e.attributes.icon || 'mdi:palette',
-        color: name.toLowerCase().includes('blue') ? ACCENTS.blue.hex : ACCENTS.amber.hex,
+        color: ACCENTS.amber.hex,
         text: name,
       };
     }
@@ -600,10 +791,28 @@ export class MattePillBar extends LitElement {
         };
       }
       if (dc === 'carbon_dioxide' || e.entity_id.includes('co2')) {
+        if (Number.isNaN(num)) {
+          return {
+            icon: 'mdi:molecule-co2',
+            color: 'var(--mm-icon-color)',
+            text: `CO₂ ${e.state}`,
+          };
+        }
         const col = num < 800 ? ACCENTS.green.hex : num < 1200 ? ACCENTS.amber.hex : ACCENTS.red.hex;
         return { icon: 'mdi:molecule-co2', color: col, text: `CO₂ ${Math.round(num)} ppm` };
       }
-      if (e.entity_id.includes('tvoc')) {
+      if (
+        dc === 'volatile_organic_compounds' ||
+        dc === 'volatile_organic_compounds_parts' ||
+        e.entity_id.includes('tvoc')
+      ) {
+        if (Number.isNaN(num)) {
+          return {
+            icon: 'mdi:weather-windy',
+            color: 'var(--mm-icon-color)',
+            text: `TVOC ${e.state}`,
+          };
+        }
         return { icon: 'mdi:weather-windy', color: '#2DD4BF', text: `TVOC ${Math.round(num)}` };
       }
       return {
@@ -712,6 +921,7 @@ export class MattePillBar extends LitElement {
         count,
         highlighted: true,
         firstEntityId: matches[0]?.entity_id,
+        matches,
       });
     }
 
@@ -757,6 +967,7 @@ export class MattePillBar extends LitElement {
         highlighted: count > 0,
         firstEntityId: matches[0]?.entity_id,
         tapAction: cfg.tap_action,
+        matches,
       });
     });
 
@@ -817,7 +1028,12 @@ export class MattePillBar extends LitElement {
 
   private _getCountGesture(item: CountPillItem): ActionGestureController {
     const mapKey = `count:${item.key}`;
-    this._countMeta.set(mapKey, { tapAction: item.tapAction, entityId: item.firstEntityId });
+    this._countMeta.set(mapKey, {
+      key: item.key,
+      tapAction: item.tapAction,
+      entityId: item.firstEntityId,
+      matchCount: item.matches.length,
+    });
     let g = this._gestures.get(mapKey);
     if (!g) {
       g = new ActionGestureController({
@@ -825,15 +1041,20 @@ export class MattePillBar extends LitElement {
           if (!this.hass || !this._config) return;
           const meta = this._countMeta.get(mapKey);
           const tap = meta?.tapAction ?? this._config.tap_action;
-          if (!hasAction(tap)) return;
-          executeAction(
-            this,
-            this.hass,
-            tap,
-            meta?.entityId,
-            'light',
-            this._feedback.actionCallbacks,
-          );
+          if (hasAction(tap)) {
+            executeAction(
+              this,
+              this.hass,
+              tap,
+              meta?.entityId,
+              'light',
+              this._feedback.actionCallbacks,
+            );
+          } else if (tap?.action !== 'none' && meta && meta.matchCount > 0) {
+            fireHaptic(this, 'selection');
+            this._expandedCountKey =
+              this._expandedCountKey === meta.key ? null : meta.key;
+          }
         },
         onHold: () => {
           if (!this.hass || !this._config || !hasAction(this._config.hold_action)) return;
@@ -859,13 +1080,213 @@ export class MattePillBar extends LitElement {
             this._feedback.actionCallbacks,
           );
         },
-        hasTap: () => hasAction(this._countMeta.get(mapKey)?.tapAction ?? this._config?.tap_action),
+        hasTap: () => {
+          const meta = this._countMeta.get(mapKey);
+          const tap = meta?.tapAction ?? this._config?.tap_action;
+          return (
+            hasAction(tap) ||
+            Boolean(tap?.action !== 'none' && meta && meta.matchCount > 0)
+          );
+        },
         hasHold: () => hasAction(this._config?.hold_action),
         hasDoubleTap: () => hasAction(this._config?.double_tap_action),
       });
       this._gestures.set(mapKey, g);
     }
     return g;
+  }
+
+  private _handleDrawerEntityTap(e: HassEntity) {
+    const domain = e.entity_id.split('.')[0];
+    if (CONTROLLABLE_DOMAINS.has(domain)) {
+      fireHaptic(this, 'light');
+      this._feedback.run(() => toggleEntity(this.hass, e.entity_id));
+    } else {
+      fireHaptic(this, 'light');
+      fireMoreInfo(this, e.entity_id);
+    }
+  }
+
+  private _getBulkAction(matches: HassEntity[]): {
+    label: string;
+    icon: string;
+    run: () => void;
+  } | null {
+    const controllable = matches.filter((e) =>
+      CONTROLLABLE_DOMAINS.has(e.entity_id.split('.')[0]),
+    );
+    if (controllable.length < 2) return null;
+
+    const domains = new Set(controllable.map((e) => e.entity_id.split('.')[0]));
+
+    if (domains.size === 1) {
+      const only = [...domains][0];
+      if (only === 'lock') {
+        const actionable = controllable.filter((e) => e.state !== 'locked');
+        if (actionable.length < 2) return null;
+        const ids = actionable.map((e) => e.entity_id);
+        return {
+          label: 'Lock all',
+          icon: 'mdi:lock',
+          run: () =>
+            this._feedback.run(() =>
+              this.hass.callService('lock', 'lock', { entity_id: ids }),
+            ),
+        };
+      }
+      if (only === 'cover') {
+        const actionable = controllable.filter((e) => e.state !== 'closed');
+        if (actionable.length < 2) return null;
+        const ids = actionable.map((e) => e.entity_id);
+        return {
+          label: 'Close all',
+          icon: 'mdi:blinds',
+          run: () =>
+            this._feedback.run(() =>
+              this.hass.callService('cover', 'close_cover', { entity_id: ids }),
+            ),
+        };
+      }
+      if (only === 'valve') {
+        const actionable = controllable.filter((e) => e.state !== 'closed');
+        if (actionable.length < 2) return null;
+        const ids = actionable.map((e) => e.entity_id);
+        return {
+          label: 'Close all',
+          icon: 'mdi:valve-closed',
+          run: () =>
+            this._feedback.run(() =>
+              this.hass.callService('valve', 'close_valve', { entity_id: ids }),
+            ),
+        };
+      }
+      if (only === 'vacuum') {
+        const actionable = controllable.filter((e) => e.state !== 'docked');
+        if (actionable.length < 2) return null;
+        const ids = actionable.map((e) => e.entity_id);
+        return {
+          label: 'Dock all',
+          icon: 'mdi:home',
+          run: () =>
+            this._feedback.run(() =>
+              this.hass.callService('vacuum', 'return_to_base', { entity_id: ids }),
+            ),
+        };
+      }
+      if (TURN_OFF_DOMAINS.has(only)) {
+        const actionable = controllable.filter((e) => e.state !== 'off' && e.state !== 'idle' && e.state !== 'standby');
+        if (actionable.length < 2) return null;
+        const ids = actionable.map((e) => e.entity_id);
+        return {
+          label: 'Turn all off',
+          icon: only === 'light' ? 'mdi:lightbulb-off-outline' : 'mdi:power',
+          run: () =>
+            this._feedback.run(() =>
+              this.hass.callService(only, 'turn_off', { entity_id: ids }),
+            ),
+        };
+      }
+    }
+
+    const turnOffable = controllable.filter(
+      (e) =>
+        TURN_OFF_DOMAINS.has(e.entity_id.split('.')[0]) &&
+        e.state !== 'off' &&
+        e.state !== 'idle' &&
+        e.state !== 'standby',
+    );
+    if (turnOffable.length >= 2) {
+      const offIds = turnOffable.map((e) => e.entity_id);
+      return {
+        label: 'Turn all off',
+        icon: 'mdi:power',
+        run: () =>
+          this._feedback.run(() =>
+            this.hass.callService('homeassistant', 'turn_off', { entity_id: offIds }),
+          ),
+      };
+    }
+
+    return null;
+  }
+
+  private _renderCountDrawer(item: CountPillItem) {
+    const bulk = this._getBulkAction(item.matches);
+    const rgb = parseRgb(item.color, [96, 165, 250]);
+    const bulkStyle = `background:${rgba(rgb, 0.16)};border-color:${rgba(rgb, 0.45)};color:${accentTextColor(item.color)};`;
+
+    return html`
+      <div class="drawer" role="region" aria-label=${`${item.text} entities`}>
+        ${item.matches.map((e) => {
+          const d = this._describe(e);
+          const domain = e.entity_id.split('.')[0];
+          const isCtrl = CONTROLLABLE_DOMAINS.has(domain);
+          const friendly = e.attributes.friendly_name || e.entity_id;
+          return html`
+            <button
+              type="button"
+              class="drawer-chip"
+              title=${isCtrl ? `Toggle ${friendly} (right-click for details)` : `View ${friendly}`}
+              @click=${() => this._handleDrawerEntityTap(e)}
+              @contextmenu=${(ev: Event) => {
+                ev.preventDefault();
+                fireHaptic(this, 'light');
+                fireMoreInfo(this, e.entity_id);
+              }}
+            >
+              <ha-icon
+                .icon=${d.icon}
+                style="color:${accentTextColor(resolvePillAccent(e))};"
+              ></ha-icon>
+              <span>${friendly}</span>
+            </button>
+          `;
+        })}
+        ${bulk
+          ? html`
+              <button
+                type="button"
+                class="drawer-chip bulk"
+                style=${bulkStyle}
+                @click=${() => {
+                  fireHaptic(this, 'medium');
+                  bulk.run();
+                }}
+              >
+                <ha-icon .icon=${bulk.icon}></ha-icon>
+                <span>${bulk.label}</span>
+              </button>
+            `
+          : nothing}
+      </div>
+    `;
+  }
+
+  private _renderPersonLeading(e: HassEntity, icon: string, iconColor: string) {
+    const pic =
+      this._config.show_person_picture &&
+      e.entity_id.startsWith('person.') &&
+      typeof e.attributes.entity_picture === 'string' &&
+      e.attributes.entity_picture.trim()
+        ? e.attributes.entity_picture.trim()
+        : null;
+    if (!pic) {
+      return html`<ha-icon .icon=${icon} style="color:${iconColor};"></ha-icon>`;
+    }
+    const lower = String(e.state ?? '').trim().toLowerCase();
+    const dotColor =
+      lower === 'home'
+        ? ACCENTS.green.hex
+        : lower === 'not_home' || lower === 'unknown' || lower === 'unavailable' || !lower
+          ? 'var(--mm-subtle)'
+          : ACCENTS.blue.hex;
+    const alt = e.attributes.friendly_name || e.entity_id;
+    return html`
+      <span class="avatar-wrap">
+        <img class="person-avatar" src=${pic} alt=${alt} />
+        <span class="avatar-dot" style="background:${dotColor};"></span>
+      </span>
+    `;
   }
 
   private _renderPill(
@@ -906,7 +1327,7 @@ export class MattePillBar extends LitElement {
         @contextmenu=${g.onContextMenu}
         @keydown=${g.onKeyDown}
       >
-        <ha-icon .icon=${icon} style="color:${iconColor};"></ha-icon>
+        ${this._renderPersonLeading(e, icon, iconColor)}
         <span class="pill-text">${text}${sub ? html`<span class="pill-sub"> · ${sub}</span>` : nothing}</span>
       </div>
     `;
@@ -915,8 +1336,14 @@ export class MattePillBar extends LitElement {
   private _renderCountPill(item: CountPillItem) {
     const g = this._getCountGesture(item);
     const effectiveTap = item.tapAction ?? this._config.tap_action;
+    const canExpand =
+      effectiveTap?.action !== 'none' &&
+      !hasAction(effectiveTap) &&
+      item.matches.length > 0;
+    const isExpanded = canExpand && this._expandedCountKey === item.key;
     const interactive =
       hasAction(effectiveTap) ||
+      canExpand ||
       hasAction(this._config.hold_action) ||
       hasAction(this._config.double_tap_action);
     const pillStyle = item.highlighted ? highlightedPillStyle(item.color) : nothing;
@@ -928,6 +1355,7 @@ export class MattePillBar extends LitElement {
         style=${pillStyle}
         role=${interactive ? 'button' : nothing}
         tabindex=${interactive ? '0' : nothing}
+        aria-expanded=${canExpand ? (isExpanded ? 'true' : 'false') : nothing}
         aria-label=${item.tooltip}
         title=${item.tooltip}
         @pointerdown=${g.onPointerDown}
@@ -940,6 +1368,12 @@ export class MattePillBar extends LitElement {
       >
         <ha-icon .icon=${item.icon} style="color:${iconColor};"></ha-icon>
         <span class="pill-text">${item.text}</span>
+        ${canExpand
+          ? html`<ha-icon
+              class="pill-chevron ${isExpanded ? 'open' : ''}"
+              icon="mdi:chevron-down"
+            ></ha-icon>`
+          : nothing}
       </div>
     `;
   }
@@ -959,6 +1393,20 @@ export class MattePillBar extends LitElement {
 
     const totalPills = regular.length + countPills.length + activeOnly.length;
 
+    const rowClasses = [
+      'row',
+      this._config.layout === 'scroll' ? 'scroll' : '',
+      this._config.align === 'center'
+        ? 'align-center'
+        : this._config.align === 'right'
+          ? 'align-right'
+          : '',
+      this._feedback.stateClass,
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    this._expandedFoundInRender = false;
     if (totalPills === 0) {
       if (this._config.hide_when_empty !== false) {
         this.toggleAttribute('hidden', true);
@@ -967,7 +1415,7 @@ export class MattePillBar extends LitElement {
       this.toggleAttribute('hidden', false);
       const emptyLabel = this._config.empty_text || 'All clear';
       return html`
-        <div class="row">
+        <div class=${rowClasses}>
           <div class="pill" aria-label=${emptyLabel} title=${emptyLabel}>
             <ha-icon icon="mdi:check-circle-outline" style="color:${ACCENTS.green.hex};"></ha-icon>
             <span class="pill-text">${emptyLabel}</span>
@@ -978,41 +1426,57 @@ export class MattePillBar extends LitElement {
 
     this.toggleAttribute('hidden', false);
 
+    const expandedItem = this._expandedCountKey
+      ? countPills.find((item) => {
+          const effectiveTap = item.tapAction ?? this._config.tap_action;
+          return (
+            item.key === this._expandedCountKey &&
+            effectiveTap?.action !== 'none' &&
+            !hasAction(effectiveTap) &&
+            item.matches.length > 0
+          );
+        })
+      : undefined;
+    this._expandedFoundInRender = Boolean(expandedItem);
+
     return html`
-      <div class="row ${this._feedback.stateClass}" style="position:relative;">
+      <div style="position:relative;">
         ${this._feedback.renderConfirm()}
-        ${regular.map((e) => {
-          const isUnavailable = e.state === 'unavailable';
-          const d: { icon: string; color: string; text: string; sub?: string } = isUnavailable
-            ? {
-                icon: e.attributes.icon || 'mdi:alert-circle-outline',
-                color: 'var(--mm-subtle)',
-                text: e.attributes.friendly_name || e.entity_id,
-              }
-            : this._describe(e);
-          return this._renderPill(
-            e,
-            `pill ${isUnavailable ? 'unavailable' : ''}`,
-            d.icon,
-            d.color,
-            d.text,
-            d.sub,
-          );
-        })}
-        ${countPills.map((item) => this._renderCountPill(item))}
-        ${activeOnly.map((e) => {
-          const d = this._describe(e);
-          const accent = resolvePillAccent(e);
-          return this._renderPill(
-            e,
-            'pill highlight',
-            d.icon,
-            accentTextColor(accent),
-            d.text,
-            d.sub,
-            highlightedPillStyle(accent),
-          );
-        })}
+        <div class=${rowClasses}>
+          ${regular.map((e) => {
+            const isUnavailable = e.state === 'unavailable';
+            const d: { icon: string; color: string; text: string; sub?: string } = isUnavailable
+              ? {
+                  icon: e.attributes.icon || 'mdi:alert-circle-outline',
+                  color: 'var(--mm-subtle)',
+                  text: e.attributes.friendly_name || e.entity_id,
+                }
+              : this._describe(e);
+            return this._renderPill(
+              e,
+              `pill ${isUnavailable ? 'unavailable' : ''}`,
+              d.icon,
+              d.color,
+              d.text,
+              d.sub,
+            );
+          })}
+          ${countPills.map((item) => this._renderCountPill(item))}
+          ${activeOnly.map((e) => {
+            const d = this._describe(e);
+            const accent = resolvePillAccent(e);
+            return this._renderPill(
+              e,
+              'pill highlight',
+              d.icon,
+              accentTextColor(accent),
+              d.text,
+              d.sub,
+              highlightedPillStyle(accent),
+            );
+          })}
+        </div>
+        ${expandedItem ? this._renderCountDrawer(expandedItem) : nothing}
       </div>
     `;
   }

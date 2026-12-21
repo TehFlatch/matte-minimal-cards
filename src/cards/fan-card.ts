@@ -41,6 +41,13 @@ export interface MatteFanCardConfig {
 
 const FALLBACK_CYAN_RGB: [number, number, number] = [56, 189, 248];
 
+const FanFeature = {
+  SET_SPEED: 1,
+  OSCILLATE: 2,
+  DIRECTION: 4,
+  PRESET_MODE: 8,
+} as const;
+
 /** Dedicated minimalist matte card for Home Assistant `fan` entities. */
 export class MatteFanCard extends LitElement {
   static properties = {
@@ -64,21 +71,25 @@ export class MatteFanCard extends LitElement {
     return state === 'unavailable' || state === 'unknown';
   }
 
+  private _effectiveTapAction(): ActionConfig | undefined {
+    if (!this._config) return undefined;
+    if (this._config.tap_action !== undefined) return this._config.tap_action;
+    if (this._isEntityUnavailable()) return { action: 'more-info' };
+    return { action: 'toggle' };
+  }
+
   private _gesture = new ActionGestureController({
     onTap: () => {
-      if (!this.hass || !this._config) return;
-      if (hasAction(this._config.tap_action)) {
-        executeAction(
-          this,
-          this.hass,
-          this._config.tap_action,
-          this._config.entity,
-          'light',
-          this._feedback.actionCallbacks,
-        );
-      } else if (this._isEntityUnavailable()) {
-        executeAction(this, this.hass, { action: 'more-info' }, this._config.entity, 'light');
-      }
+      const tap = this._effectiveTapAction();
+      if (!this.hass || !this._config || !hasAction(tap)) return;
+      executeAction(
+        this,
+        this.hass,
+        tap,
+        this._config.entity,
+        'light',
+        this._feedback.actionCallbacks,
+      );
     },
     onHold: () => {
       if (!this.hass || !this._config || !hasAction(this._config.hold_action)) return;
@@ -102,7 +113,7 @@ export class MatteFanCard extends LitElement {
         this._feedback.actionCallbacks,
       );
     },
-    hasTap: () => hasAction(this._config?.tap_action) || this._isEntityUnavailable(),
+    hasTap: () => hasAction(this._effectiveTapAction()),
     hasHold: () => hasAction(this._config?.hold_action),
     hasDoubleTap: () => hasAction(this._config?.double_tap_action),
   });
@@ -595,9 +606,18 @@ export class MatteFanCard extends LitElement {
 
     const isOn = entity.state === 'on';
     const isUnavailable = entity.state === 'unavailable' || entity.state === 'unknown';
-    const showPercentage = this._config.show_percentage !== false;
-    const showOscillate = this._config.show_oscillate !== false;
-    const showDirection = this._config.show_direction !== false;
+    const rawSf = entity.attributes.supported_features;
+    const hasSf = rawSf !== undefined && rawSf !== null && rawSf !== '' && !Number.isNaN(Number(rawSf));
+    const sf = hasSf ? Number(rawSf) : 0;
+    const supports = (bit: number) => (hasSf ? (sf & bit) !== 0 : true);
+
+    const showPercentage =
+      this._config.show_percentage !== false && supports(FanFeature.SET_SPEED);
+    const showOscillate =
+      this._config.show_oscillate !== false && supports(FanFeature.OSCILLATE);
+    const showDirection =
+      this._config.show_direction !== false && supports(FanFeature.DIRECTION);
+    const supportsPreset = supports(FanFeature.PRESET_MODE);
 
     const accentObj = ACCENTS[this._config.accent || 'cyan'] || ACCENTS.cyan;
     const accentRgb = parseRgb(accentObj.hex, FALLBACK_CYAN_RGB);
@@ -661,7 +681,7 @@ export class MatteFanCard extends LitElement {
     const direction = String(rawDirection || 'forward').toLowerCase();
 
     const presetModes =
-      isOn && Array.isArray(entity.attributes.preset_modes)
+      isOn && supportsPreset && Array.isArray(entity.attributes.preset_modes)
         ? (entity.attributes.preset_modes as string[])
         : [];
     const currentPreset = entity.attributes.preset_mode;
@@ -676,10 +696,9 @@ export class MatteFanCard extends LitElement {
       secondaryText !== stateLabel;
 
     const headerInteractive =
-      hasAction(this._config.tap_action) ||
+      hasAction(this._effectiveTapAction()) ||
       hasAction(this._config.hold_action) ||
-      hasAction(this._config.double_tap_action) ||
-      isUnavailable;
+      hasAction(this._config.double_tap_action);
 
     return html`
       <div

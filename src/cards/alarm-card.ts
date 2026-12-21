@@ -27,17 +27,27 @@ export type AlarmArmState =
   | 'armed_vacation'
   | 'armed_custom_bypass';
 
+export type AlarmKeypadMode = 'auto' | 'always' | 'never';
+
 export interface MatteAlarmCardConfig {
   type: string;
   entity: string;
   name?: string;
   icon?: string;
   states?: AlarmArmState[];
+  keypad_mode?: AlarmKeypadMode;
   show_keypad?: boolean;
+  monitored_sensors?: string[];
   secondary_info?: SecondaryInfoMode;
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
   double_tap_action?: ActionConfig;
+}
+
+interface PendingAlarmAction {
+  service: string;
+  label: string;
+  targetState?: AlarmArmState;
 }
 
 const FEATURE_ARM_HOME = 1;
@@ -210,14 +220,26 @@ export class MatteAlarmCard extends LitElement {
     _config: { state: true },
     _code: { state: true },
     _keypadHighlight: { state: true },
+    _keypadOpen: { state: true },
+    _pendingAction: { state: true },
+    _pinError: { state: true },
+    _countdownNow: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare private _config: MatteAlarmCardConfig;
   declare private _code: string;
   declare private _keypadHighlight: boolean;
+  declare private _keypadOpen: boolean;
+  declare private _pendingAction: PendingAlarmAction | null;
+  declare private _pinError: string | null;
+  declare private _countdownNow: number;
 
   private _highlightTimer: number | null = null;
+  private _pinErrorTimer: number | null = null;
+  private _countdownTimer: number | null = null;
+  private _countdownStateKey = '';
+  private _countdownStartMs = 0;
   private _ticker: number | null = null;
   private _feedback = new ServiceFeedbackController(this);
 
@@ -273,6 +295,10 @@ export class MatteAlarmCard extends LitElement {
     super();
     this._code = '';
     this._keypadHighlight = false;
+    this._keypadOpen = false;
+    this._pendingAction = null;
+    this._pinError = null;
+    this._countdownNow = Date.now();
   }
 
   static styles = [
@@ -474,6 +500,86 @@ export class MatteAlarmCard extends LitElement {
         opacity: 0.45;
         cursor: not-allowed;
       }
+      .countdown-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .countdown-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        font-weight: 600;
+        color: color-mix(in srgb, #f59e0b 85%, var(--mm-text));
+        font-variant-numeric: tabular-nums;
+      }
+      .countdown-track {
+        height: 6px;
+        border-radius: 999px;
+        background: var(--mm-track);
+        overflow: hidden;
+      }
+      .countdown-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, rgba(245, 158, 11, 0.7), #f59e0b);
+        box-shadow: 0 0 10px rgba(245, 158, 11, 0.55);
+        transition: width 0.25s linear;
+      }
+      .countdown-fill.indeterminate {
+        width: 45%;
+        animation: countdown-slide 1.4s ease-in-out infinite;
+      }
+      @keyframes countdown-slide {
+        0% { transform: translateX(-100%); }
+        100% { transform: translateX(240%); }
+      }
+      .open-sensors {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 9px 11px;
+        border-radius: var(--mm-radius-tile);
+        background: color-mix(in srgb, #f59e0b 9%, var(--mm-bg-inner));
+        border: 1px solid rgba(245, 158, 11, 0.35);
+      }
+      .open-sensors-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: color-mix(in srgb, #f59e0b 85%, var(--mm-text));
+        --mdc-icon-size: 15px;
+      }
+      .open-sensors-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .sensor-chip {
+        appearance: none;
+        font-family: inherit;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: var(--mm-bg);
+        border: 1px solid rgba(245, 158, 11, 0.32);
+        color: var(--mm-text);
+        font-size: 11.5px;
+        font-weight: 500;
+        cursor: pointer;
+        --mdc-icon-size: 13px;
+        transition:
+          border-color var(--mm-dur-fast) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .sensor-chip:active {
+        transform: scale(0.95);
+      }
       .keypad-wrap {
         display: flex;
         flex-direction: column;
@@ -482,6 +588,7 @@ export class MatteAlarmCard extends LitElement {
         border-radius: var(--mm-radius-tile);
         background: color-mix(in srgb, var(--mm-bg-inner) 72%, var(--mm-bg));
         border: 1px solid var(--mm-border);
+        animation: mm-fade-in 0.16s var(--mm-ease);
         transition:
           border-color var(--mm-dur) var(--mm-ease),
           box-shadow var(--mm-dur-glow) var(--mm-ease),
@@ -491,6 +598,39 @@ export class MatteAlarmCard extends LitElement {
         border-color: rgba(245, 158, 11, 0.72);
         box-shadow: 0 0 18px rgba(245, 158, 11, 0.28);
         animation: keypad-nudge 0.42s var(--mm-ease);
+      }
+      .keypad-wrap.pin-error {
+        border-color: rgba(248, 113, 113, 0.75);
+        box-shadow: 0 0 18px rgba(248, 113, 113, 0.28);
+        animation: keypad-nudge 0.42s var(--mm-ease);
+      }
+      .keypad-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--mm-muted);
+      }
+      .keypad-close {
+        appearance: none;
+        font-family: inherit;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        padding: 0;
+        border: 1px solid var(--mm-border);
+        background: var(--mm-bg);
+        color: var(--mm-muted);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        --mdc-icon-size: 15px;
+      }
+      .keypad-close:hover {
+        color: var(--mm-text);
       }
       .pin-display {
         min-height: 28px;
@@ -509,6 +649,9 @@ export class MatteAlarmCard extends LitElement {
       .keypad-wrap.highlight .pin-display {
         border-color: rgba(245, 158, 11, 0.6);
       }
+      .keypad-wrap.pin-error .pin-display {
+        border-color: rgba(248, 113, 113, 0.65);
+      }
       .pin-placeholder {
         font-size: 12px;
         font-weight: 500;
@@ -518,6 +661,67 @@ export class MatteAlarmCard extends LitElement {
       }
       .keypad-wrap.highlight .pin-placeholder {
         color: color-mix(in srgb, #f59e0b 85%, var(--mm-text));
+      }
+      .keypad-wrap.pin-error .pin-placeholder {
+        color: color-mix(in srgb, #f87171 85%, var(--mm-text));
+      }
+      .pin-text-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .pin-text-input {
+        flex: 1;
+        min-width: 0;
+        height: 38px;
+        padding: 0 12px;
+        border-radius: var(--mm-radius-btn);
+        background: var(--mm-bg);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-text);
+        font-size: 14px;
+        font-family: inherit;
+        outline: none;
+        box-sizing: border-box;
+      }
+      .pin-text-input:focus {
+        border-color: color-mix(in srgb, var(--mm-text) 35%, transparent);
+      }
+      .keypad-submit {
+        appearance: none;
+        font-family: inherit;
+        height: 38px;
+        padding: 0 14px;
+        border-radius: var(--mm-radius-btn);
+        background: rgba(52, 211, 153, 0.18);
+        border: 1px solid rgba(52, 211, 153, 0.45);
+        color: color-mix(in srgb, #34d399 82%, var(--mm-text));
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        white-space: nowrap;
+        --mdc-icon-size: 16px;
+        transition:
+          background var(--mm-dur-fast) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur-fast) var(--mm-ease);
+      }
+      .keypad-submit:active:not(:disabled) {
+        transform: scale(0.96);
+      }
+      .keypad-submit:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      .pin-error-msg {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: color-mix(in srgb, #f87171 85%, var(--mm-text));
+        text-align: center;
       }
       .pin-dot {
         width: 9px;
@@ -580,7 +784,9 @@ export class MatteAlarmCard extends LitElement {
         .icon-circle.pulse-red,
         .status-dot.pulse-amber,
         .status-dot.pulse-red,
-        .keypad-wrap.highlight {
+        .keypad-wrap.highlight,
+        .keypad-wrap.pin-error,
+        .countdown-fill.indeterminate {
           animation: none;
         }
       }
@@ -590,6 +796,7 @@ export class MatteAlarmCard extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this._syncSecondaryTicker();
+    this._syncCountdownTimer();
   }
 
   disconnectedCallback() {
@@ -604,6 +811,90 @@ export class MatteAlarmCard extends LitElement {
       window.clearTimeout(this._highlightTimer);
       this._highlightTimer = null;
     }
+    if (this._pinErrorTimer !== null) {
+      window.clearTimeout(this._pinErrorTimer);
+      this._pinErrorTimer = null;
+    }
+    if (this._countdownTimer !== null) {
+      window.clearInterval(this._countdownTimer);
+      this._countdownTimer = null;
+    }
+  }
+
+  willUpdate() {
+    const entity = this.hass?.states?.[this._config?.entity ?? ''];
+    const state = entity?.state || '';
+    const isCounting = state === 'arming' || state === 'pending';
+
+    if (isCounting) {
+      const stateKey = `${state}:${entity?.last_changed || ''}`;
+      if (stateKey !== this._countdownStateKey) {
+        this._countdownStateKey = stateKey;
+        const parsed = entity?.last_changed ? Date.parse(entity.last_changed) : NaN;
+        this._countdownStartMs = Number.isFinite(parsed) ? parsed : Date.now();
+        this._countdownNow = Date.now();
+      }
+    } else {
+      this._countdownStateKey = '';
+    }
+
+    if (
+      this._pendingAction &&
+      ((this._pendingAction.service === 'alarm_disarm' && state === 'disarmed') ||
+        (this._pendingAction.targetState && state === this._pendingAction.targetState))
+    ) {
+      this._pendingAction = null;
+      this._code = '';
+      this._pinError = null;
+      this._keypadHighlight = false;
+      if (this._resolveKeypadMode() === 'auto') {
+        this._keypadOpen = false;
+      }
+    }
+  }
+
+  updated() {
+    this._syncCountdownTimer();
+  }
+
+  private _syncCountdownTimer() {
+    const entity = this.hass?.states?.[this._config?.entity ?? ''];
+    const state = entity?.state || '';
+    const isCounting = state === 'arming' || state === 'pending';
+
+    if (isCounting && this.isConnected) {
+      const stateKey = `${state}:${entity?.last_changed || ''}`;
+      if (stateKey !== this._countdownStateKey) {
+        this._countdownStateKey = stateKey;
+        const parsed = entity?.last_changed ? Date.parse(entity.last_changed) : NaN;
+        this._countdownStartMs = Number.isFinite(parsed) ? parsed : Date.now();
+        this._countdownNow = Date.now();
+      }
+      if (this._countdownTimer === null) {
+        this._countdownTimer = window.setInterval(() => {
+          this._countdownNow = Date.now();
+        }, 250);
+      }
+    } else {
+      this._countdownStateKey = '';
+      if (this._countdownTimer !== null) {
+        window.clearInterval(this._countdownTimer);
+        this._countdownTimer = null;
+      }
+    }
+  }
+
+  private _resolveKeypadMode(): AlarmKeypadMode {
+    if (
+      this._config?.keypad_mode === 'auto' ||
+      this._config?.keypad_mode === 'always' ||
+      this._config?.keypad_mode === 'never'
+    ) {
+      return this._config.keypad_mode;
+    }
+    if (this._config?.show_keypad === false) return 'never';
+    if (this._config?.show_keypad === true) return 'always';
+    return 'auto';
   }
 
   private _syncSecondaryTicker() {
@@ -621,15 +912,17 @@ export class MatteAlarmCard extends LitElement {
 
   setConfig(config: MatteAlarmCardConfig) {
     if (!config.entity) throw new Error('Alarm entity is required');
-    this._config = {
-      show_keypad: true,
-      ...config,
-    };
+    this._config = { ...config };
+    this._code = '';
+    this._keypadOpen = false;
+    this._pendingAction = null;
+    this._pinError = null;
     this._syncSecondaryTicker();
+    this._syncCountdownTimer();
   }
 
   getCardSize() {
-    return this._config?.show_keypad === false ? 2 : 5;
+    return this._resolveKeypadMode() === 'always' ? 5 : 2;
   }
 
   getGridOptions() {
@@ -641,7 +934,7 @@ export class MatteAlarmCard extends LitElement {
       type: 'custom:matte-alarm-card',
       entity: 'alarm_control_panel.home_alarm',
       name: 'Home Alarm',
-      show_keypad: true,
+      keypad_mode: 'auto',
     };
   }
 
@@ -671,7 +964,23 @@ export class MatteAlarmCard extends LitElement {
             },
           },
         },
-        { name: 'show_keypad', selector: { boolean: {} } },
+        {
+          name: 'keypad_mode',
+          selector: {
+            select: {
+              mode: 'dropdown',
+              options: [
+                { value: 'auto', label: 'Auto (Expand on Demand)' },
+                { value: 'always', label: 'Always Visible' },
+                { value: 'never', label: 'Never (Use More-Info)' },
+              ],
+            },
+          },
+        },
+        {
+          name: 'monitored_sensors',
+          selector: { entity: { multiple: true } },
+        },
         {
           name: 'secondary_info',
           selector: {
@@ -696,7 +1005,8 @@ export class MatteAlarmCard extends LitElement {
           name: 'Card Name',
           icon: 'Icon Override',
           states: 'Arming Modes (auto-detected if empty)',
-          show_keypad: 'Show Numeric Keypad',
+          keypad_mode: 'PIN Keypad Mode',
+          monitored_sensors: 'Monitored Open Sensors (Warning Strip)',
           secondary_info: 'Secondary Info',
           tap_action: 'Tap Action',
           hold_action: 'Hold Action',
@@ -741,9 +1051,33 @@ export class MatteAlarmCard extends LitElement {
     });
   }
 
+  private _triggerPinError(message: string) {
+    this._pinError = null;
+    if (this._pinErrorTimer !== null) {
+      window.clearTimeout(this._pinErrorTimer);
+    }
+    fireHaptic(this, 'failure');
+    requestAnimationFrame(() => {
+      this._pinError = message;
+      this._pinErrorTimer = window.setTimeout(() => {
+        this._pinError = null;
+        this._pinErrorTimer = null;
+      }, 3000);
+    });
+  }
+
+  private _closeKeypad() {
+    this._code = '';
+    this._pendingAction = null;
+    this._keypadOpen = false;
+    this._keypadHighlight = false;
+    this._pinError = null;
+  }
+
   private _onKeyPress(kind: 'digit' | 'clear' | 'backspace', value: string) {
     fireHaptic(this, 'selection');
     this._keypadHighlight = false;
+    this._pinError = null;
     if (kind === 'clear') {
       this._code = '';
       return;
@@ -757,10 +1091,64 @@ export class MatteAlarmCard extends LitElement {
     }
   }
 
+  private _submitAlarmService(
+    service: string,
+    codeFormat: unknown,
+    hadCode: boolean,
+  ) {
+    fireHaptic(this, 'medium');
+    const payload: Record<string, unknown> = { entity_id: this._config.entity };
+    if (this._code.length > 0) {
+      payload.code = this._code;
+    }
+
+    const keypadMode = this._resolveKeypadMode();
+    this._code = '';
+    this._keypadHighlight = false;
+    this._pinError = null;
+
+    let res: Promise<void> | void;
+    try {
+      res = this.hass.callService('alarm_control_panel', service, payload);
+    } catch {
+      this._feedback.triggerError();
+      if (hadCode) {
+        this._triggerPinError(codeFormat === 'text' ? 'Invalid code' : 'Invalid PIN');
+      }
+      return;
+    }
+
+    this._feedback.track(res);
+    if (res && typeof (res as Promise<any>).then === 'function') {
+      (res as Promise<any>).then(
+        () => {
+          this._pendingAction = null;
+          if (keypadMode === 'auto') {
+            this._keypadOpen = false;
+          }
+        },
+        () => {
+          if (hadCode) {
+            if (keypadMode === 'auto') {
+              this._keypadOpen = true;
+            }
+            this._triggerPinError(codeFormat === 'text' ? 'Invalid code' : 'Invalid PIN');
+          }
+        },
+      );
+    } else {
+      this._pendingAction = null;
+      if (keypadMode === 'auto') {
+        this._keypadOpen = false;
+      }
+    }
+  }
+
   private _handleAction(
     service: string,
-    hasNumericCode: boolean,
-    showKeypad: boolean,
+    label: string,
+    hasInlineCode: boolean,
+    keypadMode: AlarmKeypadMode,
     codeFormat: unknown,
     codeArmRequired: boolean,
     currentState: string,
@@ -771,31 +1159,146 @@ export class MatteAlarmCard extends LitElement {
 
     const isDisarm = service === 'alarm_disarm';
     const requiresCode = isDisarm
-      ? hasNumericCode || codeFormat === 'text'
-      : codeArmRequired && (hasNumericCode || codeFormat === 'text');
+      ? hasInlineCode
+      : codeArmRequired && hasInlineCode;
 
     if (requiresCode && this._code.length === 0) {
-      if (showKeypad) {
-        fireHaptic(this, 'warning');
-        this._triggerKeypadHighlight();
-      } else {
+      if (keypadMode === 'never') {
         fireHaptic(this, 'medium');
         fireMoreInfo(this, this._config.entity);
+        return;
       }
+      if (keypadMode === 'auto' && !this._keypadOpen) {
+        fireHaptic(this, 'selection');
+        this._pendingAction = { service, label, targetState };
+        this._keypadOpen = true;
+        this._pinError = null;
+        this.updateComplete.then(() => {
+          const textInput = this.renderRoot.querySelector('.pin-text-input') as HTMLInputElement | null;
+          if (textInput) textInput.focus();
+        });
+        return;
+      }
+      if (this._pendingAction && this._pendingAction.service !== service) {
+        fireHaptic(this, 'selection');
+        this._pendingAction = { service, label, targetState };
+        this._pinError = null;
+        return;
+      }
+      this._pendingAction = { service, label, targetState };
+      fireHaptic(this, 'warning');
+      this._triggerKeypadHighlight();
       return;
     }
 
-    fireHaptic(this, 'medium');
-    const payload: Record<string, unknown> = { entity_id: this._config.entity };
-    if (this._code.length > 0) {
-      payload.code = this._code;
+    this._submitAlarmService(service, codeFormat, this._code.length > 0 || requiresCode);
+  }
+
+  private _onCardKeyDown(
+    e: KeyboardEvent,
+    keypadVisible: boolean,
+    isTextFormat: boolean,
+    codeFormat: unknown,
+    state: string,
+  ) {
+    if (!keypadVisible || isTextFormat) return;
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+
+    if (e.key >= '0' && e.key <= '9') {
+      e.preventDefault();
+      this._onKeyPress('digit', e.key);
+    } else if (e.key === 'Backspace') {
+      e.preventDefault();
+      this._onKeyPress('backspace', '');
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      fireHaptic(this, 'light');
+      this._closeKeypad();
+    } else if (e.key === 'Enter' && this._code.length > 0) {
+      if (target?.closest('.keypad-close, .sensor-chip, .header, .key-btn.utility')) {
+        return;
+      }
+      const modeBtn = target?.closest('.mode-btn') as HTMLElement | null;
+      const btnService = modeBtn?.dataset?.service;
+      if (btnService && this._pendingAction && btnService !== this._pendingAction.service) {
+        return;
+      }
+      const targetService =
+        this._pendingAction?.service || (state !== 'disarmed' ? 'alarm_disarm' : null);
+      if (targetService) {
+        e.preventDefault();
+        this._submitAlarmService(targetService, codeFormat, true);
+      }
+    }
+  }
+
+  private _collectOpenSensors(entity: { attributes: Record<string, any> }): {
+    items: Array<{ id: string; name: string; icon: string }>;
+    fromAttr: boolean;
+  } {
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    let fromAttr = false;
+
+    const addId = (id: string) => {
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      ids.push(id);
+    };
+
+    const rawOpen = entity.attributes.open_sensors;
+    if (Array.isArray(rawOpen)) {
+      for (const item of rawOpen) {
+        if (typeof item === 'string' && item.trim()) {
+          fromAttr = true;
+          addId(item.trim());
+        }
+      }
+    } else if (rawOpen && typeof rawOpen === 'object') {
+      for (const key of Object.keys(rawOpen)) {
+        if (key.trim()) {
+          fromAttr = true;
+          addId(key.trim());
+        }
+      }
     }
 
-    this._code = '';
-    this._keypadHighlight = false;
-    this._feedback.run(() =>
-      this.hass.callService('alarm_control_panel', service, payload),
-    );
+    for (const id of this._config.monitored_sensors ?? []) {
+      const st = this.hass.states[id];
+      if (!st) continue;
+      const s = String(st.state ?? '').toLowerCase();
+      const domain = id.split('.')[0];
+      const isOpen =
+        domain === 'binary_sensor'
+          ? s === 'on'
+          : domain === 'cover'
+            ? s === 'open' || s === 'opening'
+            : domain === 'lock'
+              ? s === 'unlocked' || s === 'jammed'
+              : s === 'on' || s === 'open';
+      if (isOpen) addId(id);
+    }
+
+    const items = ids.map((id) => {
+      const st = this.hass.states[id];
+      const dc = String(st?.attributes?.device_class || '').toLowerCase();
+      const fallbackIcon =
+        dc === 'window'
+          ? 'mdi:window-open-variant'
+          : dc === 'garage_door'
+            ? 'mdi:garage-open'
+            : id.startsWith('lock.')
+              ? 'mdi:lock-open-variant'
+              : 'mdi:door-open';
+      return {
+        id,
+        name: st?.attributes?.friendly_name || id,
+        icon: st?.attributes?.icon || fallbackIcon,
+      };
+    });
+
+    return { items, fromAttr };
   }
 
   render() {
@@ -848,13 +1351,45 @@ export class MatteAlarmCard extends LitElement {
 
     const codeFormat = entity.attributes.code_format;
     const codeArmRequired = Boolean(entity.attributes.code_arm_required);
+    const isTextFormat = codeFormat === 'text';
     const hasNumericCode =
-      codeFormat === 'number' || (codeArmRequired && codeFormat !== 'text');
-    const showKeypad =
-      (this._config.show_keypad ?? true) && !isUnavailable && hasNumericCode;
+      codeFormat === 'number' || (codeArmRequired && !isTextFormat);
+    const hasInlineCode = hasNumericCode || isTextFormat;
+    const keypadMode = this._resolveKeypadMode();
+    const keypadVisible =
+      !isUnavailable &&
+      hasInlineCode &&
+      (keypadMode === 'always' || (keypadMode === 'auto' && this._keypadOpen));
 
     const modes = this._getSupportedModes(entity.attributes.supported_features);
     const showDisarm = !isUnavailable && state !== 'disarmed';
+
+    const isCounting = state === 'arming' || state === 'pending';
+    const delayCandidates =
+      state === 'pending'
+        ? [entity.attributes.delay, entity.attributes.delay_time, entity.attributes.arming_time]
+        : [entity.attributes.delay, entity.attributes.arming_time, entity.attributes.delay_time];
+    let totalDelaySec: number | null = null;
+    for (const candidate of delayCandidates) {
+      if (candidate === null || candidate === undefined || candidate === '') continue;
+      const n = Number(candidate);
+      if (Number.isFinite(n) && n > 0) {
+        totalDelaySec = n;
+        break;
+      }
+    }
+    const elapsedSec = Math.max(0, (this._countdownNow - this._countdownStartMs) / 1000);
+    const remainingSec =
+      totalDelaySec !== null ? Math.max(0, Math.ceil(totalDelaySec - elapsedSec)) : null;
+    const remainingPct =
+      totalDelaySec !== null
+        ? Math.min(100, Math.max(0, ((totalDelaySec - elapsedSec) / totalDelaySec) * 100))
+        : null;
+
+    const { items: openSensors, fromAttr: hasAlarmoOpen } =
+      this._collectOpenSensors(entity);
+    const showOpenSensors =
+      !isUnavailable && openSensors.length > 0 && (state === 'disarmed' || hasAlarmoOpen);
 
     const pulseClass = visual.pulse ? `pulse-${visual.pulse}` : '';
 
@@ -864,8 +1399,18 @@ export class MatteAlarmCard extends LitElement {
       hasAction(this._config.double_tap_action) ||
       isUnavailable;
 
+    const submitService =
+      this._pendingAction?.service || (state !== 'disarmed' ? 'alarm_disarm' : null);
+    const submitLabel =
+      this._pendingAction?.label || (state !== 'disarmed' ? 'Disarm' : 'Submit');
+
     return html`
-      <div class="card ${isUnavailable ? 'unavailable' : ''} ${this._feedback.stateClass}" style=${cardStyle}>
+      <div
+        class="card ${isUnavailable ? 'unavailable' : ''} ${this._feedback.stateClass}"
+        style=${cardStyle}
+        @keydown=${(e: KeyboardEvent) =>
+          this._onCardKeyDown(e, keypadVisible, isTextFormat, codeFormat, state)}
+      >
         ${this._feedback.renderConfirm()}
         <div
           class="header ${hasHeaderAction ? 'interactive' : ''}"
@@ -893,21 +1438,72 @@ export class MatteAlarmCard extends LitElement {
           </div>
         </div>
 
+        ${isCounting
+          ? html`
+              <div class="countdown-wrap" role="status" aria-live="polite">
+                <div class="countdown-head">
+                  <span>${state === 'arming' ? 'Arming' : 'Entry delay'}</span>
+                  <span>
+                    ${remainingSec !== null ? `${remainingSec}s` : 'In progress…'}
+                  </span>
+                </div>
+                <div class="countdown-track">
+                  <div
+                    class="countdown-fill ${remainingPct === null ? 'indeterminate' : ''}"
+                    style=${remainingPct !== null ? `width:${remainingPct.toFixed(1)}%;` : ''}
+                  ></div>
+                </div>
+              </div>
+            `
+          : ''}
+
+        ${showOpenSensors
+          ? html`
+              <div class="open-sensors" role="status" aria-live="polite">
+                <div class="open-sensors-head">
+                  <ha-icon icon="mdi:alert-outline"></ha-icon>
+                  <span>
+                    ${openSensors.length} open ${openSensors.length === 1 ? 'sensor' : 'sensors'}
+                  </span>
+                </div>
+                <div class="open-sensors-chips">
+                  ${openSensors.map(
+                    (s) => html`
+                      <button
+                        type="button"
+                        class="sensor-chip"
+                        @click=${() => {
+                          fireHaptic(this, 'light');
+                          fireMoreInfo(this, s.id);
+                        }}
+                      >
+                        <ha-icon .icon=${s.icon}></ha-icon>
+                        <span>${s.name}</span>
+                      </button>
+                    `,
+                  )}
+                </div>
+              </div>
+            `
+          : ''}
+
         <div class="actions" role="group" aria-label="Alarm modes">
           ${showDisarm
             ? html`
                 <button
                   type="button"
                   class="mode-btn"
+                  data-service="alarm_disarm"
                   ?disabled=${isUnavailable}
-                  style=${state === 'triggered'
+                  style=${state === 'triggered' || this._pendingAction?.service === 'alarm_disarm'
                     ? `background:${rgba(DISARMED_RGB, 0.18)};border-color:${rgba(DISARMED_RGB, 0.45)};color:color-mix(in srgb, ${rgbToHex(DISARMED_RGB)} 82%, var(--mm-text));box-shadow:0 0 12px ${rgba(DISARMED_RGB, 0.24)};`
                     : ''}
                   @click=${() =>
                     this._handleAction(
                       'alarm_disarm',
-                      hasNumericCode,
-                      showKeypad,
+                      'Disarm',
+                      hasInlineCode,
+                      keypadMode,
                       codeFormat,
                       codeArmRequired,
                       state,
@@ -920,22 +1516,26 @@ export class MatteAlarmCard extends LitElement {
             : ''}
           ${modes.map((m) => {
             const active = state === m.state;
+            const pending = this._pendingAction?.service === m.service;
             const hex = rgbToHex(m.rgb);
-            const activeStyle = active
-              ? `background:${rgba(m.rgb, 0.18)};border-color:${rgba(m.rgb, 0.45)};color:color-mix(in srgb, ${hex} 82%, var(--mm-text));box-shadow:0 0 14px ${rgba(m.rgb, 0.26)};`
-              : '';
+            const activeStyle =
+              active || pending
+                ? `background:${rgba(m.rgb, 0.18)};border-color:${rgba(m.rgb, 0.45)};color:color-mix(in srgb, ${hex} 82%, var(--mm-text));box-shadow:0 0 14px ${rgba(m.rgb, 0.26)};`
+                : '';
             return html`
               <button
                 type="button"
                 class="mode-btn"
+                data-service=${m.service}
                 aria-pressed=${active ? 'true' : 'false'}
                 ?disabled=${isUnavailable}
                 style=${activeStyle}
                 @click=${() =>
                   this._handleAction(
                     m.service,
-                    hasNumericCode,
-                    showKeypad,
+                    `Arm ${m.label}`,
+                    hasInlineCode,
+                    keypadMode,
                     codeFormat,
                     codeArmRequired,
                     state,
@@ -949,44 +1549,135 @@ export class MatteAlarmCard extends LitElement {
           })}
         </div>
 
-        ${showKeypad
+        ${keypadVisible
           ? html`
               <div
-                class="keypad-wrap ${this._keypadHighlight ? 'highlight' : ''}"
+                class="keypad-wrap ${this._pinError ? 'pin-error' : this._keypadHighlight ? 'highlight' : ''}"
               >
-                <div
-                  class="pin-display"
-                  aria-live="polite"
-                  aria-label=${this._code.length > 0
-                    ? `${this._code.length} digits entered`
-                    : 'No PIN entered'}
-                >
-                  ${this._code.length > 0
-                    ? Array.from({ length: this._code.length }).map(
-                        () => html`<span class="pin-dot"></span>`,
-                      )
-                    : html`<span class="pin-placeholder">
-                        ${this._keypadHighlight ? 'PIN required' : 'Enter PIN'}
-                      </span>`}
-                </div>
-                <div class="keypad-grid" role="group" aria-label="PIN keypad">
-                  ${KEYPAD_KEYS.map(
-                    (k) => html`
-                      <button
-                        type="button"
-                        class="key-btn ${k.kind !== 'digit' ? 'utility' : ''}"
-                        aria-label=${k.label}
-                        ?disabled=${k.kind !== 'digit' &&
-                        this._code.length === 0}
-                        @click=${() => this._onKeyPress(k.kind, k.value)}
+                ${keypadMode === 'auto'
+                  ? html`
+                      <div class="keypad-bar">
+                        <span>
+                          ${this._pendingAction
+                            ? `${isTextFormat ? 'Code' : 'PIN'} for ${this._pendingAction.label}`
+                            : isTextFormat
+                              ? 'Enter code'
+                              : 'Enter PIN'}
+                        </span>
+                        <button
+                          type="button"
+                          class="keypad-close"
+                          aria-label="Close keypad"
+                          @click=${() => {
+                            fireHaptic(this, 'light');
+                            this._closeKeypad();
+                          }}
+                        >
+                          <ha-icon icon="mdi:close"></ha-icon>
+                        </button>
+                      </div>
+                    `
+                  : nothing}
+                ${isTextFormat
+                  ? html`
+                      <div class="pin-text-row">
+                        <input
+                          type="password"
+                          class="pin-text-input"
+                          autocomplete="off"
+                          placeholder=${this._pinError || 'Enter code'}
+                          .value=${this._code}
+                          aria-label="Alarm code"
+                          @input=${(e: Event) => {
+                            this._code = (e.target as HTMLInputElement).value;
+                            this._pinError = null;
+                            this._keypadHighlight = false;
+                          }}
+                          @keydown=${(e: KeyboardEvent) => {
+                            if (e.key === 'Enter' && this._code.length > 0 && submitService) {
+                              e.preventDefault();
+                              this._submitAlarmService(submitService, codeFormat, true);
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault();
+                              this._closeKeypad();
+                            }
+                          }}
+                        />
+                        ${submitService
+                          ? html`
+                              <button
+                                type="button"
+                                class="keypad-submit"
+                                ?disabled=${this._code.length === 0}
+                                @click=${() =>
+                                  this._submitAlarmService(submitService, codeFormat, true)}
+                              >
+                                <ha-icon icon="mdi:check"></ha-icon>
+                                <span>${submitLabel}</span>
+                              </button>
+                            `
+                          : nothing}
+                      </div>
+                      ${this._pinError
+                        ? html`<div class="pin-error-msg" role="alert">${this._pinError}</div>`
+                        : nothing}
+                    `
+                  : html`
+                      <div
+                        class="pin-display"
+                        aria-live="polite"
+                        aria-label=${this._pinError
+                          ? this._pinError
+                          : this._code.length > 0
+                            ? `${this._code.length} digits entered`
+                            : 'No PIN entered'}
                       >
-                        ${k.kind === 'backspace'
-                          ? html`<ha-icon icon="mdi:backspace-outline"></ha-icon>`
-                          : k.label}
-                      </button>
-                    `,
-                  )}
-                </div>
+                        ${this._code.length > 0
+                          ? Array.from({ length: this._code.length }).map(
+                              () => html`<span class="pin-dot"></span>`,
+                            )
+                          : html`<span class="pin-placeholder">
+                              ${this._pinError ||
+                              (this._keypadHighlight ? 'PIN required' : 'Enter PIN')}
+                            </span>`}
+                      </div>
+                      <div class="keypad-grid" role="group" aria-label="PIN keypad">
+                        ${KEYPAD_KEYS.map(
+                          (k) => html`
+                            <button
+                              type="button"
+                              class="key-btn ${k.kind !== 'digit' ? 'utility' : ''}"
+                              aria-label=${k.label}
+                              ?disabled=${k.kind !== 'digit' &&
+                              this._code.length === 0}
+                              @click=${() => this._onKeyPress(k.kind, k.value)}
+                            >
+                              ${k.kind === 'backspace'
+                                ? html`<ha-icon icon="mdi:backspace-outline"></ha-icon>`
+                                : k.label}
+                            </button>
+                          `,
+                        )}
+                      </div>
+                      ${this._pendingAction
+                        ? html`
+                            <button
+                              type="button"
+                              class="keypad-submit"
+                              ?disabled=${this._code.length === 0}
+                              @click=${() =>
+                                this._submitAlarmService(
+                                  this._pendingAction!.service,
+                                  codeFormat,
+                                  true,
+                                )}
+                            >
+                              <ha-icon icon="mdi:check"></ha-icon>
+                              <span>${this._pendingAction.label}</span>
+                            </button>
+                          `
+                        : nothing}
+                    `}
               </div>
             `
           : ''}

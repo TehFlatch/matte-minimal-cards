@@ -320,7 +320,7 @@ export class MatteApplianceCard extends LitElement {
           name: "accent",
           selector: {
             select: {
-              options: ["blue", "cyan", "green", "amber"],
+              options: ["blue", "cyan", "green", "amber", "red"],
               mode: "dropdown",
             },
           },
@@ -345,6 +345,27 @@ export class MatteApplianceCard extends LitElement {
         { name: "hold_action", selector: { ui_action: {} } },
         { name: "double_tap_action", selector: { ui_action: {} } },
       ],
+      computeLabel: (s: { name: string }) => {
+        const labels: Record<string, string> = {
+          name: "Appliance Name",
+          icon: "Icon",
+          running_entity: "Running Binary Sensor",
+          progress_entity: "Progress Sensor (0–100%)",
+          phase_entity: "Phase / Cycle Sensor",
+          time_left_entity: "Remaining Time Sensor",
+          idle_text_entity: "Idle Status Sensor",
+          idle_prefix: "Idle Status Prefix",
+          always_show_bar: "Always Show Progress Bar",
+          accent: "Accent Color",
+          auto_color: "Auto Color by Thresholds",
+          pills: "Telemetry / Switch Pills",
+          secondary_info: "Secondary Info",
+          tap_action: "Tap Action",
+          hold_action: "Hold Action",
+          double_tap_action: "Double Tap Action",
+        };
+        return labels[s.name] ?? s.name;
+      },
     };
   }
 
@@ -368,16 +389,31 @@ export class MatteApplianceCard extends LitElement {
     const showBar =
       !isUnavailable && (running || Boolean(this._config.always_show_bar));
 
+    const isValidState = (v: string | undefined): v is string => {
+      if (!v) return false;
+      const t = v.trim().toLowerCase();
+      return t !== "" && t !== "unavailable" && t !== "unknown";
+    };
+
     const rawPct = Number(progressEntity?.state);
     const pct = Number.isNaN(rawPct)
       ? 0
       : Math.min(100, Math.max(0, Math.round(rawPct)));
-    const phase = this._config.phase_entity
+    const rawPhase = this._config.phase_entity
       ? this.hass.states[this._config.phase_entity]?.state
-      : "Running";
-    const mins = this._config.time_left_entity
+      : undefined;
+    const phase = isValidState(rawPhase) ? rawPhase : "Running";
+    const rawMins = this._config.time_left_entity
       ? this.hass.states[this._config.time_left_entity]?.state
       : undefined;
+    const minsNum = rawMins !== undefined ? Number(rawMins) : NaN;
+    const minsText = isValidState(rawMins)
+      ? Number.isNaN(minsNum)
+        ? rawMins
+        : minsNum > 0
+          ? `${minsNum} min left`
+          : ""
+      : "";
     const baseAccent = ACCENTS[this._config.accent || "blue"] || ACCENTS.blue;
     const severity = !isUnavailable
       ? resolveSensorSeverity(
@@ -393,12 +429,13 @@ export class MatteApplianceCard extends LitElement {
     const idleEntity = this._config.idle_text_entity
       ? this.hass.states[this._config.idle_text_entity]
       : undefined;
+    const hasValidIdle = Boolean(idleEntity && isValidState(idleEntity.state));
     const idleUnit = idleEntity?.attributes?.unit_of_measurement || "";
 
     const stateFallback = isUnavailable
       ? "Unavailable"
       : running
-        ? `${phase}${mins ? ` · ${mins} min left` : ""}`
+        ? `${phase}${minsText ? ` · ${minsText}` : ""}`
         : "Idle · Off";
     const mode = this._config.secondary_info;
     const secondaryText = formatSecondaryInfo(
@@ -448,7 +485,7 @@ export class MatteApplianceCard extends LitElement {
                   ${useDefaultRunningHtml
                     ? html`<span style="color:${accentText};font-weight:500;"
                           >${phase}</span
-                        >${mins ? ` · ${mins} min left` : ""}`
+                        >${minsText ? ` · ${minsText}` : ""}`
                     : secondaryText}
                 </div>`
               : ""}
@@ -467,9 +504,9 @@ export class MatteApplianceCard extends LitElement {
                 ></div>
               </div>
             `
-          : !isUnavailable && idleEntity
+          : !isUnavailable && hasValidIdle && idleEntity
             ? html`<div class="idle-note">
-                ${this._config.idle_prefix || ""}${idleEntity.state} ${idleUnit}
+                ${this._config.idle_prefix || ""}${idleEntity.state}${idleUnit ? ` ${idleUnit}` : ""}
               </div>`
             : ""}
         ${this._config.pills?.length

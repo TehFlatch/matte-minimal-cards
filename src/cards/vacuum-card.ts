@@ -23,6 +23,12 @@ import {
   ServiceFeedbackController,
 } from "../utils/feedback";
 
+export interface VacuumRoomConfig {
+  name: string;
+  id: string | number;
+  icon?: string;
+}
+
 export interface MatteVacuumCardConfig {
   type: string;
   entity: string;
@@ -32,9 +38,16 @@ export interface MatteVacuumCardConfig {
   area_entity?: string;
   time_entity?: string;
   map_entity?: string;
+  map_expanded?: boolean;
+  map_refresh_seconds?: number;
   fan_speed_entity?: string;
   mop_entity?: string;
+  rooms?: VacuumRoomConfig[];
+  clean_rooms_service?: string;
+  clean_rooms_command?: string;
+  dock_actions?: string[];
   shortcuts?: string[];
+  compact_when_docked?: boolean;
   accent?: string;
   show_spot?: boolean;
   show_locate?: boolean;
@@ -99,18 +112,41 @@ function getBatteryVisual(
   return { icon, rgb, hex };
 }
 
+function getDockActionIcon(entityId: string, label: string, attrIcon?: string): string {
+  if (attrIcon) return attrIcon;
+  const hay = `${entityId} ${label}`.toLowerCase();
+  if (hay.includes("empty") || hay.includes("dust") || hay.includes("bin")) {
+    return "mdi:delete-empty-outline";
+  }
+  if (hay.includes("wash") || hay.includes("mop") || hay.includes("rinse")) {
+    return "mdi:water-sync";
+  }
+  if (hay.includes("dry")) {
+    return "mdi:hair-dryer-outline";
+  }
+  return "mdi:home-cog-outline";
+}
+
 export class MatteVacuumCard extends LitElement {
   static properties = {
     hass: { attribute: false },
     _config: { state: true },
     _mapExpanded: { state: true },
+    _mapRefreshTick: { state: true },
+    _selectedRooms: { state: true },
+    _dockedExpanded: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare private _config: MatteVacuumCardConfig;
   declare private _mapExpanded: boolean;
+  declare private _mapRefreshTick: number;
+  declare private _selectedRooms: Array<string | number>;
+  declare private _dockedExpanded: boolean;
 
   private _ticker: number | null = null;
+  private _mapTimer: number | null = null;
+  private _mapTimerIntervalMs = 0;
   private _feedback = new ServiceFeedbackController(this);
 
   private _isEntityUnavailable(): boolean {
@@ -164,11 +200,15 @@ export class MatteVacuumCard extends LitElement {
   constructor() {
     super();
     this._mapExpanded = false;
+    this._mapRefreshTick = 0;
+    this._selectedRooms = [];
+    this._dockedExpanded = false;
   }
 
   connectedCallback() {
     super.connectedCallback();
     this._syncSecondaryTicker();
+    this._syncMapRefreshTimer();
   }
 
   disconnectedCallback() {
@@ -178,6 +218,46 @@ export class MatteVacuumCard extends LitElement {
     if (this._ticker !== null) {
       window.clearInterval(this._ticker);
       this._ticker = null;
+    }
+    if (this._mapTimer !== null) {
+      window.clearInterval(this._mapTimer);
+      this._mapTimer = null;
+      this._mapTimerIntervalMs = 0;
+    }
+  }
+
+  updated() {
+    this._syncMapRefreshTimer();
+  }
+
+  private _syncMapRefreshTimer() {
+    const entity = this.hass?.states?.[this._config?.entity ?? ""];
+    const state = (entity?.state || "").toLowerCase();
+    const isActive = state === "cleaning" || state === "returning";
+    const refreshSec = Number(this._config?.map_refresh_seconds ?? 10);
+    const shouldRefresh =
+      this.isConnected &&
+      Boolean(this._config?.map_entity) &&
+      this._mapExpanded &&
+      isActive &&
+      Number.isFinite(refreshSec) &&
+      refreshSec > 0;
+    const intervalMs = Math.max(2000, Math.round(refreshSec * 1000));
+
+    if (shouldRefresh) {
+      if (this._mapTimer === null || this._mapTimerIntervalMs !== intervalMs) {
+        if (this._mapTimer !== null) {
+          window.clearInterval(this._mapTimer);
+        }
+        this._mapTimerIntervalMs = intervalMs;
+        this._mapTimer = window.setInterval(() => {
+          this._mapRefreshTick = Date.now();
+        }, intervalMs);
+      }
+    } else if (this._mapTimer !== null) {
+      window.clearInterval(this._mapTimer);
+      this._mapTimer = null;
+      this._mapTimerIntervalMs = 0;
     }
   }
 
@@ -301,7 +381,14 @@ export class MatteVacuumCard extends LitElement {
           background var(--mm-dur) var(--mm-ease),
           border-color var(--mm-dur) var(--mm-ease),
           color var(--mm-dur) var(--mm-ease),
-          box-shadow var(--mm-dur-glow) var(--mm-ease);
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .battery-badge.interactive {
+        cursor: pointer;
+      }
+      .battery-badge.interactive:active {
+        transform: scale(0.95);
       }
       .telemetry-row {
         display: flex;
@@ -480,11 +567,44 @@ export class MatteVacuumCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .pill:hover {
+      .pill:hover:not(:disabled) {
         color: var(--mm-text);
       }
-      .pill:active {
+      .pill:active:not(:disabled) {
         transform: scale(0.95);
+      }
+      .pill:disabled {
+        opacity: 0.45;
+        cursor: default;
+        pointer-events: none;
+      }
+      .compact-toggle {
+        appearance: none;
+        font-family: inherit;
+        align-self: flex-start;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-muted);
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        user-select: none;
+        --mdc-icon-size: 14px;
+        transition:
+          color var(--mm-dur-fast) var(--mm-ease),
+          border-color var(--mm-dur-fast) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .compact-toggle:hover {
+        color: var(--mm-text);
+      }
+      .compact-toggle:active {
+        transform: scale(0.96);
       }
     `,
   ];
@@ -493,14 +613,24 @@ export class MatteVacuumCard extends LitElement {
     if (!config.entity) {
       throw new Error("Vacuum entity is required");
     }
+    const prevMapExpanded = this._config?.map_expanded;
     this._config = {
       ...config,
       accent: config.accent || "cyan",
       show_spot: config.show_spot !== false,
       show_locate: config.show_locate !== false,
       show_stop: config.show_stop !== false,
+      map_refresh_seconds: config.map_refresh_seconds ?? 10,
+      clean_rooms_service: config.clean_rooms_service || "vacuum.send_command",
+      clean_rooms_command: config.clean_rooms_command || "app_segment_clean",
+      compact_when_docked: config.compact_when_docked ?? false,
     };
+    if (prevMapExpanded !== config.map_expanded) {
+      this._mapExpanded = Boolean(config.map_expanded);
+    }
+    this._selectedRooms = [];
     this._syncSecondaryTicker();
+    this._syncMapRefreshTimer();
   }
 
   getGridOptions() {
@@ -542,6 +672,11 @@ export class MatteVacuumCard extends LitElement {
           name: "map_entity",
           selector: { entity: { domain: ["camera", "image"] } },
         },
+        { name: "map_expanded", selector: { boolean: {} } },
+        {
+          name: "map_refresh_seconds",
+          selector: { number: { min: 0, max: 120, step: 1, mode: "box" } },
+        },
         {
           name: "fan_speed_entity",
           selector: { entity: { domain: "select" } },
@@ -551,9 +686,20 @@ export class MatteVacuumCard extends LitElement {
           selector: { entity: { domain: "select" } },
         },
         {
+          name: "dock_actions",
+          selector: {
+            entity: {
+              domain: ["button", "script", "switch", "scene", "input_button"],
+              multiple: true,
+            },
+          },
+        },
+        {
           name: "shortcuts",
           selector: { entity: { multiple: true } },
         },
+        { name: "clean_rooms_service", selector: { text: {} } },
+        { name: "compact_when_docked", selector: { boolean: {} } },
         {
           name: "accent",
           selector: {
@@ -593,9 +739,14 @@ export class MatteVacuumCard extends LitElement {
           area_entity: "Cleaned Area Sensor",
           time_entity: "Cleaning Time Sensor",
           map_entity: "Map Entity",
+          map_expanded: "Expand Map by Default",
+          map_refresh_seconds: "Live Map Refresh Interval (s, 0 = off)",
           fan_speed_entity: "Suction Speed Selector",
           mop_entity: "Mop Intensity Selector",
+          dock_actions: "Dock Maintenance Actions (Empty / Wash / Dry)",
           shortcuts: "Room / Zone Shortcuts",
+          clean_rooms_service: "Multi-Room Clean Service",
+          compact_when_docked: "Collapse Options When Docked",
           accent: "Accent Color",
           show_spot: "Show Spot Clean Button",
           show_locate: "Show Locate Button",
@@ -646,6 +797,61 @@ export class MatteVacuumCard extends LitElement {
     } else {
       fireMoreInfo(this, entityId);
     }
+  }
+
+  private _toggleRoomSelection(roomId: string | number) {
+    fireHaptic(this, "selection");
+    if (this._selectedRooms.includes(roomId)) {
+      this._selectedRooms = this._selectedRooms.filter((r) => r !== roomId);
+    } else {
+      this._selectedRooms = [...this._selectedRooms, roomId];
+    }
+  }
+
+  private _cleanSelectedRooms() {
+    if (this._selectedRooms.length === 0) return;
+    const selected = [...this._selectedRooms];
+    const svcRaw = (this._config.clean_rooms_service || "vacuum.send_command").trim();
+    const [domain, service] = svcRaw.includes(".")
+      ? svcRaw.split(".", 2)
+      : ["vacuum", "send_command"];
+
+    fireHaptic(this, "medium");
+    this._selectedRooms = [];
+
+    let res: Promise<void> | void;
+    try {
+      if (domain === "vacuum" && service === "send_command") {
+        res = this.hass.callService("vacuum", "send_command", {
+          entity_id: this._config.entity,
+          command: this._config.clean_rooms_command || "app_segment_clean",
+          params: selected,
+        });
+      } else if (domain === "script" && service !== "turn_on") {
+        res = this.hass.callService("script", service, {
+          segments: selected,
+          rooms: selected,
+        });
+      } else {
+        res = this.hass.callService(domain, service, {
+          entity_id: this._config.entity,
+          segments: selected,
+        });
+      }
+    } catch {
+      this._selectedRooms = selected;
+      this._feedback.triggerError();
+      return;
+    }
+
+    if (res && typeof (res as Promise<any>).catch === "function") {
+      (res as Promise<any>).catch(() => {
+        if (this._selectedRooms.length === 0) {
+          this._selectedRooms = selected;
+        }
+      });
+    }
+    this._feedback.track(res);
   }
 
   private _activePillStyle(rgb: [number, number, number], hex: string): string {
@@ -778,7 +984,11 @@ export class MatteVacuumCard extends LitElement {
     const mapEntity = this._config.map_entity
       ? this.hass.states[this._config.map_entity]
       : undefined;
-    const mapUrl: string | undefined = mapEntity?.attributes?.entity_picture;
+    const rawMapUrl: string | undefined = mapEntity?.attributes?.entity_picture;
+    const mapUrl: string | undefined =
+      rawMapUrl && this._mapRefreshTick > 0 && !rawMapUrl.startsWith("data:")
+        ? `${rawMapUrl}${rawMapUrl.includes("?") ? "&" : "?"}_mm=${this._mapRefreshTick}`
+        : rawMapUrl;
 
     const handlePrimary = () => {
       if (isCleaning) {
@@ -823,10 +1033,32 @@ export class MatteVacuumCard extends LitElement {
         : [];
     const currentMop: string | undefined = mopEntity?.state;
 
+    // Rooms pills
+    const rooms: VacuumRoomConfig[] = Array.isArray(this._config.rooms)
+      ? this._config.rooms.filter(
+          (r): r is VacuumRoomConfig =>
+            Boolean(r && typeof r.name === "string" && r.id !== undefined && r.id !== null),
+        )
+      : [];
+
+    // Dock maintenance actions
+    const dockEntities = (this._config.dock_actions ?? [])
+      .map((id) => this.hass.states[id])
+      .filter((e): e is NonNullable<typeof e> => Boolean(e));
+
     // Shortcuts pills
     const shortcutEntities = (this._config.shortcuts ?? [])
       .map((id) => this.hass.states[id])
       .filter((e): e is NonNullable<typeof e> => Boolean(e));
+
+    const hasOptionsSections =
+      fanOptions.length > 0 ||
+      mopOptions.length > 0 ||
+      rooms.length > 0 ||
+      dockEntities.length > 0 ||
+      shortcutEntities.length > 0;
+    const isCompactDocked = Boolean(this._config.compact_when_docked) && isDocked;
+    const showOptions = hasOptionsSections && (!isCompactDocked || this._dockedExpanded);
 
     const hasHeaderAction =
       hasAction(this._config.tap_action) ||
@@ -868,7 +1100,7 @@ export class MatteVacuumCard extends LitElement {
           ${battVisual
             ? html`
                 <div
-                  class="battery-badge tabular"
+                  class="battery-badge tabular ${this._config.battery_entity ? "interactive" : ""}"
                   role=${this._config.battery_entity ? "button" : nothing}
                   tabindex=${this._config.battery_entity ? "0" : nothing}
                   aria-label=${`Battery: ${Math.round(batteryPct!)}%${isDocked ? " (Charging)" : ""}`}
@@ -1016,12 +1248,15 @@ export class MatteVacuumCard extends LitElement {
 
         ${hasMap
           ? html`
-              <div class="map-collapse ${this._mapExpanded ? "open" : ""}">
+              <div
+                class="map-collapse ${this._mapExpanded ? "open" : ""}"
+                aria-hidden=${this._mapExpanded ? nothing : "true"}
+              >
                 <div class="map-collapse-inner">
                   <div
                     class="map-box"
                     role="button"
-                    tabindex="0"
+                    tabindex=${this._mapExpanded ? "0" : "-1"}
                     aria-label=${`${name} map. Open details`}
                     @keydown=${(e: KeyboardEvent) => {
                       if (e.key === "Enter" || e.key === " ") {
@@ -1051,7 +1286,108 @@ export class MatteVacuumCard extends LitElement {
             `
           : ""}
 
-        ${fanOptions.length > 0
+        ${isCompactDocked && hasOptionsSections
+          ? html`
+              <button
+                type="button"
+                class="compact-toggle"
+                aria-expanded=${this._dockedExpanded ? "true" : "false"}
+                @click=${() => {
+                  fireHaptic(this, "selection");
+                  this._dockedExpanded = !this._dockedExpanded;
+                }}
+              >
+                <ha-icon
+                  .icon=${this._dockedExpanded ? "mdi:chevron-up" : "mdi:chevron-down"}
+                ></ha-icon>
+                <span>${this._dockedExpanded ? "Hide options" : "Options"}</span>
+              </button>
+            `
+          : ""}
+
+        ${showOptions && rooms.length > 0
+          ? html`
+              <div class="pill-section" role="group" aria-label="Clean rooms">
+                <span class="section-label">
+                  <ha-icon icon="mdi:floor-plan"></ha-icon>
+                  <span>Rooms</span>
+                </span>
+                <div class="pills">
+                  ${rooms.map((room) => {
+                    const selected = this._selectedRooms.includes(room.id);
+                    return html`
+                      <button
+                        type="button"
+                        class="pill"
+                        ?disabled=${isUnavailable}
+                        aria-pressed=${selected ? "true" : "false"}
+                        style=${selected
+                          ? this._activePillStyle(accentRgb, accentHex)
+                          : ""}
+                        @click=${() => this._toggleRoomSelection(room.id)}
+                      >
+                        ${room.icon
+                          ? html`<ha-icon .icon=${room.icon}></ha-icon>`
+                          : nothing}
+                        <span>${room.name}</span>
+                      </button>
+                    `;
+                  })}
+                  ${this._selectedRooms.length > 0
+                    ? html`
+                        <button
+                          type="button"
+                          class="pill"
+                          ?disabled=${isUnavailable}
+                          style=${this._activePillStyle(GREEN_RGB, rgbToHex(GREEN_RGB))}
+                          @click=${() => this._cleanSelectedRooms()}
+                        >
+                          <ha-icon icon="mdi:play"></ha-icon>
+                          <span>Clean (${this._selectedRooms.length})</span>
+                        </button>
+                      `
+                    : nothing}
+                </div>
+              </div>
+            `
+          : ""}
+
+        ${showOptions && dockEntities.length > 0
+          ? html`
+              <div class="pill-section" role="group" aria-label="Dock actions">
+                <span class="section-label">
+                  <ha-icon icon="mdi:home-cog-outline"></ha-icon>
+                  <span>Dock</span>
+                </span>
+                <div class="pills">
+                  ${dockEntities.map((e) => {
+                    const active = e.state === "on";
+                    const itemUnavail = isUnavailable || e.state === "unavailable";
+                    const label =
+                      e.attributes.friendly_name ||
+                      formatLabel(e.entity_id.split(".")[1] || e.entity_id);
+                    const icon = getDockActionIcon(e.entity_id, label, e.attributes.icon);
+                    return html`
+                      <button
+                        type="button"
+                        class="pill"
+                        ?disabled=${itemUnavail}
+                        style=${active
+                          ? this._activePillStyle(accentRgb, accentHex)
+                          : ""}
+                        @click=${() => this._triggerShortcut(e.entity_id)}
+                      >
+                        <ha-icon .icon=${icon}></ha-icon>
+                        <span>${label}</span>
+                      </button>
+                    `;
+                  })}
+                </div>
+              </div>
+            `
+          : ""}
+
+        ${showOptions && fanOptions.length > 0
           ? html`
               <div class="pill-section" role="group" aria-label="Suction speed">
                 <span class="section-label">
@@ -1065,6 +1401,7 @@ export class MatteVacuumCard extends LitElement {
                       <button
                         type="button"
                         class="pill"
+                        ?disabled=${isUnavailable}
                         aria-pressed=${active ? "true" : "false"}
                         style=${active
                           ? this._activePillStyle(accentRgb, accentHex)
@@ -1096,7 +1433,7 @@ export class MatteVacuumCard extends LitElement {
             `
           : ""}
 
-        ${mopOptions.length > 0
+        ${showOptions && mopOptions.length > 0
           ? html`
               <div class="pill-section" role="group" aria-label="Mop intensity">
                 <span class="section-label">
@@ -1110,6 +1447,7 @@ export class MatteVacuumCard extends LitElement {
                       <button
                         type="button"
                         class="pill"
+                        ?disabled=${isUnavailable}
                         aria-pressed=${active ? "true" : "false"}
                         style=${active
                           ? this._activePillStyle(accentRgb, accentHex)
@@ -1133,7 +1471,7 @@ export class MatteVacuumCard extends LitElement {
             `
           : ""}
 
-        ${shortcutEntities.length > 0
+        ${showOptions && shortcutEntities.length > 0
           ? html`
               <div class="pill-section" role="group" aria-label="Shortcuts">
                 <span class="section-label">
@@ -1143,6 +1481,7 @@ export class MatteVacuumCard extends LitElement {
                 <div class="pills">
                   ${shortcutEntities.map((e) => {
                     const active = e.state === "on";
+                    const itemUnavail = isUnavailable || e.state === "unavailable";
                     const label =
                       e.attributes.friendly_name ||
                       formatLabel(e.entity_id.split(".")[1] || e.entity_id);
@@ -1150,6 +1489,7 @@ export class MatteVacuumCard extends LitElement {
                       <button
                         type="button"
                         class="pill"
+                        ?disabled=${itemUnavail}
                         style=${active
                           ? this._activePillStyle(accentRgb, accentHex)
                           : ""}

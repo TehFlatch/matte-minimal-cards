@@ -69,9 +69,11 @@ export const matteTokens = css`
   }
   .card.unavailable .slider-wrap,
   .card.unavailable .modes,
+  .card.unavailable .modes-row,
   .card.unavailable .controls,
   .card.unavailable .actions,
   .card.unavailable .color-row,
+  .card.unavailable .pills,
   .card.unavailable .pills-row,
   .card.unavailable .fan-row,
   .card.unavailable .sources-row,
@@ -197,7 +199,7 @@ export const matteTokens = css`
   .mm-confirm-btn.primary {
     background: rgba(248, 113, 113, 0.2);
     border-color: rgba(248, 113, 113, 0.55);
-    color: #fca5a5;
+    color: color-mix(in srgb, #f87171 82%, var(--mm-text));
   }
   .mm-inline-msg {
     font-size: 11.5px;

@@ -25,6 +25,8 @@ import {
   ServiceFeedbackController,
 } from "../utils/feedback";
 
+export type SparklineLayout = "background" | "bottom" | "right";
+
 export interface MatteControlTileConfig {
   type: string;
   entity: string;
@@ -34,6 +36,7 @@ export interface MatteControlTileConfig {
   auto_color?: boolean;
   thresholds?: ThresholdStop[];
   show_sparkline?: boolean;
+  sparkline_layout?: SparklineLayout;
   sparkline_hours?: number;
   secondary_info?: SecondaryInfoMode;
   tap_action?: ActionConfig;
@@ -148,8 +151,11 @@ export class MatteControlTile extends LitElement {
     css`
       :host {
         height: 100%;
+        container-type: inline-size;
       }
       .tile {
+        position: relative;
+        overflow: hidden;
         height: 100%;
         min-height: 56px;
         box-sizing: border-box;
@@ -168,6 +174,23 @@ export class MatteControlTile extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) ease;
       }
+      .tile.spark-bottom {
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: space-between;
+        padding: 0;
+        gap: 0;
+        min-height: 112px;
+      }
+      .tile-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 16px 4px;
+        min-width: 0;
+        position: relative;
+        z-index: 1;
+      }
       .tile.interactive {
         cursor: pointer;
       }
@@ -175,6 +198,8 @@ export class MatteControlTile extends LitElement {
         transform: scale(0.98);
       }
       .icon-circle {
+        position: relative;
+        z-index: 1;
         width: 40px;
         height: 40px;
         flex-shrink: 0;
@@ -192,6 +217,8 @@ export class MatteControlTile extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease);
       }
       .text {
+        position: relative;
+        z-index: 1;
         flex: 1;
         min-width: 0;
         display: flex;
@@ -218,18 +245,116 @@ export class MatteControlTile extends LitElement {
         font-variant-numeric: tabular-nums;
         transition: color var(--mm-dur) ease;
       }
-      .spark-skeleton {
-        width: 64px;
+      .spark-bg {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 65%;
+        pointer-events: none;
+        z-index: 0;
+        -webkit-mask-image: linear-gradient(
+          to right,
+          transparent 0%,
+          rgba(0, 0, 0, 0.22) 22%,
+          rgba(0, 0, 0, 0.72) 55%,
+          rgba(0, 0, 0, 0.95) 100%
+        );
+        mask-image: linear-gradient(
+          to right,
+          transparent 0%,
+          rgba(0, 0, 0, 0.22) 22%,
+          rgba(0, 0, 0, 0.72) 55%,
+          rgba(0, 0, 0, 0.95) 100%
+        );
+      }
+      .spark-bg svg,
+      .spark-bottom-wrap svg,
+      .spark-inline svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .spark-bg-skeleton {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 3px;
+        opacity: 0.5;
+        pointer-events: none;
+        z-index: 0;
+      }
+      .spark-bottom-wrap {
+        width: 100%;
+        height: 42px;
+        flex-shrink: 0;
+        pointer-events: none;
+        display: block;
+      }
+      .spark-bottom-skeleton {
+        height: 28px;
+        margin: 4px 16px 10px;
+        border-radius: 8px;
+      }
+      .spark-inline {
+        width: 88px;
+        height: 28px;
+        flex-shrink: 0;
+        pointer-events: none;
+        position: relative;
+        z-index: 1;
+      }
+      .spark-inline-skeleton {
+        width: 88px;
         height: 18px;
         flex-shrink: 0;
         border-radius: 6px;
+        position: relative;
+        z-index: 1;
       }
-      .sparkline {
-        width: 64px;
-        height: 24px;
-        flex-shrink: 0;
-        pointer-events: none;
-        overflow: visible;
+      @container (max-width: 240px) {
+        .tile.spark-right .spark-inline {
+          position: absolute;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          width: auto;
+          height: 65%;
+          z-index: 0;
+          -webkit-mask-image: linear-gradient(
+            to right,
+            transparent 0%,
+            rgba(0, 0, 0, 0.22) 22%,
+            rgba(0, 0, 0, 0.72) 55%,
+            rgba(0, 0, 0, 0.95) 100%
+          );
+          mask-image: linear-gradient(
+            to right,
+            transparent 0%,
+            rgba(0, 0, 0, 0.22) 22%,
+            rgba(0, 0, 0, 0.72) 55%,
+            rgba(0, 0, 0, 0.95) 100%
+          );
+        }
+        .tile.spark-right .spark-inline .spark-line {
+          stroke-opacity: 0.48;
+          filter: none !important;
+        }
+        .tile.spark-right .spark-inline .spark-area {
+          opacity: 0.75;
+        }
+        .tile.spark-right .spark-inline-skeleton {
+          position: absolute;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          width: auto;
+          height: 3px;
+          border-radius: 0;
+          opacity: 0.5;
+          z-index: 0;
+        }
       }
     `,
   ];
@@ -272,6 +397,7 @@ export class MatteControlTile extends LitElement {
       secondary_info: "state",
       auto_color: true,
       show_sparkline: false,
+      sparkline_layout: "background",
       sparkline_hours: 12,
       ...config,
     };
@@ -335,6 +461,9 @@ export class MatteControlTile extends LitElement {
   }
 
   getGridOptions() {
+    if (this._config?.show_sparkline && this._config?.sparkline_layout === "bottom") {
+      return { columns: 6, rows: 2, min_columns: 6, min_rows: 2 };
+    }
     return { columns: 6, rows: 1, min_columns: 6, min_rows: 1 };
   }
 
@@ -365,6 +494,19 @@ export class MatteControlTile extends LitElement {
         { name: "auto_color", selector: { boolean: {} } },
         { name: "show_sparkline", selector: { boolean: {} } },
         {
+          name: "sparkline_layout",
+          selector: {
+            select: {
+              options: [
+                { value: "background", label: "Background (1 row)" },
+                { value: "bottom", label: "Bottom (2 rows)" },
+                { value: "right", label: "Right (inline on wide tiles)" },
+              ],
+              mode: "dropdown",
+            },
+          },
+        },
+        {
           name: "sparkline_hours",
           selector: { number: { min: 1, max: 72, mode: "box" } },
         },
@@ -389,6 +531,7 @@ export class MatteControlTile extends LitElement {
           accent: "Accent Color",
           auto_color: "Auto Color",
           show_sparkline: "Show Sparkline",
+          sparkline_layout: "Sparkline Layout",
           sparkline_hours: "Sparkline Hours",
           secondary_info: "Secondary Info",
           tap_action: "Tap Action",
@@ -398,6 +541,47 @@ export class MatteControlTile extends LitElement {
         return map[s.name] ?? s.name;
       },
     };
+  }
+
+  private _renderSparkSvg(
+    sparkPath: string,
+    sparkColor: string,
+    layout: SparklineLayout,
+  ) {
+    const isBg = layout === "background";
+    const areaPath = `${sparkPath} L 200 40 L 0 40 Z`;
+    const topOpacity = isBg ? "0.24" : "0.28";
+    const strokeWidth = isBg ? "1.75" : "1.9";
+    const strokeOpacity = isBg ? "0.52" : "0.92";
+    const lineFilter = isBg
+      ? ""
+      : `filter:drop-shadow(0 0 4px color-mix(in srgb, ${sparkColor} 45%, transparent));`;
+
+    return html`
+      <svg viewBox="0 0 200 40" preserveAspectRatio="none" aria-hidden="true">
+        ${svg`
+          <defs>
+            <linearGradient id="mm-spark-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${sparkColor}" stop-opacity="${topOpacity}"></stop>
+              <stop offset="100%" stop-color="${sparkColor}" stop-opacity="0.02"></stop>
+            </linearGradient>
+          </defs>
+          <path class="spark-area" d=${areaPath} fill="url(#mm-spark-grad)"></path>
+          <path
+            class="spark-line"
+            d=${sparkPath}
+            fill="none"
+            stroke=${sparkColor}
+            stroke-width=${strokeWidth}
+            stroke-opacity=${strokeOpacity}
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            vector-effect="non-scaling-stroke"
+            style=${lineFilter}
+          ></path>
+        `}
+      </svg>
+    `;
   }
 
   render() {
@@ -441,13 +625,17 @@ export class MatteControlTile extends LitElement {
         ? `background:${accent.bg};color:${accent.hex};${isOn ? `box-shadow:0 0 12px ${accent.bg};` : ""}`
         : "";
 
+    const showSpark = Boolean(this._config.show_sparkline);
+    const layout: SparklineLayout = this._config.sparkline_layout || "background";
+    const isBottomSpark = showSpark && layout === "bottom";
+    const isBgSpark = showSpark && layout === "background";
+    const isRightSpark = showSpark && layout === "right";
     const sparkPath =
-      this._config.show_sparkline &&
-      !isUnavailable &&
-      this._sparkPoints?.length >= 2
-        ? buildSmoothSvgPath(this._sparkPoints, 64, 24, 3)
+      showSpark && !isUnavailable && this._sparkPoints?.length >= 2
+        ? buildSmoothSvgPath(this._sparkPoints, 200, 40, 5)
         : "";
     const sparkColor = severity ? severity.hex : accent.hex;
+    const showSkeleton = showSpark && this._sparkLoading && !isUnavailable && !sparkPath;
 
     const unit = entity.attributes.unit_of_measurement || "";
     const stateLabel = isUnavailable
@@ -471,9 +659,31 @@ export class MatteControlTile extends LitElement {
       hasAction(this._config.hold_action) ||
       hasAction(this._config.double_tap_action);
 
+    const mainContent = html`
+      <div class="icon-circle" style=${iconStyle}>
+        <ha-icon
+          .icon=${this._config.icon ||
+          entity.attributes.icon ||
+          "mdi:lightbulb"}
+        ></ha-icon>
+      </div>
+      <div class="text">
+        <div class="name" title=${name}>${name}</div>
+        ${secondaryText
+          ? html`<div
+              class="state"
+              title=${secondaryText}
+              style=${`${isOn ? `color:${accentTextColor(accent.hex)};` : ""}${isRelativeSec ? "text-transform:none;" : ""}`}
+            >
+              ${secondaryText}
+            </div>`
+          : ""}
+      </div>
+    `;
+
     return html`
       <div
-        class="tile ${interactive ? "interactive" : ""} ${isUnavailable ? "unavailable" : ""} ${this._feedback.stateClass}"
+        class="tile ${isBottomSpark ? "spark-bottom" : ""} ${isRightSpark ? "spark-right" : ""} ${interactive ? "interactive" : ""} ${isUnavailable ? "unavailable" : ""} ${this._feedback.stateClass}"
         role=${interactive ? "button" : nothing}
         tabindex=${interactive ? "0" : nothing}
         aria-label=${`${name}: ${secondaryText || stateLabel}`}
@@ -487,42 +697,38 @@ export class MatteControlTile extends LitElement {
         @keydown=${this._gesture.onKeyDown}
       >
         ${this._feedback.renderConfirm()}
-        <div class="icon-circle" style=${iconStyle}>
-          <ha-icon
-            .icon=${this._config.icon ||
-            entity.attributes.icon ||
-            "mdi:lightbulb"}
-          ></ha-icon>
-        </div>
-        <div class="text">
-          <div class="name" title=${name}>${name}</div>
-          ${secondaryText
-            ? html`<div
-                class="state"
-                title=${secondaryText}
-                style=${`${isOn ? `color:${accentTextColor(accent.hex)};` : ""}${isRelativeSec ? "text-transform:none;" : ""}`}
-              >
-                ${secondaryText}
-              </div>`
-            : ""}
-        </div>
-        ${sparkPath
-          ? html`<svg
-              class="sparkline"
-              viewBox="0 0 64 24"
-              style=${`filter:drop-shadow(0 0 4px color-mix(in srgb, ${sparkColor} 55%, transparent));`}
-            >
-              ${svg`<path
-                d=${sparkPath}
-                fill="none"
-                stroke=${sparkColor}
-                stroke-width="1.8"
-                stroke-linecap="round"
-              ></path>`}
-            </svg>`
-          : this._config.show_sparkline && this._sparkLoading && !isUnavailable
-            ? html`<div class="spark-skeleton mm-shimmer" aria-hidden="true"></div>`
-            : ""}
+        ${isBottomSpark
+          ? html`
+              <div class="tile-header">${mainContent}</div>
+              ${sparkPath
+                ? html`<div class="spark-bottom-wrap">
+                    ${this._renderSparkSvg(sparkPath, sparkColor, "bottom")}
+                  </div>`
+                : showSkeleton
+                  ? html`<div class="spark-bottom-skeleton mm-shimmer" aria-hidden="true"></div>`
+                  : ""}
+            `
+          : html`
+              ${isBgSpark
+                ? sparkPath
+                  ? html`<div class="spark-bg">
+                      ${this._renderSparkSvg(sparkPath, sparkColor, "background")}
+                    </div>`
+                  : showSkeleton
+                    ? html`<div class="spark-bg-skeleton mm-shimmer" aria-hidden="true"></div>`
+                    : ""
+                : ""}
+              ${mainContent}
+              ${isRightSpark
+                ? sparkPath
+                  ? html`<div class="spark-inline">
+                      ${this._renderSparkSvg(sparkPath, sparkColor, "right")}
+                    </div>`
+                  : showSkeleton
+                    ? html`<div class="spark-inline-skeleton mm-shimmer" aria-hidden="true"></div>`
+                    : ""
+                : ""}
+            `}
       </div>
     `;
   }

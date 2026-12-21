@@ -33,12 +33,17 @@ export interface MatteLightCardConfig {
   dimmable?: boolean;
   color_support?: boolean;
   color_temp?: boolean;
+  collapse_when_off?: boolean;
+  show_effects?: boolean;
   secondary_info?: SecondaryInfoMode;
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
   double_tap_action?: ActionConfig;
   accent?: string;
 }
+
+const KELVIN_PRESETS = [2700, 4000, 5500] as const;
+const COLOR_CAPABLE_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww']);
 
 interface ColorPreset {
   label: string;
@@ -474,8 +479,80 @@ export class MatteLightCard extends LitElement {
         color: var(--mm-text);
         box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
       }
-      .card.unavailable .mode-toggle {
+      .card.unavailable .mode-toggle,
+      .card.unavailable .kelvin-presets,
+      .card.unavailable .effects-row {
         pointer-events: none;
+      }
+      .kelvin-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .kelvin-presets {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .effects-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .effects-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--mm-muted);
+        white-space: nowrap;
+        --mdc-icon-size: 14px;
+      }
+      .effects-pills {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        flex: 1;
+        min-width: 0;
+      }
+      .chip-btn {
+        appearance: none;
+        font-family: inherit;
+        min-height: 28px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-muted);
+        font-size: 11.5px;
+        font-weight: 600;
+        line-height: 1.2;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        user-select: none;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      @media (hover: hover) {
+        .chip-btn:not(:disabled):hover {
+          color: var(--mm-text);
+        }
+      }
+      .chip-btn:not(:disabled):active {
+        transform: scale(0.95);
+      }
+      .chip-btn:disabled {
+        opacity: 0.45;
+        cursor: default;
       }
     `,
   ];
@@ -541,9 +618,6 @@ export class MatteLightCard extends LitElement {
     if (!config.entity) throw new Error('Light entity is required');
     this._config = {
       ...config,
-      dimmable: config.dimmable ?? true,
-      color_support: config.color_support ?? false,
-      color_temp: config.color_temp ?? false,
       secondary_info: config.secondary_info || 'state',
       accent: config.accent || 'amber',
     };
@@ -553,8 +627,9 @@ export class MatteLightCard extends LitElement {
   getGridOptions() {
     const compact =
       this._config?.dimmable === false &&
-      !this._config?.color_support &&
-      !this._config?.color_temp;
+      this._config?.color_support === false &&
+      this._config?.color_temp === false &&
+      !this._config?.show_effects;
     return compact
       ? { columns: 6, rows: 1, min_columns: 6, min_rows: 1 }
       : { columns: 12, rows: 'auto' as const, min_columns: 6 };
@@ -566,9 +641,6 @@ export class MatteLightCard extends LitElement {
       entity: 'light.living_room',
       name: 'Living Room Light',
       icon: 'mdi:lightbulb',
-      dimmable: true,
-      color_support: false,
-      color_temp: false,
       secondary_info: 'state',
       accent: 'amber',
     };
@@ -587,6 +659,8 @@ export class MatteLightCard extends LitElement {
         { name: 'dimmable', selector: { boolean: {} } },
         { name: 'color_support', selector: { boolean: {} } },
         { name: 'color_temp', selector: { boolean: {} } },
+        { name: 'collapse_when_off', selector: { boolean: {} } },
+        { name: 'show_effects', selector: { boolean: {} } },
         {
           name: 'secondary_info',
           selector: {
@@ -614,9 +688,11 @@ export class MatteLightCard extends LitElement {
           entity: 'Light Entity',
           name: 'Name',
           icon: 'Icon',
-          dimmable: 'Dimmable (Brightness Slider)',
-          color_support: 'Color Support (Swatches & Picker)',
-          color_temp: 'Color Temperature (Kelvin Slider)',
+          dimmable: 'Dimmable (Auto-detected if omitted)',
+          color_support: 'Color Support (Auto-detected if omitted)',
+          color_temp: 'Color Temperature (Auto-detected if omitted)',
+          collapse_when_off: 'Collapse Controls When Off',
+          show_effects: 'Show Light Effects Pills',
           secondary_info: 'Secondary Info',
           accent: 'Accent Color',
           tap_action: 'Tap Action',
@@ -648,10 +724,15 @@ export class MatteLightCard extends LitElement {
     }, 1500);
 
     fireHaptic(this, 'light');
-    const res = this.hass.callService('light', 'turn_on', {
-      entity_id: this._config.entity,
-      brightness_pct: pct,
-    });
+    const res =
+      pct === 0
+        ? this.hass.callService('light', 'turn_off', {
+            entity_id: this._config.entity,
+          })
+        : this.hass.callService('light', 'turn_on', {
+            entity_id: this._config.entity,
+            brightness_pct: pct,
+          });
     if (res && typeof (res as Promise<any>).catch === 'function') {
       (res as Promise<any>).catch(() => {
         this._draftPct = null;
@@ -660,16 +741,7 @@ export class MatteLightCard extends LitElement {
     this._feedback.track(res);
   }
 
-  private _onKelvinInput(e: Event) {
-    this._isDraggingKelvin = true;
-    this._draftKelvin = Number((e.target as HTMLInputElement).value);
-  }
-
-  private _onKelvinChange(e: Event, minK: number, maxK: number) {
-    const kelvin = Math.min(
-      maxK,
-      Math.max(minK, Math.round(Number((e.target as HTMLInputElement).value))),
-    );
+  private _setKelvin(kelvin: number, haptic: 'light' | 'selection' = 'selection') {
     this._isDraggingKelvin = false;
     this._draftKelvin = kelvin;
     this._lastKelvinEntityRef = this.hass?.states[this._config.entity] ?? null;
@@ -682,7 +754,7 @@ export class MatteLightCard extends LitElement {
       this._clearKelvinDraftTimer = null;
     }, 1500);
 
-    fireHaptic(this, 'light');
+    fireHaptic(this, haptic);
     const res = this.hass.callService('light', 'turn_on', {
       entity_id: this._config.entity,
       color_temp_kelvin: kelvin,
@@ -693,6 +765,29 @@ export class MatteLightCard extends LitElement {
       });
     }
     this._feedback.track(res);
+  }
+
+  private _setEffect(effect: string) {
+    fireHaptic(this, 'selection');
+    this._feedback.run(() =>
+      this.hass.callService('light', 'turn_on', {
+        entity_id: this._config.entity,
+        effect,
+      }),
+    );
+  }
+
+  private _onKelvinInput(e: Event) {
+    this._isDraggingKelvin = true;
+    this._draftKelvin = Number((e.target as HTMLInputElement).value);
+  }
+
+  private _onKelvinChange(e: Event, minK: number, maxK: number) {
+    const kelvin = Math.min(
+      maxK,
+      Math.max(minK, Math.round(Number((e.target as HTMLInputElement).value))),
+    );
+    this._setKelvin(kelvin, 'light');
   }
 
   private _setModeTab(tab: 'color' | 'white') {
@@ -729,9 +824,31 @@ export class MatteLightCard extends LitElement {
 
     const isOn = entity.state === 'on';
     const isUnavailable = entity.state === 'unavailable' || entity.state === 'unknown';
-    const dimmable = this._config.dimmable !== false;
-    const colorSupport = Boolean(this._config.color_support);
-    const colorTemp = Boolean(this._config.color_temp);
+
+    const supportedModes: string[] = Array.isArray(entity.attributes.supported_color_modes)
+      ? entity.attributes.supported_color_modes.map((m: unknown) => String(m).toLowerCase())
+      : [];
+    const hasModesAttr = supportedModes.length > 0;
+
+    const dimmable =
+      this._config.dimmable !== undefined
+        ? Boolean(this._config.dimmable)
+        : hasModesAttr
+          ? supportedModes.some((m) => m !== 'onoff' && m !== 'unknown')
+          : true;
+    const colorSupport =
+      this._config.color_support !== undefined
+        ? Boolean(this._config.color_support)
+        : hasModesAttr
+          ? supportedModes.some((m) => COLOR_CAPABLE_MODES.has(m))
+          : false;
+    const colorTemp =
+      this._config.color_temp !== undefined
+        ? Boolean(this._config.color_temp)
+        : hasModesAttr
+          ? supportedModes.includes('color_temp')
+          : false;
+
     const bothColorModes = colorSupport && colorTemp;
     const activeTab: 'color' | 'white' = bothColorModes
       ? (this._modeTab ?? (entity.attributes.color_mode === 'color_temp' ? 'white' : 'color'))
@@ -821,9 +938,26 @@ export class MatteLightCard extends LitElement {
     const secondaryText = formatSecondaryInfo(entity, secMode, stateLabel);
     const isRelativeSec = secMode === 'last-changed' || secMode === 'last-updated';
 
-    const compact = !dimmable && !colorSupport && !colorTemp;
-    const showColorPanel = colorSupport && (!bothColorModes || activeTab === 'color');
-    const showKelvinPanel = colorTemp && (!bothColorModes || activeTab === 'white');
+    const effectList: string[] =
+      this._config.show_effects && Array.isArray(entity.attributes.effect_list)
+        ? entity.attributes.effect_list.filter((ef: unknown): ef is string => typeof ef === 'string' && ef.trim() !== '')
+        : [];
+    const currentEffect: string | undefined = entity.attributes.effect;
+    const kelvinPresets = KELVIN_PRESETS.filter((k) => k >= minK && k <= maxK);
+
+    const collapsed =
+      Boolean(this._config.collapse_when_off) &&
+      !isOn &&
+      this._draftPct === null &&
+      this._draftRgb === null &&
+      this._draftKelvin === null;
+
+    const compact = collapsed || (!dimmable && !colorSupport && !colorTemp && effectList.length === 0);
+    const showBrightness = !collapsed && dimmable;
+    const showTabs = !collapsed && bothColorModes;
+    const showColorPanel = !collapsed && colorSupport && (!bothColorModes || activeTab === 'color');
+    const showKelvinPanel = !collapsed && colorTemp && (!bothColorModes || activeTab === 'white');
+    const showEffects = !collapsed && effectList.length > 0;
 
     const headerInteractive =
       hasAction(this._effectiveTapAction()) ||
@@ -869,7 +1003,7 @@ export class MatteLightCard extends LitElement {
             : ''}
         </div>
 
-        ${dimmable
+        ${showBrightness
           ? html`
               <div class="slider-wrap ${this._isDragging ? 'dragging' : ''}">
                 <div
@@ -900,12 +1034,14 @@ export class MatteLightCard extends LitElement {
               </div>
             `
           : ''}
-        ${bothColorModes
+        ${showTabs
           ? html`
               <div class="mode-toggle" role="tablist" aria-label="Light mode">
                 <button
                   type="button"
                   role="tab"
+                  ?disabled=${isUnavailable}
+                  tabindex=${isUnavailable ? '-1' : nothing}
                   aria-selected=${activeTab === 'color' ? 'true' : 'false'}
                   class="mode-btn ${activeTab === 'color' ? 'active' : ''}"
                   @click=${() => this._setModeTab('color')}
@@ -915,6 +1051,8 @@ export class MatteLightCard extends LitElement {
                 <button
                   type="button"
                   role="tab"
+                  ?disabled=${isUnavailable}
+                  tabindex=${isUnavailable ? '-1' : nothing}
                   aria-selected=${activeTab === 'white' ? 'true' : 'false'}
                   class="mode-btn ${activeTab === 'white' ? 'active' : ''}"
                   @click=${() => this._setModeTab('white')}
@@ -939,6 +1077,8 @@ export class MatteLightCard extends LitElement {
                       <button
                         type="button"
                         class="swatch"
+                        ?disabled=${isUnavailable}
+                        tabindex=${isUnavailable ? '-1' : nothing}
                         style=${swatchStyle}
                         title=${preset.label}
                         aria-label=${preset.label}
@@ -957,6 +1097,8 @@ export class MatteLightCard extends LitElement {
                   <ha-icon icon="mdi:palette"></ha-icon>
                   <input
                     type="color"
+                    ?disabled=${isUnavailable}
+                    tabindex=${isUnavailable ? '-1' : nothing}
                     aria-label="Custom color"
                     .value=${activeHex}
                     @input=${(e: Event) => this._onColorInput(e, activeRgb)}
@@ -968,31 +1110,96 @@ export class MatteLightCard extends LitElement {
           : ''}
         ${showKelvinPanel
           ? html`
-              <div class="slider-wrap ${this._isDraggingKelvin ? 'dragging' : ''}">
-                <div
-                  class="bubble ${this._isDraggingKelvin && showKelvinFill ? '' : 'hidden'}"
-                  style="left:${sliderThumbPos(kelvinPct)};color:${accentTextColor(kelvinHex)};text-shadow:0 0 10px ${rgba(kelvinRgb, 0.45)};"
-                >
-                  ${this._isDraggingKelvin && showKelvinFill ? `${kelvin}K` : ''}
-                </div>
-                <div class="slider-track-wrap">
-                  <div class="slider-track" style=${kelvinTrackStyle}>
-                    <div class="slider-fill" style=${kelvinFillStyle}></div>
+              <div class="kelvin-panel">
+                <div class="slider-wrap ${this._isDraggingKelvin ? 'dragging' : ''}">
+                  <div
+                    class="bubble ${this._isDraggingKelvin && showKelvinFill ? '' : 'hidden'}"
+                    style="left:${sliderThumbPos(kelvinPct)};color:${accentTextColor(kelvinHex)};text-shadow:0 0 10px ${rgba(kelvinRgb, 0.45)};"
+                  >
+                    ${this._isDraggingKelvin && showKelvinFill ? `${kelvin}K` : ''}
                   </div>
-                  <input
-                    type="range"
-                    class=${showKelvinFill ? '' : 'hidden-thumb'}
-                    ?disabled=${isUnavailable}
-                    min=${String(minK)}
-                    max=${String(maxK)}
-                    step="1"
-                    .value=${String(kelvin)}
-                    aria-label="Color temperature"
-                    aria-valuetext=${`${kelvin}K`}
-                    style="--thumb-color:${kelvinHex};--thumb-glow:${rgba(kelvinRgb, 0.55)};"
-                    @input=${this._onKelvinInput}
-                    @change=${(e: Event) => this._onKelvinChange(e, minK, maxK)}
-                  />
+                  <div class="slider-track-wrap">
+                    <div class="slider-track" style=${kelvinTrackStyle}>
+                      <div class="slider-fill" style=${kelvinFillStyle}></div>
+                    </div>
+                    <input
+                      type="range"
+                      class=${showKelvinFill ? '' : 'hidden-thumb'}
+                      ?disabled=${isUnavailable}
+                      min=${String(minK)}
+                      max=${String(maxK)}
+                      step="1"
+                      .value=${String(kelvin)}
+                      aria-label="Color temperature"
+                      aria-valuetext=${`${kelvin}K`}
+                      style="--thumb-color:${kelvinHex};--thumb-glow:${rgba(kelvinRgb, 0.55)};"
+                      @input=${this._onKelvinInput}
+                      @change=${(e: Event) => this._onKelvinChange(e, minK, maxK)}
+                    />
+                  </div>
+                </div>
+                ${kelvinPresets.length > 0
+                  ? html`
+                      <div class="kelvin-presets" role="group" aria-label="Kelvin presets">
+                        ${kelvinPresets.map((kVal) => {
+                          const pPct = maxK > minK ? (kVal - minK) / (maxK - minK) : 0;
+                          const pRgb = interpolateRgb(KELVIN_WARM_RGB, KELVIN_COOL_RGB, pPct);
+                          const pHex = rgbToHex(pRgb);
+                          const active =
+                            (isOn || this._draftKelvin !== null) &&
+                            (hasKelvin || this._draftKelvin !== null) &&
+                            Math.abs(kelvin - kVal) <= 100 &&
+                            (!colorSupport ||
+                              entity.attributes.color_mode === 'color_temp' ||
+                              this._draftKelvin !== null);
+                          return html`
+                            <button
+                              type="button"
+                              class="chip-btn"
+                              ?disabled=${isUnavailable}
+                              tabindex=${isUnavailable ? '-1' : nothing}
+                              aria-pressed=${active ? 'true' : 'false'}
+                              style=${active
+                                ? `background:${rgba(pRgb, 0.18)};border-color:${rgba(pRgb, 0.48)};color:${accentTextColor(pHex)};box-shadow:0 0 10px ${rgba(pRgb, 0.25)};`
+                                : ''}
+                              @click=${() => this._setKelvin(kVal)}
+                            >
+                              ${kVal}K
+                            </button>
+                          `;
+                        })}
+                      </div>
+                    `
+                  : nothing}
+              </div>
+            `
+          : ''}
+        ${showEffects
+          ? html`
+              <div class="effects-row" role="group" aria-label="Light effects">
+                <span class="effects-label">
+                  <ha-icon icon="mdi:auto-fix"></ha-icon>
+                  <span>Effect</span>
+                </span>
+                <div class="effects-pills">
+                  ${effectList.map((eff) => {
+                    const active = isOn && currentEffect === eff;
+                    return html`
+                      <button
+                        type="button"
+                        class="chip-btn"
+                        ?disabled=${isUnavailable}
+                        tabindex=${isUnavailable ? '-1' : nothing}
+                        aria-pressed=${active ? 'true' : 'false'}
+                        style=${active
+                          ? `background:${rgba(activeRgb, 0.18)};border-color:${rgba(activeRgb, 0.48)};color:${accentTextColor(activeHex)};box-shadow:0 0 10px ${rgba(activeRgb, 0.25)};`
+                          : ''}
+                        @click=${() => this._setEffect(eff)}
+                      >
+                        ${eff}
+                      </button>
+                    `;
+                  })}
                 </div>
               </div>
             `
