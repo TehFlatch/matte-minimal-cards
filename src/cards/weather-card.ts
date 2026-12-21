@@ -582,6 +582,7 @@ export class MatteWeatherCard extends LitElement {
         this._forecasts = list;
       }
     } catch {
+      this._fetchedKey = key;
       this._forecastError = true;
       // Allow earlier retry on transient WS errors while falling back to entity.attributes.forecast
       this._lastFetch = Date.now() - (FORECAST_CACHE_MS - FORECAST_RETRY_MS);

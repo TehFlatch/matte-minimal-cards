@@ -8,8 +8,12 @@ permissions:
   contents: write
 
 jobs:
+  checks:
+    uses: ./.github/workflows/ci-checks.yml
+
   build-and-upload:
     name: Build & Attach Bundle
+    needs: [checks]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
