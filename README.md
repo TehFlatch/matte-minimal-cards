@@ -100,6 +100,8 @@ badges: # Visual-only mini status indicators (entity ID string or { entity, icon
     show_when_inactive: true # Stay visible even when active_only_badges is true
 include_badges_in_status: true # Promote active badges to status pill & icon glow
 active_only_badges: false # Hide idle/off mini badges while keeping active ones visible
+show_sparkline: true # Subtle background history sparkline (defaults to temperature/humidity)
+sparkline_hours: 12  # Lookback window (1–72h)
 secondary_info: state # state | last-changed | last-updated | none
 icon_tap_action: # Optional; no default unless configured
   action: toggle
@@ -117,6 +119,10 @@ icon_tap_action: # Optional; no default unless configured
 | `badges` | list | `[]` | Visual-only mini status icon indicators (`entity_id` strings or `{ entity, icon?, show_when_inactive? }` objects; configurable via the visual editor icon pickers). |
 | `include_badges_in_status` | boolean | `true` | Promote active secondary badge entities into the status pill and room icon glow (critical alerts first, then main `status_entity`, then badges in configured order; falls back to main entity's off/idle state or `Off` for badge-only cards). |
 | `active_only_badges` | boolean | `false` | Hide idle/off mini badges while keeping active/critical badges visible (use `show_when_inactive: true` on individual badge objects to keep specific badges pinned). Status promotion still inspects all configured badges. |
+| `show_sparkline` | boolean | `false` | Render a subtle edge-to-edge background history sparkline with vertical gradient fill behind the room card. |
+| `sparkline_entity` | string | `temperature_entity` or `humidity_entity` | Optional numeric sensor override for the background sparkline. |
+| `sparkline_hours` | number | `12` | Sparkline history lookback window (`1`–`72`). |
+| `sparkline_color` | string | Auto (severity / device class / status) | Optional accent name (`amber`, `blue`, `cyan`, `green`, `red`) or hex color override for the sparkline. |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
 | `icon_tap_action` | action | `none` | Optional gesture action on the room icon (no default unless configured). |
 | `tap_action` | action | `navigate` (if `navigation_path` set), else `none` | Card tap gesture action. |

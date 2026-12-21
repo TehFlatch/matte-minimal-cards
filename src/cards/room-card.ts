@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, html, svg, css, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
 import {
   accentTextColor,
@@ -6,6 +6,8 @@ import {
   ActionConfig,
   HassEntity,
   HomeAssistant,
+  parseRgb,
+  rgbToHex,
   SecondaryInfoMode,
 } from '../types';
 import {
@@ -15,6 +17,10 @@ import {
   hasAction,
 } from '../utils/actions';
 import { ServiceFeedbackController } from '../utils/feedback';
+import {
+  buildSmoothSvgPath,
+  resolveSensorSeverity,
+} from '../utils/thresholds';
 
 export interface RoomBadgeConfig {
   entity: string;
@@ -36,6 +42,10 @@ export interface MatteRoomCardConfig {
   badges?: RoomBadgeEntry[];
   include_badges_in_status?: boolean;
   active_only_badges?: boolean;
+  show_sparkline?: boolean;
+  sparkline_entity?: string;
+  sparkline_hours?: number;
+  sparkline_color?: string;
   secondary_info?: SecondaryInfoMode;
   icon_tap_action?: ActionConfig;
   tap_action?: ActionConfig;
@@ -149,13 +159,24 @@ export class MatteRoomCard extends LitElement {
   static properties = {
     hass: { attribute: false },
     _config: { state: true },
+    _sparkPoints: { state: true },
+    _sparkLoading: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare private _config: MatteRoomCardConfig;
+  declare private _sparkPoints: number[];
+  declare private _sparkLoading: boolean;
 
   private _relativeTimer: number | null = null;
+  private _lastSparkFetch = 0;
   private _feedback = new ServiceFeedbackController(this);
+
+  constructor() {
+    super();
+    this._sparkPoints = [];
+    this._sparkLoading = false;
+  }
 
   private _hasCardTap(): boolean {
     return (
@@ -208,6 +229,8 @@ export class MatteRoomCard extends LitElement {
         height: 100%;
       }
       .card {
+        position: relative;
+        overflow: hidden;
         height: 100%;
         box-sizing: border-box;
         background: var(--mm-bg);
@@ -243,6 +266,8 @@ export class MatteRoomCard extends LitElement {
         transform: scale(0.98);
       }
       .icon-circle {
+        position: relative;
+        z-index: 1;
         width: 40px;
         height: 40px;
         flex-shrink: 0;
@@ -272,6 +297,8 @@ export class MatteRoomCard extends LitElement {
         transform: scale(0.93);
       }
       .top-row {
+        position: relative;
+        z-index: 1;
         width: 100%;
         display: flex;
         align-items: flex-start;
@@ -283,6 +310,8 @@ export class MatteRoomCard extends LitElement {
         margin-bottom: 0;
       }
       .badges-row {
+        position: relative;
+        z-index: 1;
         display: flex;
         align-items: center;
         justify-content: flex-end;
@@ -321,6 +350,8 @@ export class MatteRoomCard extends LitElement {
         margin-bottom: 0;
       }
       .meta {
+        position: relative;
+        z-index: 1;
         display: flex;
         flex-direction: column;
         align-items: flex-start;
@@ -384,10 +415,65 @@ export class MatteRoomCard extends LitElement {
         background: transparent;
       }
       .chevron {
+        position: relative;
+        z-index: 1;
         color: var(--mm-subtle);
         font-size: 20px;
         line-height: 1;
         flex-shrink: 0;
+      }
+      .spark-bg {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 48%;
+        pointer-events: none;
+        z-index: 0;
+        -webkit-mask-image: linear-gradient(
+          to right,
+          rgba(0, 0, 0, 0.28) 0%,
+          rgba(0, 0, 0, 0.7) 35%,
+          rgba(0, 0, 0, 0.95) 100%
+        );
+        mask-image: linear-gradient(
+          to right,
+          rgba(0, 0, 0, 0.28) 0%,
+          rgba(0, 0, 0, 0.7) 35%,
+          rgba(0, 0, 0, 0.95) 100%
+        );
+      }
+      .card.horizontal .spark-bg {
+        height: 65%;
+        -webkit-mask-image: linear-gradient(
+          to right,
+          transparent 0%,
+          rgba(0, 0, 0, 0.22) 22%,
+          rgba(0, 0, 0, 0.72) 55%,
+          rgba(0, 0, 0, 0.95) 100%
+        );
+        mask-image: linear-gradient(
+          to right,
+          transparent 0%,
+          rgba(0, 0, 0, 0.22) 22%,
+          rgba(0, 0, 0, 0.72) 55%,
+          rgba(0, 0, 0, 0.95) 100%
+        );
+      }
+      .spark-bg svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .spark-bg-skeleton {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 3px;
+        opacity: 0.5;
+        pointer-events: none;
+        z-index: 0;
       }
     `,
   ];
@@ -420,10 +506,134 @@ export class MatteRoomCard extends LitElement {
     }
   }
 
+  private _resolveSparkEntityId(cfg?: MatteRoomCardConfig): string | undefined {
+    const c = cfg ?? this._config;
+    if (!c) return undefined;
+    return c.sparkline_entity?.trim() || c.temperature_entity || c.humidity_entity;
+  }
+
   setConfig(config: MatteRoomCardConfig) {
     if (!config.name) throw new Error('You need to define a room name');
-    this._config = { layout: 'vertical', ...config };
+    const prevId = this._resolveSparkEntityId(this._config);
+    const prevHours = this._config?.sparkline_hours ?? 12;
+    const prevShow = Boolean(this._config?.show_sparkline);
+    this._config = {
+      layout: 'vertical',
+      show_sparkline: false,
+      sparkline_hours: 12,
+      ...config,
+    };
+    const nextId = this._resolveSparkEntityId(this._config);
+    const nextHours = this._config.sparkline_hours ?? 12;
+    const nextShow = Boolean(this._config.show_sparkline);
+    if (prevId !== nextId || prevHours !== nextHours || (!prevShow && nextShow)) {
+      this._lastSparkFetch = 0;
+      this._sparkPoints = [];
+    }
     this._syncRelativeTimer();
+  }
+
+  updated() {
+    if (!this.hass || !this._config?.show_sparkline) return;
+    const id = this._resolveSparkEntityId();
+    if (!id) return;
+    const entity = this.hass.states[id];
+    const isUnavailable =
+      !entity || entity.state === 'unavailable' || entity.state === 'unknown';
+    const isNumeric = !isUnavailable && entity.state !== '' && !Number.isNaN(Number(entity.state));
+    if (isNumeric && Date.now() - this._lastSparkFetch > 300_000) {
+      this._fetchSparkline(id);
+    }
+  }
+
+  private async _fetchSparkline(id: string) {
+    this._lastSparkFetch = Date.now();
+    this._sparkLoading = this._sparkPoints.length === 0;
+    const hours = Math.min(72, Math.max(1, Number(this._config.sparkline_hours) || 12));
+    const end = new Date();
+    const start = new Date(end.getTime() - hours * 3600 * 1000);
+
+    try {
+      const res = await this.hass.callWS<
+        Record<string, Array<{ s?: string; state?: string }>>
+      >({
+        type: 'history/history_during_period',
+        start_time: start.toISOString(),
+        end_time: end.toISOString(),
+        entity_ids: [id],
+        minimal_response: true,
+        no_attributes: true,
+        significant_changes_only: false,
+      });
+      if (this._resolveSparkEntityId() !== id) return;
+      const raw = res?.[id];
+      if (!raw) {
+        this._sparkPoints = [];
+        return;
+      }
+      const nums = raw
+        .map((p) => Number(p.s ?? p.state))
+        .filter((n) => !Number.isNaN(n));
+      if (nums.length <= 24) {
+        this._sparkPoints = nums;
+      } else {
+        this._sparkPoints = Array.from(
+          { length: 24 },
+          (_, i) => nums[Math.round((i / 23) * (nums.length - 1))],
+        );
+      }
+    } catch {
+      // Keep previous points if WS call fails transiently
+    } finally {
+      this._sparkLoading = false;
+    }
+  }
+
+  private _resolveSparkColor(sparkEntity: HassEntity | undefined, statusColor: string): string {
+    const custom = this._config.sparkline_color?.trim();
+    if (custom) {
+      const key = custom.toLowerCase();
+      if (key in ACCENTS) return ACCENTS[key].hex;
+      return rgbToHex(parseRgb(custom, [245, 158, 11]));
+    }
+    if (sparkEntity) {
+      const severity = resolveSensorSeverity(sparkEntity, undefined, true);
+      if (severity) return severity.hex;
+      const dc = String(sparkEntity.attributes?.device_class || '').toLowerCase();
+      if (dc === 'temperature') return ACCENTS.amber.hex;
+      if (dc === 'humidity') return ACCENTS.blue.hex;
+    }
+    if (statusColor) return statusColor;
+    return ACCENTS.cyan.hex;
+  }
+
+  private _renderSparkBg(sparkPath: string, sparkColor: string) {
+    const areaPath = `${sparkPath} L 200 40 L 0 40 Z`;
+    return html`
+      <div class="spark-bg" aria-hidden="true">
+        <svg viewBox="0 0 200 40" preserveAspectRatio="none">
+          ${svg`
+            <defs>
+              <linearGradient id="mm-room-spark-grad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="${sparkColor}" stop-opacity="0.24"></stop>
+                <stop offset="100%" stop-color="${sparkColor}" stop-opacity="0.02"></stop>
+              </linearGradient>
+            </defs>
+            <path d=${areaPath} fill="url(#mm-room-spark-grad)"></path>
+            <path
+              d=${sparkPath}
+              fill="none"
+              stroke=${sparkColor}
+              stroke-width="1.75"
+              stroke-opacity="0.52"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              vector-effect="non-scaling-stroke"
+            ></path>
+          `}
+        </svg>
+      </div>
+    `;
   }
 
   getGridOptions() {
@@ -812,6 +1022,26 @@ export class MatteRoomCard extends LitElement {
     `;
     const badgesHtml = this._renderBadges();
 
+    const showSpark = Boolean(this._config.show_sparkline);
+    const sparkEntityId = showSpark ? this._resolveSparkEntityId() : undefined;
+    const sparkEntity = sparkEntityId ? this.hass.states[sparkEntityId] : undefined;
+    const sparkUnavailable =
+      !sparkEntity ||
+      sparkEntity.state === 'unavailable' ||
+      sparkEntity.state === 'unknown';
+    let sparkPath = '';
+    if (showSpark && !sparkUnavailable && this._sparkPoints.length >= 2) {
+      const min = Math.min(...this._sparkPoints);
+      const max = Math.max(...this._sparkPoints);
+      sparkPath =
+        min === max
+          ? 'M 0 20 L 200 20'
+          : buildSmoothSvgPath(this._sparkPoints, 200, 40, 5);
+    }
+    const sparkColor = this._resolveSparkColor(sparkEntity, status.color);
+    const showSparkSkeleton =
+      showSpark && Boolean(sparkEntityId) && !sparkUnavailable && this._sparkLoading && !sparkPath;
+
     return html`
       <div
         class="card ${horizontal ? 'horizontal' : ''} ${cardInteractive ? 'interactive' : ''} ${isUnavailable ? 'unavailable' : ''} ${this._feedback.stateClass}"
@@ -826,6 +1056,11 @@ export class MatteRoomCard extends LitElement {
         @keydown=${this._gesture.onKeyDown}
       >
         ${this._feedback.renderConfirm()}
+        ${sparkPath
+          ? this._renderSparkBg(sparkPath, sparkColor)
+          : showSparkSkeleton
+            ? html`<div class="spark-bg-skeleton mm-shimmer" aria-hidden="true"></div>`
+            : ''}
         ${horizontal
           ? iconCircle
           : html`<div class="top-row">${iconCircle}${badgesHtml}</div>`}
@@ -874,6 +1109,9 @@ const EDITOR_LABELS: Record<string, string> = {
   status_entity: 'Status Entity',
   include_badges_in_status: 'Include Secondary Entities in Status Pill',
   active_only_badges: 'Only show active mini badges',
+  show_sparkline: 'Show Background Sparkline',
+  sparkline_entity: 'Sparkline Sensor (defaults to Temperature / Humidity)',
+  sparkline_hours: 'Sparkline Hours',
   entity: 'Entity',
   secondary_info: 'Secondary Info',
   icon_tap_action: 'Icon Tap Action',
@@ -932,6 +1170,9 @@ const BADGE_ROW_SCHEMA = [
 const BOTTOM_KEYS: Array<keyof MatteRoomCardConfig> = [
   'include_badges_in_status',
   'active_only_badges',
+  'show_sparkline',
+  'sparkline_entity',
+  'sparkline_hours',
   'secondary_info',
   'icon_tap_action',
   'tap_action',
@@ -942,6 +1183,9 @@ const BOTTOM_KEYS: Array<keyof MatteRoomCardConfig> = [
 const BOTTOM_SCHEMA = [
   { name: 'include_badges_in_status', selector: { boolean: {} } },
   { name: 'active_only_badges', selector: { boolean: {} } },
+  { name: 'show_sparkline', selector: { boolean: {} } },
+  { name: 'sparkline_entity', selector: { entity: { domain: 'sensor' } } },
+  { name: 'sparkline_hours', selector: { number: { min: 1, max: 72, mode: 'box' } } },
   {
     name: 'secondary_info',
     selector: {
@@ -1113,8 +1357,13 @@ export class MatteRoomCardEditor extends LitElement {
     for (const k of keys) {
       if (k === 'include_badges_in_status' && this._config[k] === undefined) {
         out[k] = true;
-      } else if (k === 'active_only_badges' && this._config[k] === undefined) {
+      } else if (
+        (k === 'active_only_badges' || k === 'show_sparkline') &&
+        this._config[k] === undefined
+      ) {
         out[k] = false;
+      } else if (k === 'sparkline_hours' && this._config[k] === undefined) {
+        out[k] = 12;
       } else if (this._config[k] !== undefined) {
         out[k] = this._config[k];
       }
