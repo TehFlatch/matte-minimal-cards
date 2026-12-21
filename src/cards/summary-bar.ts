@@ -4,6 +4,12 @@ import { accentTextColor, ActionConfig, HassEntity, HomeAssistant } from "../typ
 import { ActionGestureController, executeAction, hasAction } from "../utils/actions";
 import { resolveSensorSeverity, ThresholdStop } from "../utils/thresholds";
 import { ServiceFeedbackController } from "../utils/feedback";
+import {
+  expandableSection,
+  interactionsSection,
+  makeHelperComputer,
+  makeLabelComputer,
+} from "../utils/editor";
 
 export interface MatteSummaryBarConfig {
   type: string;
@@ -136,21 +142,17 @@ export class MatteSummaryBar extends LitElement {
           required: true,
           selector: { entity: { multiple: true } },
         },
-        { name: "auto_color", selector: { boolean: {} } },
-        { name: "tap_action", selector: { ui_action: {} } },
-        { name: "hold_action", selector: { ui_action: {} } },
-        { name: "double_tap_action", selector: { ui_action: {} } },
+        expandableSection("Appearance", "mdi:palette-outline", [
+          { name: "auto_color", selector: { boolean: {} } },
+        ]),
+        interactionsSection(),
       ],
-      computeLabel: (s: { name: string }) => {
-        const labels: Record<string, string> = {
-          entities: "Summary Metrics (2–4 Sensors)",
-          auto_color: "Auto Color",
-          tap_action: "Tap Action",
-          hold_action: "Hold Action",
-          double_tap_action: "Double Tap Action",
-        };
-        return labels[s.name] ?? s.name;
-      },
+      computeLabel: makeLabelComputer({
+        entities: "Summary Metrics",
+      }),
+      computeHelper: makeHelperComputer({
+        entities: "Pick 2–4 sensors for equal hairline-divided columns.",
+      }),
     };
   }
 

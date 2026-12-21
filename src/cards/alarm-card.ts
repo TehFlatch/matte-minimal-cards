@@ -19,6 +19,14 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
+import {
+  expandableSection,
+  gridRow,
+  interactionsSection,
+  makeHelperComputer,
+  makeLabelComputer,
+  SECONDARY_INFO_OPTIONS,
+} from '../utils/editor';
 
 export type AlarmArmState =
   | 'armed_home'
@@ -946,74 +954,69 @@ export class MatteAlarmCard extends LitElement {
           required: true,
           selector: { entity: { domain: 'alarm_control_panel' } },
         },
-        { name: 'name', selector: { text: {} } },
-        { name: 'icon', selector: { icon: {} } },
-        {
-          name: 'states',
-          selector: {
-            select: {
-              multiple: true,
-              mode: 'list',
-              options: [
-                { value: 'armed_home', label: 'Armed Home' },
-                { value: 'armed_away', label: 'Armed Away' },
-                { value: 'armed_night', label: 'Armed Night' },
-                { value: 'armed_vacation', label: 'Armed Vacation' },
-                { value: 'armed_custom_bypass', label: 'Armed Custom Bypass' },
-              ],
+        gridRow(
+          { name: 'name', selector: { text: {} } },
+          { name: 'icon', selector: { icon: {} } },
+        ),
+        expandableSection('Security & Keypad', 'mdi:shield-lock-outline', [
+          {
+            name: 'keypad_mode',
+            selector: {
+              select: {
+                mode: 'dropdown',
+                options: [
+                  { value: 'auto', label: 'Auto (Expand on Demand)' },
+                  { value: 'always', label: 'Always Visible' },
+                  { value: 'never', label: 'Never (Use More-Info)' },
+                ],
+              },
             },
           },
-        },
-        {
-          name: 'keypad_mode',
-          selector: {
-            select: {
-              mode: 'dropdown',
-              options: [
-                { value: 'auto', label: 'Auto (Expand on Demand)' },
-                { value: 'always', label: 'Always Visible' },
-                { value: 'never', label: 'Never (Use More-Info)' },
-              ],
+          {
+            name: 'states',
+            selector: {
+              select: {
+                multiple: true,
+                mode: 'list',
+                options: [
+                  { value: 'armed_home', label: 'Armed Home' },
+                  { value: 'armed_away', label: 'Armed Away' },
+                  { value: 'armed_night', label: 'Armed Night' },
+                  { value: 'armed_vacation', label: 'Armed Vacation' },
+                  { value: 'armed_custom_bypass', label: 'Armed Custom Bypass' },
+                ],
+              },
             },
           },
-        },
-        {
-          name: 'monitored_sensors',
-          selector: { entity: { multiple: true } },
-        },
-        {
-          name: 'secondary_info',
-          selector: {
-            select: {
-              options: [
-                { value: 'state', label: 'State' },
-                { value: 'last-changed', label: 'Last Changed' },
-                { value: 'last-updated', label: 'Last Updated' },
-                { value: 'none', label: 'None' },
-              ],
-              mode: 'dropdown',
+          {
+            name: 'monitored_sensors',
+            selector: { entity: { multiple: true } },
+          },
+        ]),
+        expandableSection('Appearance', 'mdi:palette-outline', [
+          {
+            name: 'secondary_info',
+            selector: {
+              select: {
+                options: SECONDARY_INFO_OPTIONS,
+                mode: 'dropdown',
+              },
             },
           },
-        },
-        { name: 'tap_action', selector: { ui_action: {} } },
-        { name: 'hold_action', selector: { ui_action: {} } },
-        { name: 'double_tap_action', selector: { ui_action: {} } },
+        ]),
+        interactionsSection(),
       ],
-      computeLabel: (schema: { name: string }) => {
-        const labels: Record<string, string> = {
-          entity: 'Alarm Entity',
-          name: 'Card Name',
-          icon: 'Icon Override',
-          states: 'Arming Modes (auto-detected if empty)',
-          keypad_mode: 'PIN Keypad Mode',
-          monitored_sensors: 'Monitored Open Sensors (Warning Strip)',
-          secondary_info: 'Secondary Info',
-          tap_action: 'Tap Action',
-          hold_action: 'Hold Action',
-          double_tap_action: 'Double Tap Action',
-        };
-        return labels[schema.name] ?? schema.name;
-      },
+      computeLabel: makeLabelComputer({
+        entity: 'Alarm Entity',
+        states: 'Arming Modes',
+        keypad_mode: 'PIN Keypad Mode',
+        monitored_sensors: 'Monitored Open Sensors',
+      }),
+      computeHelper: makeHelperComputer({
+        states: 'Leave empty to auto-detect modes from supported_features.',
+        keypad_mode: 'Auto stays collapsed until a PIN-protected action is tapped.',
+        monitored_sensors: 'Shows a warning strip before arming if any sensor is open.',
+      }),
     };
   }
 

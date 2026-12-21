@@ -23,6 +23,15 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
+import {
+  ACCENT_OPTIONS,
+  expandableSection,
+  gridRow,
+  interactionsSection,
+  makeHelperComputer,
+  makeLabelComputer,
+  SECONDARY_INFO_OPTIONS,
+} from '../utils/editor';
 
 export interface MatteCoverCardConfig {
   type: string;
@@ -515,52 +524,48 @@ export class MatteCoverCard extends LitElement {
           required: true,
           selector: { entity: { domain: 'cover' } },
         },
-        { name: 'name', selector: { text: {} } },
-        { name: 'icon', selector: { icon: {} } },
-        {
-          name: 'accent',
-          selector: {
-            select: {
-              options: ['blue', 'cyan', 'amber', 'green', 'red'],
-              mode: 'dropdown',
+        gridRow(
+          { name: 'name', selector: { text: {} } },
+          { name: 'icon', selector: { icon: {} } },
+        ),
+        expandableSection('Controls', 'mdi:tune-variant', [
+          gridRow(
+            { name: 'show_position', selector: { boolean: {} } },
+            { name: 'show_tilt', selector: { boolean: {} } },
+          ),
+        ]),
+        expandableSection('Appearance', 'mdi:palette-outline', [
+          gridRow(
+            {
+              name: 'accent',
+              selector: {
+                select: {
+                  options: ACCENT_OPTIONS,
+                  mode: 'dropdown',
+                },
+              },
             },
-          },
-        },
-        { name: 'show_position', selector: { boolean: {} } },
-        { name: 'show_tilt', selector: { boolean: {} } },
-        {
-          name: 'secondary_info',
-          selector: {
-            select: {
-              options: [
-                { value: 'state', label: 'State' },
-                { value: 'last-changed', label: 'Last changed' },
-                { value: 'last-updated', label: 'Last updated' },
-                { value: 'none', label: 'None' },
-              ],
-              mode: 'dropdown',
+            {
+              name: 'secondary_info',
+              selector: {
+                select: {
+                  options: SECONDARY_INFO_OPTIONS,
+                  mode: 'dropdown',
+                },
+              },
             },
-          },
-        },
-        { name: 'tap_action', selector: { ui_action: {} } },
-        { name: 'hold_action', selector: { ui_action: {} } },
-        { name: 'double_tap_action', selector: { ui_action: {} } },
+          ),
+        ]),
+        interactionsSection(),
       ],
-      computeLabel: (s: { name: string }) => {
-        const map: Record<string, string> = {
-          entity: 'Cover Entity',
-          name: 'Name',
-          icon: 'Icon',
-          accent: 'Accent Color',
-          show_position: 'Show Position Slider',
-          show_tilt: 'Show Tilt Slider',
-          secondary_info: 'Secondary Info',
-          tap_action: 'Tap Action',
-          hold_action: 'Hold Action',
-          double_tap_action: 'Double Tap Action',
-        };
-        return map[s.name] ?? s.name;
-      },
+      computeLabel: makeLabelComputer({
+        entity: 'Cover Entity',
+        show_position: 'Show Position Slider',
+        show_tilt: 'Show Tilt Slider',
+      }),
+      computeHelper: makeHelperComputer({
+        show_tilt: 'Shown only when the cover reports a tilt position.',
+      }),
     };
   }
 

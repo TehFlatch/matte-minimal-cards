@@ -13,6 +13,13 @@ import {
 import { ActionGestureController, executeAction, hasAction } from "../utils/actions";
 import { resolveColorRgb } from "../utils/thresholds";
 import { ServiceFeedbackController } from "../utils/feedback";
+import {
+  expandableSection,
+  gridRow,
+  interactionsSection,
+  makeHelperComputer,
+  makeLabelComputer,
+} from "../utils/editor";
 
 export interface AttentionRule {
   entity: string;
@@ -292,53 +299,52 @@ export class MatteAttentionCard extends LitElement {
           required: true,
           selector: { entity: { multiple: true } },
         },
-        {
-          name: "battery_threshold",
-          selector: { number: { min: 1, max: 95, mode: "box" } },
-        },
-        {
-          name: "co2_threshold",
-          selector: { number: { min: 400, max: 5000, mode: "box" } },
-        },
-        {
-          name: "include_unavailable",
-          selector: { boolean: {} },
-        },
-        {
-          name: "hide_when_empty",
-          selector: { boolean: {} },
-        },
-        {
-          name: "columns",
-          selector: {
-            select: {
-              options: [
-                { value: 1, label: "1 Column" },
-                { value: 2, label: "2 Columns" },
-              ],
-              mode: "dropdown",
+        expandableSection("Thresholds & Filtering", "mdi:alert-outline", [
+          gridRow(
+            {
+              name: "battery_threshold",
+              selector: { number: { min: 1, max: 95, mode: "box" } },
+            },
+            {
+              name: "co2_threshold",
+              selector: { number: { min: 400, max: 5000, mode: "box" } },
+            },
+          ),
+          gridRow(
+            { name: "include_unavailable", selector: { boolean: {} } },
+            { name: "hide_when_empty", selector: { boolean: {} } },
+          ),
+        ]),
+        expandableSection("Appearance", "mdi:palette-outline", [
+          {
+            name: "columns",
+            selector: {
+              select: {
+                options: [
+                  { value: 1, label: "1 Column" },
+                  { value: 2, label: "2 Columns" },
+                ],
+                mode: "dropdown",
+              },
             },
           },
-        },
-        { name: "tap_action", selector: { ui_action: {} } },
-        { name: "hold_action", selector: { ui_action: {} } },
-        { name: "double_tap_action", selector: { ui_action: {} } },
+        ]),
+        interactionsSection(),
       ],
-      computeLabel: (s: { name: string }) => {
-        const labels: Record<string, string> = {
-          title: "Title",
-          entities: "Monitored Entities",
-          battery_threshold: "Battery Threshold (%)",
-          co2_threshold: "CO₂ Threshold (ppm)",
-          include_unavailable: "Include Unavailable Entities",
-          hide_when_empty: "Hide When Empty",
-          columns: "Columns",
-          tap_action: "Tap Action",
-          hold_action: "Hold Action",
-          double_tap_action: "Double Tap Action",
-        };
-        return labels[s.name] ?? s.name;
-      },
+      computeLabel: makeLabelComputer({
+        title: "Title",
+        entities: "Monitored Entities",
+        battery_threshold: "Battery Threshold (%)",
+        co2_threshold: "CO₂ Threshold (ppm)",
+        include_unavailable: "Include Unavailable",
+        hide_when_empty: "Hide When Empty",
+        columns: "Columns",
+      }),
+      computeHelper: makeHelperComputer({
+        battery_threshold: "Flags battery sensors at or below this level.",
+        co2_threshold: "Flags CO₂ sensors at or above this level.",
+        hide_when_empty: "Collapses the card completely when there are no alerts.",
+      }),
     };
   }
 

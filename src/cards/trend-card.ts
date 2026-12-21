@@ -10,6 +10,13 @@ import {
 } from '../types';
 import { ActionGestureController, executeAction, fireHaptic, hasAction } from '../utils/actions';
 import { renderMissingEntity, ServiceFeedbackController } from '../utils/feedback';
+import {
+  expandableSection,
+  gridRow,
+  interactionsSection,
+  makeHelperComputer,
+  makeLabelComputer,
+} from '../utils/editor';
 import { resolveColorRgb } from '../utils/thresholds';
 
 export interface MatteTrendCardConfig {
@@ -415,37 +422,43 @@ export class MatteTrendCard extends LitElement {
     return {
       schema: [
         { name: 'primary_entity', required: true, selector: { entity: { domain: 'sensor' } } },
-        { name: 'primary_label', selector: { text: {} } },
-        { name: 'primary_color', selector: { color_rgb: {} } },
+        gridRow(
+          { name: 'primary_label', selector: { text: {} } },
+          { name: 'primary_color', selector: { color_rgb: {} } },
+        ),
         { name: 'secondary_entity', selector: { entity: { domain: 'sensor' } } },
-        { name: 'secondary_label', selector: { text: {} } },
-        { name: 'secondary_color', selector: { color_rgb: {} } },
-        { name: 'hours', selector: { number: { min: 1, max: 168, mode: 'box' } } },
-        { name: 'decimals', selector: { number: { min: 0, max: 4, step: 1, mode: 'box' } } },
-        { name: 'show_extrema', selector: { boolean: {} } },
-        { name: 'show_range_selector', selector: { boolean: {} } },
-        { name: 'tap_action', selector: { ui_action: {} } },
-        { name: 'hold_action', selector: { ui_action: {} } },
-        { name: 'double_tap_action', selector: { ui_action: {} } },
+        gridRow(
+          { name: 'secondary_label', selector: { text: {} } },
+          { name: 'secondary_color', selector: { color_rgb: {} } },
+        ),
+        expandableSection('Chart Options', 'mdi:chart-areaspline', [
+          gridRow(
+            { name: 'hours', selector: { number: { min: 1, max: 168, mode: 'box' } } },
+            { name: 'decimals', selector: { number: { min: 0, max: 4, step: 1, mode: 'box' } } },
+          ),
+          gridRow(
+            { name: 'show_extrema', selector: { boolean: {} } },
+            { name: 'show_range_selector', selector: { boolean: {} } },
+          ),
+        ]),
+        interactionsSection(),
       ],
-      computeLabel: (s: { name: string }) => {
-        const labels: Record<string, string> = {
-          primary_entity: 'Primary Entity',
-          primary_label: 'Primary Label',
-          primary_color: 'Primary Line Color',
-          secondary_entity: 'Secondary Entity',
-          secondary_label: 'Secondary Label',
-          secondary_color: 'Secondary Line Color',
-          hours: 'Default Lookback Hours',
-          decimals: 'Decimal Places',
-          show_extrema: 'Show Min / Max Range Summary',
-          show_range_selector: 'Show Inline Timeframe Switcher (6h / 24h / 72h / 7d)',
-          tap_action: 'Tap Action',
-          hold_action: 'Hold Action',
-          double_tap_action: 'Double Tap Action',
-        };
-        return labels[s.name] ?? s.name;
-      },
+      computeLabel: makeLabelComputer({
+        primary_entity: 'Primary Entity',
+        primary_label: 'Primary Label',
+        primary_color: 'Primary Line Color',
+        secondary_entity: 'Secondary Entity',
+        secondary_label: 'Secondary Label',
+        secondary_color: 'Secondary Line Color',
+        hours: 'Lookback Hours',
+        decimals: 'Decimal Places',
+        show_extrema: 'Show Min / Max Summary',
+        show_range_selector: 'Show Timeframe Switcher',
+      }),
+      computeHelper: makeHelperComputer({
+        hours: 'Default window (1–168 hours; uses statistics beyond 48h).',
+        show_range_selector: 'Adds compact 6h / 24h / 72h / 7d pills above the chart.',
+      }),
     };
   }
 

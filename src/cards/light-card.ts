@@ -24,6 +24,15 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
+import {
+  ACCENT_OPTIONS,
+  expandableSection,
+  gridRow,
+  interactionsSection,
+  makeHelperComputer,
+  makeLabelComputer,
+  SECONDARY_INFO_OPTIONS,
+} from '../utils/editor';
 
 export interface MatteLightCardConfig {
   type: string;
@@ -654,53 +663,60 @@ export class MatteLightCard extends LitElement {
           required: true,
           selector: { entity: { domain: 'light' } },
         },
-        { name: 'name', selector: { text: {} } },
-        { name: 'icon', selector: { icon: {} } },
-        { name: 'dimmable', selector: { boolean: {} } },
-        { name: 'color_support', selector: { boolean: {} } },
-        { name: 'color_temp', selector: { boolean: {} } },
-        { name: 'collapse_when_off', selector: { boolean: {} } },
-        { name: 'show_effects', selector: { boolean: {} } },
-        {
-          name: 'secondary_info',
-          selector: {
-            select: {
-              options: ['state', 'last-changed', 'last-updated', 'none'],
-              mode: 'dropdown',
+        gridRow(
+          { name: 'name', selector: { text: {} } },
+          { name: 'icon', selector: { icon: {} } },
+        ),
+        expandableSection('Controls & Features', 'mdi:tune-variant', [
+          gridRow(
+            { name: 'dimmable', selector: { boolean: {} } },
+            { name: 'color_support', selector: { boolean: {} } },
+          ),
+          gridRow(
+            { name: 'color_temp', selector: { boolean: {} } },
+            { name: 'show_effects', selector: { boolean: {} } },
+          ),
+          { name: 'collapse_when_off', selector: { boolean: {} } },
+        ]),
+        expandableSection('Appearance', 'mdi:palette-outline', [
+          gridRow(
+            {
+              name: 'accent',
+              selector: {
+                select: {
+                  options: ACCENT_OPTIONS,
+                  mode: 'dropdown',
+                },
+              },
             },
-          },
-        },
-        {
-          name: 'accent',
-          selector: {
-            select: {
-              options: ['amber', 'blue', 'cyan', 'green', 'red'],
-              mode: 'dropdown',
+            {
+              name: 'secondary_info',
+              selector: {
+                select: {
+                  options: SECONDARY_INFO_OPTIONS,
+                  mode: 'dropdown',
+                },
+              },
             },
-          },
-        },
-        { name: 'tap_action', selector: { ui_action: {} } },
-        { name: 'hold_action', selector: { ui_action: {} } },
-        { name: 'double_tap_action', selector: { ui_action: {} } },
+          ),
+        ]),
+        interactionsSection(),
       ],
-      computeLabel: (s: { name: string }) => {
-        const map: Record<string, string> = {
-          entity: 'Light Entity',
-          name: 'Name',
-          icon: 'Icon',
-          dimmable: 'Dimmable (Auto-detected if omitted)',
-          color_support: 'Color Support (Auto-detected if omitted)',
-          color_temp: 'Color Temperature (Auto-detected if omitted)',
-          collapse_when_off: 'Collapse Controls When Off',
-          show_effects: 'Show Light Effects Pills',
-          secondary_info: 'Secondary Info',
-          accent: 'Accent Color',
-          tap_action: 'Tap Action',
-          hold_action: 'Hold Action',
-          double_tap_action: 'Double Tap Action',
-        };
-        return map[s.name] ?? s.name;
-      },
+      computeLabel: makeLabelComputer({
+        entity: 'Light Entity',
+        dimmable: 'Dimmable',
+        color_support: 'Color Support',
+        color_temp: 'Color Temperature',
+        collapse_when_off: 'Collapse Controls When Off',
+        show_effects: 'Show Light Effects',
+      }),
+      computeHelper: makeHelperComputer({
+        dimmable: 'Auto-detected from supported_color_modes if omitted.',
+        color_support: 'Auto-detected from supported_color_modes if omitted.',
+        color_temp: 'Auto-detected from supported_color_modes if omitted.',
+        collapse_when_off: 'Hides sliders, swatches, and effects when the light is off.',
+        show_effects: 'Shown when the light exposes an effect_list.',
+      }),
     };
   }
 

@@ -21,6 +21,15 @@ import {
   buildSmoothSvgPath,
   resolveSensorSeverity,
 } from '../utils/thresholds';
+import {
+  ACCENT_OPTIONS,
+  expandableSection,
+  gridRow,
+  interactionsSection,
+  makeHelperComputer,
+  makeLabelComputer,
+  SECONDARY_INFO_OPTIONS,
+} from '../utils/editor';
 
 export interface RoomBadgeConfig {
   entity: string;
@@ -1099,80 +1108,99 @@ export class MatteRoomCard extends LitElement {
   }
 }
 
-const EDITOR_LABELS: Record<string, string> = {
+const computeEditorLabel = makeLabelComputer({
   name: 'Room Name',
-  icon: 'Icon',
   layout: 'Card Layout',
-  navigation_path: 'Room Subview Path (e.g. living-room)',
+  navigation_path: 'Room Subview Path',
   temperature_entity: 'Temperature Sensor',
   humidity_entity: 'Humidity Sensor',
   status_entity: 'Status Entity',
   include_badges_in_status: 'Include Secondary Entities in Status Pill',
-  active_only_badges: 'Only show active mini badges',
+  active_only_badges: 'Only Show Active Mini Badges',
+  show_when_inactive: 'Keep Visible When Inactive',
   show_sparkline: 'Show Background Sparkline',
-  sparkline_entity: 'Sparkline Sensor (defaults to Temperature / Humidity)',
-  sparkline_hours: 'Sparkline Hours',
-  entity: 'Entity',
-  secondary_info: 'Secondary Info',
+  sparkline_entity: 'Sparkline Sensor',
+  sparkline_color: 'Sparkline Color',
   icon_tap_action: 'Icon Tap Action',
-  tap_action: 'Tap Action',
-  hold_action: 'Hold Action',
-  double_tap_action: 'Double Tap Action',
-};
+});
+
+const computeEditorHelper = makeHelperComputer({
+  navigation_path: 'Dashboard path opened on card tap (e.g. living-room).',
+  status_entity: 'Drives active highlight, icon glow, and status pill label.',
+  show_when_inactive: 'Pins this badge even when Only Show Active Mini Badges is enabled.',
+  include_badges_in_status: 'Promotes active secondary entities into the main status pill.',
+  active_only_badges: 'Hides idle/off mini badges while keeping active alerts visible.',
+  sparkline_entity: 'Defaults to Temperature or Humidity sensor if omitted.',
+  sparkline_color: 'Pick an accent name or enter a custom hex color.',
+  icon_tap_action: 'Action triggered when tapping the room icon circle.',
+});
 
 const TOP_KEYS: Array<keyof MatteRoomCardConfig> = [
   'name',
   'icon',
   'layout',
   'navigation_path',
-  'temperature_entity',
-  'humidity_entity',
   'status_entity',
 ];
 
 const TOP_SCHEMA = [
   { name: 'name', required: true, selector: { text: {} } },
-  { name: 'icon', selector: { icon: {} } },
-  {
-    name: 'layout',
-    selector: { select: { options: ['vertical', 'horizontal'], mode: 'dropdown' } },
-  },
+  gridRow(
+    { name: 'icon', selector: { icon: {} } },
+    {
+      name: 'layout',
+      selector: {
+        select: {
+          options: [
+            { value: 'vertical', label: 'Vertical' },
+            { value: 'horizontal', label: 'Horizontal' },
+          ],
+          mode: 'dropdown',
+        },
+      },
+    },
+  ),
   { name: 'navigation_path', selector: { text: {} } },
-  {
-    name: 'temperature_entity',
-    selector: { entity: { domain: 'sensor', device_class: 'temperature' } },
-  },
-  {
-    name: 'humidity_entity',
-    selector: { entity: { domain: 'sensor', device_class: 'humidity' } },
-  },
   {
     name: 'status_entity',
     selector: {
       entity: {
-        domain: ['climate', 'light', 'lock', 'water_heater', 'binary_sensor', 'alarm_control_panel'],
+        domain: [
+          'climate',
+          'light',
+          'lock',
+          'water_heater',
+          'binary_sensor',
+          'alarm_control_panel',
+          'fan',
+          'cover',
+          'media_player',
+          'vacuum',
+          'switch',
+          'input_boolean',
+        ],
       },
     },
   },
 ];
 
 const BADGE_ROW_SCHEMA = [
-  {
-    type: 'grid',
-    name: '',
-    schema: [
-      { name: 'entity', selector: { entity: {} } },
-      { name: 'icon', selector: { icon: {} } },
-    ],
-  },
+  gridRow(
+    { name: 'entity', selector: { entity: {} } },
+    { name: 'icon', selector: { icon: {} } },
+  ),
+  { name: 'show_when_inactive', selector: { boolean: {} } },
 ];
 
 const BOTTOM_KEYS: Array<keyof MatteRoomCardConfig> = [
-  'include_badges_in_status',
-  'active_only_badges',
+  'temperature_entity',
+  'humidity_entity',
   'show_sparkline',
   'sparkline_entity',
   'sparkline_hours',
+  'sparkline_color',
+  'include_badges_in_status',
+  'active_only_badges',
   'secondary_info',
   'icon_tap_action',
   'tap_action',
@@ -1181,43 +1209,66 @@ const BOTTOM_KEYS: Array<keyof MatteRoomCardConfig> = [
 ];
 
 const BOTTOM_SCHEMA = [
-  { name: 'include_badges_in_status', selector: { boolean: {} } },
-  { name: 'active_only_badges', selector: { boolean: {} } },
-  { name: 'show_sparkline', selector: { boolean: {} } },
-  { name: 'sparkline_entity', selector: { entity: { domain: 'sensor' } } },
-  { name: 'sparkline_hours', selector: { number: { min: 1, max: 72, mode: 'box' } } },
-  {
-    name: 'secondary_info',
-    selector: {
-      select: {
-        options: ['state', 'last-changed', 'last-updated', 'none'],
-        mode: 'dropdown',
+  expandableSection('Sensors & Sparkline', 'mdi:chart-line', [
+    gridRow(
+      {
+        name: 'temperature_entity',
+        selector: { entity: { domain: 'sensor', device_class: 'temperature' } },
+      },
+      {
+        name: 'humidity_entity',
+        selector: { entity: { domain: 'sensor', device_class: 'humidity' } },
+      },
+    ),
+    { name: 'show_sparkline', selector: { boolean: {} } },
+    { name: 'sparkline_entity', selector: { entity: { domain: 'sensor' } } },
+    gridRow(
+      { name: 'sparkline_hours', selector: { number: { min: 1, max: 72, mode: 'box' } } },
+      {
+        name: 'sparkline_color',
+        selector: {
+          select: {
+            options: ACCENT_OPTIONS,
+            custom_value: true,
+            mode: 'dropdown',
+          },
+        },
+      },
+    ),
+  ]),
+  expandableSection('Badge Behavior & Display', 'mdi:palette-outline', [
+    { name: 'include_badges_in_status', selector: { boolean: {} } },
+    { name: 'active_only_badges', selector: { boolean: {} } },
+    {
+      name: 'secondary_info',
+      selector: {
+        select: {
+          options: SECONDARY_INFO_OPTIONS,
+          mode: 'dropdown',
+        },
       },
     },
-  },
-  { name: 'icon_tap_action', selector: { ui_action: {} } },
-  { name: 'tap_action', selector: { ui_action: {} } },
-  { name: 'hold_action', selector: { ui_action: {} } },
-  { name: 'double_tap_action', selector: { ui_action: {} } },
+  ]),
+  interactionsSection([{ name: 'icon_tap_action', selector: { ui_action: {} } }]),
 ];
-
-const computeEditorLabel = (schema: { name: string }) =>
-  EDITOR_LABELS[schema.name] ?? schema.name;
 
 export class MatteRoomCardEditor extends LitElement {
   static properties = {
     hass: { attribute: false },
     _config: { state: true },
     _pendingRows: { state: true },
+    _badgesExpanded: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare private _config: MatteRoomCardConfig;
   declare private _pendingRows: RoomBadgeConfig[];
+  declare private _badgesExpanded: boolean;
 
   constructor() {
     super();
     this._pendingRows = [];
+    this._badgesExpanded = false;
   }
 
   static styles = css`
@@ -1227,34 +1278,59 @@ export class MatteRoomCardEditor extends LitElement {
     .editor {
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 16px;
+    }
+    .accordion {
+      border-radius: 6px;
+      border: 1px solid var(--outline-color, var(--divider-color, rgba(255, 255, 255, 0.14)));
+      background: transparent;
+      overflow: hidden;
+    }
+    .accordion-header {
+      appearance: none;
+      width: 100%;
+      box-sizing: border-box;
+      border: none;
+      background: transparent;
+      color: var(--primary-text-color, #f1f5f9);
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      --mdc-icon-size: 20px;
+      transition: background 120ms ease;
+    }
+    .accordion-header:hover {
+      background: color-mix(in srgb, var(--primary-text-color, #ffffff) 4%, transparent);
+    }
+    .accordion-header ha-icon {
+      color: var(--secondary-text-color, #94a3b8);
+      flex-shrink: 0;
+    }
+    .accordion-title {
+      flex: 1;
+      min-width: 0;
     }
     .badges-section {
       display: flex;
       flex-direction: column;
       gap: 10px;
-      padding: 12px;
-      border-radius: 12px;
-      border: 1px solid var(--divider-color, rgba(255, 255, 255, 0.12));
-      background: var(--secondary-background-color, rgba(255, 255, 255, 0.03));
-    }
-    .section-header {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-    .section-title {
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--primary-text-color, #f1f5f9);
+      padding: 4px 12px 12px;
+      border-top: 1px solid var(--divider-color, rgba(255, 255, 255, 0.1));
     }
     .section-hint {
       font-size: 12px;
       color: var(--secondary-text-color, #94a3b8);
+      padding-top: 6px;
     }
     .badge-row {
       display: flex;
-      align-items: flex-end;
+      align-items: flex-start;
       gap: 8px;
       padding: 10px;
       border-radius: 10px;
@@ -1267,10 +1343,10 @@ export class MatteRoomCardEditor extends LitElement {
     }
     .row-actions {
       display: flex;
+      flex-direction: column;
       align-items: center;
       gap: 2px;
       flex-shrink: 0;
-      padding-bottom: 4px;
     }
     .icon-btn {
       appearance: none;
@@ -1390,14 +1466,21 @@ export class MatteRoomCardEditor extends LitElement {
 
   private _onSavedBadgeChanged(index: number, ev: CustomEvent) {
     ev.stopPropagation();
-    const val = (ev.detail?.value ?? {}) as { entity?: string; icon?: string };
+    const val = (ev.detail?.value ?? {}) as {
+      entity?: string;
+      icon?: string;
+      show_when_inactive?: boolean;
+    };
     const entity = typeof val.entity === 'string' ? val.entity.trim() : '';
     const icon = typeof val.icon === 'string' ? val.icon.trim() : '';
     const badges = this._getSavedBadges();
     if (!entity) {
       badges.splice(index, 1);
     } else {
-      const keepInactive = badges[index]?.show_when_inactive === true;
+      const keepInactive =
+        val.show_when_inactive !== undefined
+          ? val.show_when_inactive === true
+          : badges[index]?.show_when_inactive === true;
       const updated: RoomBadgeConfig = { entity };
       if (icon) updated.icon = icon;
       if (keepInactive) updated.show_when_inactive = true;
@@ -1423,19 +1506,33 @@ export class MatteRoomCardEditor extends LitElement {
 
   private _onPendingBadgeChanged(index: number, ev: CustomEvent) {
     ev.stopPropagation();
-    const val = (ev.detail?.value ?? {}) as { entity?: string; icon?: string };
+    const val = (ev.detail?.value ?? {}) as {
+      entity?: string;
+      icon?: string;
+      show_when_inactive?: boolean;
+    };
     const entity = typeof val.entity === 'string' ? val.entity.trim() : '';
     const icon = typeof val.icon === 'string' ? val.icon.trim() : '';
+    const keepInactive = val.show_when_inactive === true;
 
     if (entity) {
       const pending = this._pendingRows.filter((_, i) => i !== index);
       this._pendingRows = pending;
       const badges = this._getSavedBadges();
-      badges.push(icon ? { entity, icon } : { entity });
+      const nextBadge: RoomBadgeConfig = { entity };
+      if (icon) nextBadge.icon = icon;
+      if (keepInactive) nextBadge.show_when_inactive = true;
+      badges.push(nextBadge);
       this._emitBadges(badges);
     } else {
       this._pendingRows = this._pendingRows.map((row, i) =>
-        i === index ? { entity: '', ...(icon ? { icon } : {}) } : row,
+        i === index
+          ? {
+              entity: '',
+              ...(icon ? { icon } : {}),
+              ...(keepInactive ? { show_when_inactive: true } : {}),
+            }
+          : row,
       );
     }
   }
@@ -1451,6 +1548,7 @@ export class MatteRoomCardEditor extends LitElement {
   render() {
     if (!this.hass || !this._config) return html``;
     const savedBadges = this._getSavedBadges();
+    const badgeCount = savedBadges.length;
 
     return html`
       <div class="editor">
@@ -1459,91 +1557,124 @@ export class MatteRoomCardEditor extends LitElement {
           .data=${this._pickFormData(TOP_KEYS)}
           .schema=${TOP_SCHEMA}
           .computeLabel=${computeEditorLabel}
+          .computeHelper=${computeEditorHelper}
           @value-changed=${(ev: CustomEvent) => this._handleSectionChanged(TOP_KEYS, ev)}
         ></ha-form>
 
-        <div class="badges-section">
-          <div class="section-header">
-            <div class="section-title">Secondary Entities (Mini Badges)</div>
-            <div class="section-hint">Choose an entity and an optional custom icon for each badge.</div>
-          </div>
-
-          ${savedBadges.map(
-            (badge, i) => html`
-              <div class="badge-row">
-                <ha-form
-                  class="badge-form"
-                  .hass=${this.hass}
-                  .data=${{ entity: badge.entity, icon: badge.icon ?? '' }}
-                  .schema=${BADGE_ROW_SCHEMA}
-                  .computeLabel=${computeEditorLabel}
-                  @value-changed=${(ev: CustomEvent) => this._onSavedBadgeChanged(i, ev)}
-                ></ha-form>
-                <div class="row-actions">
-                  <button
-                    type="button"
-                    class="icon-btn"
-                    title="Move up"
-                    aria-label="Move badge up"
-                    ?disabled=${i === 0}
-                    @click=${() => this._moveSavedBadge(i, -1)}
-                  >
-                    <ha-icon icon="mdi:arrow-up"></ha-icon>
-                  </button>
-                  <button
-                    type="button"
-                    class="icon-btn"
-                    title="Move down"
-                    aria-label="Move badge down"
-                    ?disabled=${i === savedBadges.length - 1}
-                    @click=${() => this._moveSavedBadge(i, 1)}
-                  >
-                    <ha-icon icon="mdi:arrow-down"></ha-icon>
-                  </button>
-                  <button
-                    type="button"
-                    class="icon-btn danger"
-                    title="Remove"
-                    aria-label="Remove badge"
-                    @click=${() => this._removeSavedBadge(i)}
-                  >
-                    <ha-icon icon="mdi:delete-outline"></ha-icon>
-                  </button>
-                </div>
-              </div>
-            `,
-          )}
-
-          ${this._pendingRows.map(
-            (row, i) => html`
-              <div class="badge-row">
-                <ha-form
-                  class="badge-form"
-                  .hass=${this.hass}
-                  .data=${{ entity: row.entity, icon: row.icon ?? '' }}
-                  .schema=${BADGE_ROW_SCHEMA}
-                  .computeLabel=${computeEditorLabel}
-                  @value-changed=${(ev: CustomEvent) => this._onPendingBadgeChanged(i, ev)}
-                ></ha-form>
-                <div class="row-actions">
-                  <button
-                    type="button"
-                    class="icon-btn danger"
-                    title="Remove"
-                    aria-label="Remove pending badge"
-                    @click=${() => this._removePendingBadge(i)}
-                  >
-                    <ha-icon icon="mdi:delete-outline"></ha-icon>
-                  </button>
-                </div>
-              </div>
-            `,
-          )}
-
-          <button type="button" class="add-btn" @click=${this._addPendingBadge}>
-            <ha-icon icon="mdi:plus"></ha-icon>
-            <span>Add Secondary Entity</span>
+        <div class="accordion">
+          <button
+            type="button"
+            class="accordion-header"
+            aria-expanded=${this._badgesExpanded ? 'true' : 'false'}
+            @click=${() => {
+              this._badgesExpanded = !this._badgesExpanded;
+            }}
+          >
+            <ha-icon icon="mdi:tag-multiple-outline"></ha-icon>
+            <span class="accordion-title">
+              Secondary Entities${badgeCount > 0 ? ` (${badgeCount})` : ''}
+            </span>
+            <ha-icon
+              .icon=${this._badgesExpanded ? 'mdi:chevron-up' : 'mdi:chevron-down'}
+            ></ha-icon>
           </button>
+
+          ${this._badgesExpanded
+            ? html`
+                <div class="badges-section">
+                  <div class="section-hint">
+                    Choose an entity, optional custom icon, and visibility override for each mini badge.
+                  </div>
+
+                  ${savedBadges.map(
+                    (badge, i) => html`
+                      <div class="badge-row">
+                        <ha-form
+                          class="badge-form"
+                          .hass=${this.hass}
+                          .data=${{
+                            entity: badge.entity,
+                            icon: badge.icon ?? '',
+                            show_when_inactive: badge.show_when_inactive === true,
+                          }}
+                          .schema=${BADGE_ROW_SCHEMA}
+                          .computeLabel=${computeEditorLabel}
+                          .computeHelper=${computeEditorHelper}
+                          @value-changed=${(ev: CustomEvent) => this._onSavedBadgeChanged(i, ev)}
+                        ></ha-form>
+                        <div class="row-actions">
+                          <button
+                            type="button"
+                            class="icon-btn"
+                            title="Move up"
+                            aria-label="Move badge up"
+                            ?disabled=${i === 0}
+                            @click=${() => this._moveSavedBadge(i, -1)}
+                          >
+                            <ha-icon icon="mdi:arrow-up"></ha-icon>
+                          </button>
+                          <button
+                            type="button"
+                            class="icon-btn"
+                            title="Move down"
+                            aria-label="Move badge down"
+                            ?disabled=${i === savedBadges.length - 1}
+                            @click=${() => this._moveSavedBadge(i, 1)}
+                          >
+                            <ha-icon icon="mdi:arrow-down"></ha-icon>
+                          </button>
+                          <button
+                            type="button"
+                            class="icon-btn danger"
+                            title="Remove"
+                            aria-label="Remove badge"
+                            @click=${() => this._removeSavedBadge(i)}
+                          >
+                            <ha-icon icon="mdi:delete-outline"></ha-icon>
+                          </button>
+                        </div>
+                      </div>
+                    `,
+                  )}
+
+                  ${this._pendingRows.map(
+                    (row, i) => html`
+                      <div class="badge-row">
+                        <ha-form
+                          class="badge-form"
+                          .hass=${this.hass}
+                          .data=${{
+                            entity: row.entity,
+                            icon: row.icon ?? '',
+                            show_when_inactive: row.show_when_inactive === true,
+                          }}
+                          .schema=${BADGE_ROW_SCHEMA}
+                          .computeLabel=${computeEditorLabel}
+                          .computeHelper=${computeEditorHelper}
+                          @value-changed=${(ev: CustomEvent) => this._onPendingBadgeChanged(i, ev)}
+                        ></ha-form>
+                        <div class="row-actions">
+                          <button
+                            type="button"
+                            class="icon-btn danger"
+                            title="Remove"
+                            aria-label="Remove pending badge"
+                            @click=${() => this._removePendingBadge(i)}
+                          >
+                            <ha-icon icon="mdi:delete-outline"></ha-icon>
+                          </button>
+                        </div>
+                      </div>
+                    `,
+                  )}
+
+                  <button type="button" class="add-btn" @click=${this._addPendingBadge}>
+                    <ha-icon icon="mdi:plus"></ha-icon>
+                    <span>Add Secondary Entity</span>
+                  </button>
+                </div>
+              `
+            : nothing}
         </div>
 
         <ha-form
@@ -1551,6 +1682,7 @@ export class MatteRoomCardEditor extends LitElement {
           .data=${this._pickFormData(BOTTOM_KEYS)}
           .schema=${BOTTOM_SCHEMA}
           .computeLabel=${computeEditorLabel}
+          .computeHelper=${computeEditorHelper}
           @value-changed=${(ev: CustomEvent) => this._handleSectionChanged(BOTTOM_KEYS, ev)}
         ></ha-form>
       </div>

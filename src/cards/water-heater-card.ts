@@ -25,6 +25,14 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
+import {
+  expandableSection,
+  gridRow,
+  interactionsSection,
+  makeHelperComputer,
+  makeLabelComputer,
+  SECONDARY_INFO_OPTIONS,
+} from "../utils/editor";
 
 export interface MatteWaterHeaterCardConfig {
   type: string;
@@ -651,84 +659,80 @@ export class MatteWaterHeaterCard extends LitElement {
           required: true,
           selector: { entity: { domain: "water_heater" } },
         },
-        { name: "name", selector: { text: {} } },
-        { name: "icon", selector: { icon: {} } },
-        {
-          name: "min_temp",
-          selector: { number: { min: 10, max: 160, step: 0.5, mode: "box" } },
-        },
-        {
-          name: "max_temp",
-          selector: { number: { min: 30, max: 200, step: 0.5, mode: "box" } },
-        },
-        {
-          name: "step",
-          selector: { number: { min: 0.5, max: 5, step: 0.5, mode: "box" } },
-        },
-        { name: "show_modes", selector: { boolean: {} } },
-        { name: "show_power", selector: { boolean: {} } },
-        { name: "show_steppers", selector: { boolean: {} } },
-        {
-          name: "power_entity",
-          selector: { entity: { domain: "sensor", device_class: "power" } },
-        },
-        {
-          name: "switches",
-          selector: { entity: { domain: "switch", multiple: true } },
-        },
-        {
-          name: "cold_color",
-          selector: { color_rgb: {} },
-        },
-        {
-          name: "hot_color",
-          selector: { color_rgb: {} },
-        },
-        {
-          name: "read_only",
-          selector: { boolean: {} },
-        },
-        {
-          name: "secondary_info",
-          selector: {
-            select: {
-              options: [
-                { value: "state", label: "State" },
-                { value: "last-changed", label: "Last changed" },
-                { value: "last-updated", label: "Last updated" },
-                { value: "none", label: "None" },
-              ],
-              mode: "dropdown",
+        gridRow(
+          { name: "name", selector: { text: {} } },
+          { name: "icon", selector: { icon: {} } },
+        ),
+        expandableSection("Controls & Switches", "mdi:tune-variant", [
+          gridRow(
+            { name: "show_modes", selector: { boolean: {} } },
+            { name: "show_power", selector: { boolean: {} } },
+          ),
+          gridRow(
+            { name: "show_steppers", selector: { boolean: {} } },
+            { name: "read_only", selector: { boolean: {} } },
+          ),
+          {
+            name: "power_entity",
+            selector: { entity: { domain: "sensor", device_class: "power" } },
+          },
+          {
+            name: "switches",
+            selector: { entity: { domain: "switch", multiple: true } },
+          },
+        ]),
+        expandableSection("Temperature Range & Colors", "mdi:thermometer-lines", [
+          gridRow(
+            {
+              name: "min_temp",
+              selector: { number: { min: 10, max: 160, step: 0.5, mode: "box" } },
+            },
+            {
+              name: "max_temp",
+              selector: { number: { min: 30, max: 200, step: 0.5, mode: "box" } },
+            },
+          ),
+          {
+            name: "step",
+            selector: { number: { min: 0.5, max: 5, step: 0.5, mode: "box" } },
+          },
+          gridRow(
+            { name: "cold_color", selector: { color_rgb: {} } },
+            { name: "hot_color", selector: { color_rgb: {} } },
+          ),
+        ]),
+        expandableSection("Appearance", "mdi:palette-outline", [
+          {
+            name: "secondary_info",
+            selector: {
+              select: {
+                options: SECONDARY_INFO_OPTIONS,
+                mode: "dropdown",
+              },
             },
           },
-        },
-        { name: "tap_action", selector: { ui_action: {} } },
-        { name: "hold_action", selector: { ui_action: {} } },
-        { name: "double_tap_action", selector: { ui_action: {} } },
+        ]),
+        interactionsSection(),
       ],
-      computeLabel: (s: { name: string }) => {
-        const map: Record<string, string> = {
-          entity: "Water Heater Entity",
-          name: "Name",
-          icon: "Icon",
-          min_temp: "Minimum Temperature",
-          max_temp: "Maximum Temperature",
-          step: "Temperature Step",
-          show_modes: "Show Operation Mode Pills",
-          show_power: "Show Header Power Toggle",
-          show_steppers: "Show − / + Temperature Steppers",
-          power_entity: "Optional Power Sensor",
-          switches: "Optional Nested Switches (2×2 Grid)",
-          cold_color: "Cold Color (Low Temperature)",
-          hot_color: "Hot Color (High Temperature)",
-          read_only: "Read-Only (Indication Only)",
-          secondary_info: "Secondary Info",
-          tap_action: "Tap Action",
-          hold_action: "Hold Action",
-          double_tap_action: "Double Tap Action",
-        };
-        return map[s.name] ?? s.name;
-      },
+      computeLabel: makeLabelComputer({
+        entity: "Water Heater Entity",
+        min_temp: "Minimum Temperature",
+        max_temp: "Maximum Temperature",
+        step: "Temperature Step",
+        show_modes: "Show Operation Modes",
+        show_power: "Show Header Power Toggle",
+        show_steppers: "Show − / + Steppers",
+        power_entity: "Power Sensor",
+        switches: "Nested Switches",
+        cold_color: "Cold Color",
+        hot_color: "Hot Color",
+      }),
+      computeHelper: makeHelperComputer({
+        switches: "Displayed in a 2×2 switch grid below the slider.",
+        power_entity: "Optional live wattage readout shown in the header.",
+        min_temp: "Leave blank to use the entity's default minimum.",
+        max_temp: "Leave blank to use the entity's default maximum.",
+      }),
     };
   }
 
