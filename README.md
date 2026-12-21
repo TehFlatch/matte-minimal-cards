@@ -68,11 +68,11 @@ All cards respect `prefers-reduced-motion: reduce` for transitions and continuou
 
 ### HACS (Recommended)
 
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=TehFlatch&repository=matte-minimal-cards&category=plugin)
+
 1. Open **HACS** in Home Assistant.
-2. Click the three-dots menu in the top right and select **Custom repositories**.
-3. Add `https://github.com/TehFlatch/matte-minimal-cards` with category **Dashboard**.
-4. Find **Matte Minimal Cards** in HACS and click **Download**.
-5. Reload your browser (clear cache if needed).
+2. Search for **Matte Minimal Cards** and click **Download**.
+3. Reload your browser (clear cache if needed).
 
 ### Manual Installation
 
@@ -633,6 +633,10 @@ npm run build:release # Release build -> dist/matte-minimal-cards.js
 ```
 
 To preview all cards standalone without Home Assistant, run `npm run build:release`, serve the repo root (e.g. `python3 -m http.server 8080`), and open `/index.html`.
+
+## Support
+
+Found a bug or have a request? [Open an issue](https://github.com/TehFlatch/matte-minimal-cards/issues).
 
 ## License
 
