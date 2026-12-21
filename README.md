@@ -169,7 +169,7 @@ layout: wrap            # wrap | scroll
 align: left             # left | center | right
 show_person_picture: false
 entities:
-  - person.alex
+  - person.member_1
   - sensor.outside_temperature
   - scene.movie_night
 active_only_entities: # Domain-smart matching (unlocked, open, heat/cool, playing, etc.)
