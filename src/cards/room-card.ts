@@ -412,6 +412,8 @@ export class MatteRoomCard extends LitElement {
         overflow: hidden;
         text-overflow: ellipsis;
         line-height: 1.2;
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
         transition:
           background var(--mm-dur) var(--mm-ease),
           color var(--mm-dur) var(--mm-ease),
@@ -422,6 +424,8 @@ export class MatteRoomCard extends LitElement {
         font-weight: 500;
         color: var(--mm-subtle);
         background: transparent;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
       }
       .chevron {
         position: relative;
@@ -436,20 +440,22 @@ export class MatteRoomCard extends LitElement {
         left: 0;
         right: 0;
         bottom: 0;
-        height: 48%;
+        height: 42%;
         pointer-events: none;
         z-index: 0;
         -webkit-mask-image: linear-gradient(
           to right,
-          rgba(0, 0, 0, 0.28) 0%,
-          rgba(0, 0, 0, 0.7) 35%,
-          rgba(0, 0, 0, 0.95) 100%
+          transparent 0%,
+          rgba(0, 0, 0, 0.08) 28%,
+          rgba(0, 0, 0, 0.55) 62%,
+          rgba(0, 0, 0, 0.92) 100%
         );
         mask-image: linear-gradient(
           to right,
-          rgba(0, 0, 0, 0.28) 0%,
-          rgba(0, 0, 0, 0.7) 35%,
-          rgba(0, 0, 0, 0.95) 100%
+          transparent 0%,
+          rgba(0, 0, 0, 0.08) 28%,
+          rgba(0, 0, 0, 0.55) 62%,
+          rgba(0, 0, 0, 0.92) 100%
         );
       }
       .card.horizontal .spark-bg {
@@ -457,16 +463,16 @@ export class MatteRoomCard extends LitElement {
         -webkit-mask-image: linear-gradient(
           to right,
           transparent 0%,
-          rgba(0, 0, 0, 0.22) 22%,
-          rgba(0, 0, 0, 0.72) 55%,
-          rgba(0, 0, 0, 0.95) 100%
+          rgba(0, 0, 0, 0.12) 28%,
+          rgba(0, 0, 0, 0.58) 60%,
+          rgba(0, 0, 0, 0.92) 100%
         );
         mask-image: linear-gradient(
           to right,
           transparent 0%,
-          rgba(0, 0, 0, 0.22) 22%,
-          rgba(0, 0, 0, 0.72) 55%,
-          rgba(0, 0, 0, 0.95) 100%
+          rgba(0, 0, 0, 0.12) 28%,
+          rgba(0, 0, 0, 0.58) 60%,
+          rgba(0, 0, 0, 0.92) 100%
         );
       }
       .spark-bg svg {
@@ -1091,7 +1097,7 @@ export class MatteRoomCard extends LitElement {
                         class="badge ${status.color && !isRelativeSec ? '' : 'muted'}"
                         title=${statusText}
                         style=${status.color && !isRelativeSec
-                          ? `background:${status.bg};color:${accentTextColor(status.color)};box-shadow:0 0 10px ${status.bg};`
+                          ? `background:color-mix(in srgb, ${status.color} 18%, var(--mm-bg));color:${accentTextColor(status.color)};box-shadow:0 0 10px ${status.bg};`
                           : ''}
                       >
                         ${statusText}
