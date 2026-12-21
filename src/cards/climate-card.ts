@@ -23,6 +23,14 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
+import {
+  expandableSection,
+  gridRow,
+  interactionsSection,
+  makeHelperComputer,
+  makeLabelComputer,
+  SECONDARY_INFO_OPTIONS,
+} from "../utils/editor";
 
 export interface MatteClimateCardConfig {
   type: string;
@@ -590,96 +598,90 @@ export class MatteClimateCard extends LitElement {
           required: true,
           selector: { entity: { domain: "climate" } },
         },
-        { name: "name", selector: { text: {} } },
-        { name: "icon", selector: { icon: {} } },
-        {
-          name: "humidity_entity",
-          selector: { entity: { domain: "sensor", device_class: "humidity" } },
-        },
-        {
-          name: "hvac_modes",
-          selector: {
-            select: {
-              multiple: true,
-              mode: "dropdown",
-              options: [
-                { value: "heat", label: "Heat" },
-                { value: "cool", label: "Cool" },
-                { value: "heat_cool", label: "Heat / Cool" },
-                { value: "auto", label: "Auto" },
-                { value: "dry", label: "Dry" },
-                { value: "fan_only", label: "Fan" },
-                { value: "off", label: "Off" },
-              ],
+        gridRow(
+          { name: "name", selector: { text: {} } },
+          { name: "icon", selector: { icon: {} } },
+        ),
+        expandableSection("Controls & Modes", "mdi:tune-variant", [
+          {
+            name: "hvac_modes",
+            selector: {
+              select: {
+                multiple: true,
+                mode: "dropdown",
+                options: [
+                  { value: "heat", label: "Heat" },
+                  { value: "cool", label: "Cool" },
+                  { value: "heat_cool", label: "Heat / Cool" },
+                  { value: "auto", label: "Auto" },
+                  { value: "dry", label: "Dry" },
+                  { value: "fan_only", label: "Fan" },
+                  { value: "off", label: "Off" },
+                ],
+              },
             },
           },
-        },
-        { name: "show_steppers", selector: { boolean: {} } },
-        { name: "show_swing_modes", selector: { boolean: {} } },
-        {
-          name: "min_temp",
-          selector: { number: { min: 0, max: 100, step: 0.5, mode: "box" } },
-        },
-        {
-          name: "max_temp",
-          selector: { number: { min: 10, max: 120, step: 0.5, mode: "box" } },
-        },
-        {
-          name: "step",
-          selector: { number: { min: 0.5, max: 5, step: 0.5, mode: "box" } },
-        },
-        {
-          name: "cold_color",
-          selector: { color_rgb: {} },
-        },
-        {
-          name: "hot_color",
-          selector: { color_rgb: {} },
-        },
-        {
-          name: "read_only",
-          selector: { boolean: {} },
-        },
-        {
-          name: "secondary_info",
-          selector: {
-            select: {
-              options: [
-                { value: "state", label: "State" },
-                { value: "last-changed", label: "Last changed" },
-                { value: "last-updated", label: "Last updated" },
-                { value: "none", label: "None" },
-              ],
-              mode: "dropdown",
+          gridRow(
+            { name: "show_steppers", selector: { boolean: {} } },
+            { name: "show_swing_modes", selector: { boolean: {} } },
+          ),
+          {
+            name: "humidity_entity",
+            selector: { entity: { domain: "sensor", device_class: "humidity" } },
+          },
+          { name: "read_only", selector: { boolean: {} } },
+        ]),
+        expandableSection("Temperature Range & Colors", "mdi:thermometer-lines", [
+          gridRow(
+            {
+              name: "min_temp",
+              selector: { number: { min: 0, max: 100, step: 0.5, mode: "box" } },
+            },
+            {
+              name: "max_temp",
+              selector: { number: { min: 10, max: 120, step: 0.5, mode: "box" } },
+            },
+          ),
+          {
+            name: "step",
+            selector: { number: { min: 0.5, max: 5, step: 0.5, mode: "box" } },
+          },
+          gridRow(
+            { name: "cold_color", selector: { color_rgb: {} } },
+            { name: "hot_color", selector: { color_rgb: {} } },
+          ),
+        ]),
+        expandableSection("Appearance", "mdi:palette-outline", [
+          {
+            name: "secondary_info",
+            selector: {
+              select: {
+                options: SECONDARY_INFO_OPTIONS,
+                mode: "dropdown",
+              },
             },
           },
-        },
-        { name: "tap_action", selector: { ui_action: {} } },
-        { name: "hold_action", selector: { ui_action: {} } },
-        { name: "double_tap_action", selector: { ui_action: {} } },
+        ]),
+        interactionsSection(),
       ],
-      computeLabel: (s: { name: string }) => {
-        const map: Record<string, string> = {
-          entity: "Climate Entity",
-          name: "Name",
-          icon: "Icon",
-          humidity_entity: "Optional Humidity Sensor",
-          hvac_modes: "HVAC Modes Override (auto-detected if empty)",
-          show_steppers: "Show − / + Temperature Steppers",
-          show_swing_modes: "Show Swing Mode Pills",
-          min_temp: "Minimum Temperature",
-          max_temp: "Maximum Temperature",
-          step: "Temperature Step",
-          cold_color: "Cold Color (Low Temperature)",
-          hot_color: "Hot Color (High Temperature)",
-          read_only: "Read-Only (Indication Only)",
-          secondary_info: "Secondary Info",
-          tap_action: "Tap Action",
-          hold_action: "Hold Action",
-          double_tap_action: "Double Tap Action",
-        };
-        return map[s.name] ?? s.name;
-      },
+      computeLabel: makeLabelComputer({
+        entity: "Climate Entity",
+        humidity_entity: "Humidity Sensor",
+        hvac_modes: "HVAC Modes Override",
+        show_steppers: "Show − / + Steppers",
+        show_swing_modes: "Show Swing Modes",
+        min_temp: "Minimum Temperature",
+        max_temp: "Maximum Temperature",
+        step: "Temperature Step",
+        cold_color: "Cold Color",
+        hot_color: "Hot Color",
+      }),
+      computeHelper: makeHelperComputer({
+        hvac_modes: "Leave empty to auto-detect supported modes from the entity.",
+        humidity_entity: "Optional override if the thermostat lacks current_humidity.",
+        min_temp: "Leave blank to use the entity's default minimum.",
+        max_temp: "Leave blank to use the entity's default maximum.",
+      }),
     };
   }
 

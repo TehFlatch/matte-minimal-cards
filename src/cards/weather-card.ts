@@ -19,6 +19,14 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
+import {
+  ACCENT_OPTIONS,
+  expandableSection,
+  gridRow,
+  interactionsSection,
+  makeHelperComputer,
+  makeLabelComputer,
+} from '../utils/editor';
 
 export interface MatteWeatherCardConfig {
   type: string;
@@ -467,64 +475,69 @@ export class MatteWeatherCard extends LitElement {
           selector: { entity: { domain: 'weather' } },
         },
         { name: 'name', selector: { text: {} } },
-        { name: 'show_details', selector: { boolean: {} } },
-        { name: 'show_forecast', selector: { boolean: {} } },
-        {
-          name: 'forecast_type',
-          selector: {
-            select: {
-              options: ['daily', 'hourly'],
-              mode: 'dropdown',
+        expandableSection('Forecast & Details', 'mdi:weather-partly-cloudy', [
+          gridRow(
+            { name: 'show_details', selector: { boolean: {} } },
+            { name: 'show_forecast', selector: { boolean: {} } },
+          ),
+          gridRow(
+            {
+              name: 'forecast_type',
+              selector: {
+                select: {
+                  options: [
+                    { value: 'daily', label: 'Daily' },
+                    { value: 'hourly', label: 'Hourly' },
+                  ],
+                  mode: 'dropdown',
+                },
+              },
             },
-          },
-        },
-        {
-          name: 'forecast_count',
-          selector: { number: { min: 3, max: 7, step: 1, mode: 'box' } },
-        },
-        {
-          name: 'accent',
-          selector: {
-            select: {
-              options: ['cyan', 'blue', 'amber', 'green', 'red'],
-              mode: 'dropdown',
+            {
+              name: 'forecast_count',
+              selector: { number: { min: 3, max: 7, step: 1, mode: 'box' } },
             },
-          },
-        },
-        {
-          name: 'secondary_info',
-          selector: {
-            select: {
-              options: [
-                { value: 'state', label: 'Condition' },
-                { value: 'last-changed', label: 'Last Changed' },
-                { value: 'last-updated', label: 'Last Updated' },
-                { value: 'none', label: 'None' },
-              ],
-              mode: 'dropdown',
+          ),
+        ]),
+        expandableSection('Appearance', 'mdi:palette-outline', [
+          gridRow(
+            {
+              name: 'accent',
+              selector: {
+                select: {
+                  options: ACCENT_OPTIONS,
+                  mode: 'dropdown',
+                },
+              },
             },
-          },
-        },
-        { name: 'tap_action', selector: { ui_action: {} } },
-        { name: 'hold_action', selector: { ui_action: {} } },
-        { name: 'double_tap_action', selector: { ui_action: {} } },
+            {
+              name: 'secondary_info',
+              selector: {
+                select: {
+                  options: [
+                    { value: 'state', label: 'Condition' },
+                    { value: 'last-changed', label: 'Last Changed' },
+                    { value: 'last-updated', label: 'Last Updated' },
+                    { value: 'none', label: 'None' },
+                  ],
+                  mode: 'dropdown',
+                },
+              },
+            },
+          ),
+        ]),
+        interactionsSection(),
       ],
-      computeLabel: (s: { name: string }) => {
-        const map: Record<string, string> = {
-          entity: 'Weather Entity',
-          name: 'Name',
-          show_details: 'Show Details Strip',
-          show_forecast: 'Show Forecast',
-          forecast_type: 'Forecast Type',
-          forecast_count: 'Forecast Days / Hours (3–7)',
-          accent: 'Accent Color',
-          secondary_info: 'Secondary Info',
-          tap_action: 'Tap Action',
-          hold_action: 'Hold Action',
-          double_tap_action: 'Double Tap Action',
-        };
-        return map[s.name] ?? s.name;
-      },
+      computeLabel: makeLabelComputer({
+        entity: 'Weather Entity',
+        show_details: 'Show Details Strip',
+        show_forecast: 'Show Forecast',
+        forecast_type: 'Forecast Type',
+        forecast_count: 'Forecast Count',
+      }),
+      computeHelper: makeHelperComputer({
+        forecast_count: 'Number of forecast columns (3–7).',
+      }),
     };
   }
 

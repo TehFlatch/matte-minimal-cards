@@ -15,6 +15,15 @@ import {
 } from '../utils/actions';
 import { resolveSensorSeverity, ThresholdStop } from '../utils/thresholds';
 import { renderMissingEntity, ServiceFeedbackController } from '../utils/feedback';
+import {
+  ACCENT_OPTIONS,
+  expandableSection,
+  gridRow,
+  interactionsSection,
+  makeHelperComputer,
+  makeLabelComputer,
+  SECONDARY_INFO_OPTIONS,
+} from '../utils/editor';
 
 export interface MatteGaugeCardConfig {
   type: string;
@@ -378,69 +387,63 @@ export class MatteGaugeCard extends LitElement {
           required: true,
           selector: { entity: { domain: 'sensor' } },
         },
-        { name: 'name', selector: { text: {} } },
-        { name: 'icon', selector: { icon: {} } },
-        {
-          name: 'style',
-          selector: {
-            select: {
-              options: [
-                { value: 'arc', label: 'Arc' },
-                { value: 'bar', label: 'Bar' },
-              ],
-              mode: 'dropdown',
+        gridRow(
+          { name: 'name', selector: { text: {} } },
+          { name: 'icon', selector: { icon: {} } },
+        ),
+        expandableSection('Scale & Unit', 'mdi:gauge', [
+          {
+            name: 'style',
+            selector: {
+              select: {
+                options: [
+                  { value: 'arc', label: 'Arc (200°)' },
+                  { value: 'bar', label: 'Horizontal Bar' },
+                ],
+                mode: 'dropdown',
+              },
             },
           },
-        },
-        { name: 'min', selector: { number: { mode: 'box' } } },
-        { name: 'max', selector: { number: { mode: 'box' } } },
-        { name: 'unit', selector: { text: {} } },
-        { name: 'auto_color', selector: { boolean: {} } },
-        {
-          name: 'accent',
-          selector: {
-            select: {
-              options: ['cyan', 'blue', 'amber', 'green', 'red'],
-              mode: 'dropdown',
+          gridRow(
+            { name: 'min', selector: { number: { mode: 'box' } } },
+            { name: 'max', selector: { number: { mode: 'box' } } },
+          ),
+          { name: 'unit', selector: { text: {} } },
+        ]),
+        expandableSection('Appearance', 'mdi:palette-outline', [
+          gridRow(
+            {
+              name: 'accent',
+              selector: {
+                select: {
+                  options: ACCENT_OPTIONS,
+                  mode: 'dropdown',
+                },
+              },
+            },
+            { name: 'auto_color', selector: { boolean: {} } },
+          ),
+          {
+            name: 'secondary_info',
+            selector: {
+              select: {
+                options: SECONDARY_INFO_OPTIONS,
+                mode: 'dropdown',
+              },
             },
           },
-        },
-        {
-          name: 'secondary_info',
-          selector: {
-            select: {
-              options: [
-                { value: 'state', label: 'State' },
-                { value: 'last-changed', label: 'Last Changed' },
-                { value: 'last-updated', label: 'Last Updated' },
-                { value: 'none', label: 'None' },
-              ],
-              mode: 'dropdown',
-            },
-          },
-        },
-        { name: 'tap_action', selector: { ui_action: {} } },
-        { name: 'hold_action', selector: { ui_action: {} } },
-        { name: 'double_tap_action', selector: { ui_action: {} } },
+        ]),
+        interactionsSection(),
       ],
-      computeLabel: (s: { name: string }) => {
-        const labels: Record<string, string> = {
-          entity: 'Entity',
-          name: 'Name',
-          icon: 'Icon',
-          style: 'Style',
-          min: 'Min',
-          max: 'Max',
-          unit: 'Unit',
-          auto_color: 'Auto Color',
-          accent: 'Accent Color',
-          secondary_info: 'Secondary Info',
-          tap_action: 'Tap Action',
-          hold_action: 'Hold Action',
-          double_tap_action: 'Double Tap Action',
-        };
-        return labels[s.name] ?? s.name;
-      },
+      computeLabel: makeLabelComputer({
+        style: 'Gauge Style',
+        min: 'Min',
+        max: 'Max',
+        unit: 'Unit Override',
+      }),
+      computeHelper: makeHelperComputer({
+        unit: 'Leave blank to use the sensor unit.',
+      }),
     };
   }
 

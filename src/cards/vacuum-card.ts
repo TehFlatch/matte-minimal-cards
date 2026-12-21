@@ -22,6 +22,15 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
+import {
+  ACCENT_OPTIONS,
+  expandableSection,
+  gridRow,
+  interactionsSection,
+  makeHelperComputer,
+  makeLabelComputer,
+  SECONDARY_INFO_OPTIONS,
+} from "../utils/editor";
 
 export interface VacuumRoomConfig {
   name: string;
@@ -654,110 +663,107 @@ export class MatteVacuumCard extends LitElement {
           required: true,
           selector: { entity: { domain: "vacuum" } },
         },
-        { name: "name", selector: { text: {} } },
-        { name: "icon", selector: { icon: {} } },
-        {
-          name: "battery_entity",
-          selector: { entity: { domain: "sensor", device_class: "battery" } },
-        },
-        {
-          name: "area_entity",
-          selector: { entity: { domain: "sensor" } },
-        },
-        {
-          name: "time_entity",
-          selector: { entity: { domain: "sensor" } },
-        },
-        {
-          name: "map_entity",
-          selector: { entity: { domain: ["camera", "image"] } },
-        },
-        { name: "map_expanded", selector: { boolean: {} } },
-        {
-          name: "map_refresh_seconds",
-          selector: { number: { min: 0, max: 120, step: 1, mode: "box" } },
-        },
-        {
-          name: "fan_speed_entity",
-          selector: { entity: { domain: "select" } },
-        },
-        {
-          name: "mop_entity",
-          selector: { entity: { domain: "select" } },
-        },
-        {
-          name: "dock_actions",
-          selector: {
-            entity: {
-              domain: ["button", "script", "switch", "scene", "input_button"],
-              multiple: true,
+        gridRow(
+          { name: "name", selector: { text: {} } },
+          { name: "icon", selector: { icon: {} } },
+        ),
+        expandableSection("Telemetry & Map", "mdi:map-outline", [
+          {
+            name: "battery_entity",
+            selector: { entity: { domain: "sensor", device_class: "battery" } },
+          },
+          gridRow(
+            { name: "area_entity", selector: { entity: { domain: "sensor" } } },
+            { name: "time_entity", selector: { entity: { domain: "sensor" } } },
+          ),
+          {
+            name: "map_entity",
+            selector: { entity: { domain: ["camera", "image"] } },
+          },
+          gridRow(
+            { name: "map_expanded", selector: { boolean: {} } },
+            {
+              name: "map_refresh_seconds",
+              selector: { number: { min: 0, max: 120, step: 1, mode: "box" } },
+            },
+          ),
+        ]),
+        expandableSection("Modes, Dock & Shortcuts", "mdi:tune-variant", [
+          gridRow(
+            { name: "fan_speed_entity", selector: { entity: { domain: "select" } } },
+            { name: "mop_entity", selector: { entity: { domain: "select" } } },
+          ),
+          {
+            name: "dock_actions",
+            selector: {
+              entity: {
+                domain: ["button", "script", "switch", "scene", "input_button"],
+                multiple: true,
+              },
             },
           },
-        },
-        {
-          name: "shortcuts",
-          selector: { entity: { multiple: true } },
-        },
-        { name: "clean_rooms_service", selector: { text: {} } },
-        { name: "compact_when_docked", selector: { boolean: {} } },
-        {
-          name: "accent",
-          selector: {
-            select: {
-              options: ["cyan", "blue", "amber", "green", "red"],
-              mode: "dropdown",
-            },
+          {
+            name: "shortcuts",
+            selector: { entity: { multiple: true } },
           },
-        },
-        { name: "show_spot", selector: { boolean: {} } },
-        { name: "show_locate", selector: { boolean: {} } },
-        { name: "show_stop", selector: { boolean: {} } },
-        {
-          name: "secondary_info",
-          selector: {
-            select: {
-              options: [
-                { value: "state", label: "State" },
-                { value: "last-changed", label: "Last Changed" },
-                { value: "last-updated", label: "Last Updated" },
-                { value: "none", label: "None" },
-              ],
-              mode: "dropdown",
+          { name: "clean_rooms_service", selector: { text: {} } },
+        ]),
+        expandableSection("Buttons & Appearance", "mdi:palette-outline", [
+          gridRow(
+            { name: "show_spot", selector: { boolean: {} } },
+            { name: "show_locate", selector: { boolean: {} } },
+          ),
+          gridRow(
+            { name: "show_stop", selector: { boolean: {} } },
+            { name: "compact_when_docked", selector: { boolean: {} } },
+          ),
+          gridRow(
+            {
+              name: "accent",
+              selector: {
+                select: {
+                  options: ACCENT_OPTIONS,
+                  mode: "dropdown",
+                },
+              },
             },
-          },
-        },
-        { name: "tap_action", selector: { ui_action: {} } },
-        { name: "hold_action", selector: { ui_action: {} } },
-        { name: "double_tap_action", selector: { ui_action: {} } },
+            {
+              name: "secondary_info",
+              selector: {
+                select: {
+                  options: SECONDARY_INFO_OPTIONS,
+                  mode: "dropdown",
+                },
+              },
+            },
+          ),
+        ]),
+        interactionsSection(),
       ],
-      computeLabel: (s: { name: string }) => {
-        const map: Record<string, string> = {
-          entity: "Vacuum Entity",
-          name: "Name",
-          icon: "Icon",
-          battery_entity: "Battery Sensor",
-          area_entity: "Cleaned Area Sensor",
-          time_entity: "Cleaning Time Sensor",
-          map_entity: "Map Entity",
-          map_expanded: "Expand Map by Default",
-          map_refresh_seconds: "Live Map Refresh Interval (s, 0 = off)",
-          fan_speed_entity: "Suction Speed Selector",
-          mop_entity: "Mop Intensity Selector",
-          dock_actions: "Dock Maintenance Actions (Empty / Wash / Dry)",
-          shortcuts: "Room / Zone Shortcuts",
-          clean_rooms_service: "Multi-Room Clean Service",
-          compact_when_docked: "Collapse Options When Docked",
-          accent: "Accent Color",
-          show_spot: "Show Spot Clean Button",
-          show_locate: "Show Locate Button",
-          show_stop: "Show Stop Button",
-          secondary_info: "Secondary Info",
-          tap_action: "Tap Action",
-          hold_action: "Hold Action",
-          double_tap_action: "Double Tap Action",
-        };
-        return map[s.name] ?? s.name;
-      },
+      computeLabel: makeLabelComputer({
+        entity: "Vacuum Entity",
+        battery_entity: "Battery Sensor",
+        area_entity: "Cleaned Area Sensor",
+        time_entity: "Cleaning Time Sensor",
+        map_entity: "Map Entity",
+        map_expanded: "Expand Map by Default",
+        map_refresh_seconds: "Map Refresh Interval (s)",
+        fan_speed_entity: "Suction Speed Selector",
+        mop_entity: "Mop Intensity Selector",
+        dock_actions: "Dock Maintenance Actions",
+        shortcuts: "Room / Zone Shortcuts",
+        clean_rooms_service: "Multi-Room Clean Service",
+        compact_when_docked: "Collapse Options When Docked",
+        show_spot: "Show Spot Clean",
+        show_locate: "Show Locate",
+        show_stop: "Show Stop",
+      }),
+      computeHelper: makeHelperComputer({
+        map_refresh_seconds: "Set to 0 to disable live auto-refresh while cleaning.",
+        dock_actions: "Buttons or scripts like Empty Bin, Wash Mop, or Dry Mop.",
+        clean_rooms_service: "Optional service called when cleaning YAML-configured rooms.",
+        compact_when_docked: "Tucks extra pills behind an Options toggle while docked.",
+      }),
     };
   }
 

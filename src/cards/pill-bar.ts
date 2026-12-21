@@ -19,6 +19,13 @@ import {
   toggleEntity,
 } from '../utils/actions';
 import { ServiceFeedbackController } from '../utils/feedback';
+import {
+  expandableSection,
+  gridRow,
+  interactionsSection,
+  makeHelperComputer,
+  makeLabelComputer,
+} from '../utils/editor';
 
 export type CountDomainPreset =
   | 'light'
@@ -635,58 +642,65 @@ export class MattePillBar extends LitElement {
             },
           },
         },
-        { name: 'exclude_entities', selector: { entity: { multiple: true } } },
-        { name: 'include_groups', selector: { boolean: {} } },
-        {
-          name: 'layout',
-          selector: {
-            select: {
-              mode: 'dropdown',
-              options: [
-                { value: 'wrap', label: 'Wrap' },
-                { value: 'scroll', label: 'Horizontal Scroll' },
-              ],
+        expandableSection('Auto-Count Filtering', 'mdi:filter-outline', [
+          { name: 'exclude_entities', selector: { entity: { multiple: true } } },
+          { name: 'include_groups', selector: { boolean: {} } },
+        ]),
+        expandableSection('Appearance', 'mdi:palette-outline', [
+          gridRow(
+            {
+              name: 'layout',
+              selector: {
+                select: {
+                  mode: 'dropdown',
+                  options: [
+                    { value: 'wrap', label: 'Wrap (Multiple Rows)' },
+                    { value: 'scroll', label: 'Horizontal Scroll' },
+                  ],
+                },
+              },
             },
-          },
-        },
-        {
-          name: 'align',
-          selector: {
-            select: {
-              mode: 'dropdown',
-              options: [
-                { value: 'left', label: 'Left' },
-                { value: 'center', label: 'Center' },
-                { value: 'right', label: 'Right' },
-              ],
+            {
+              name: 'align',
+              selector: {
+                select: {
+                  mode: 'dropdown',
+                  options: [
+                    { value: 'left', label: 'Left' },
+                    { value: 'center', label: 'Center' },
+                    { value: 'right', label: 'Right' },
+                  ],
+                },
+              },
             },
-          },
-        },
-        { name: 'show_person_picture', selector: { boolean: {} } },
-        { name: 'hide_when_empty', selector: { boolean: {} } },
-        { name: 'empty_text', selector: { text: {} } },
-        { name: 'tap_action', selector: { ui_action: {} } },
-        { name: 'hold_action', selector: { ui_action: {} } },
-        { name: 'double_tap_action', selector: { ui_action: {} } },
+          ),
+          { name: 'show_person_picture', selector: { boolean: {} } },
+          { name: 'hide_when_empty', selector: { boolean: {} } },
+          { name: 'empty_text', selector: { text: {} } },
+        ]),
+        interactionsSection(),
       ],
-      computeLabel: (s: { name: string }) => {
-        const labels: Record<string, string> = {
-          entities: 'Always-Visible Pills (Sensors, People, Locks, Scenes)',
-          active_only_entities: 'Conditional Pills (shown only when active)',
-          count_domains: 'Auto-Count Pills (hidden when 0)',
-          exclude_entities: 'Exclude from Auto-Count',
-          include_groups: 'Include Group Entities in Auto-Count',
-          layout: 'Pill Layout',
-          align: 'Alignment',
-          show_person_picture: 'Show Person Avatar Pictures',
-          hide_when_empty: 'Hide Bar When Empty',
-          empty_text: 'Empty-State Text (when Hide When Empty is off)',
-          tap_action: 'Tap Action',
-          hold_action: 'Hold Action',
-          double_tap_action: 'Double Tap Action',
-        };
-        return labels[s.name] ?? s.name;
-      },
+      computeLabel: makeLabelComputer({
+        entities: 'Always-Visible Pills',
+        active_only_entities: 'Conditional Pills',
+        count_domains: 'Auto-Count Pills',
+        exclude_entities: 'Exclude from Auto-Count',
+        include_groups: 'Include Group Entities',
+        layout: 'Pill Layout',
+        align: 'Alignment',
+        show_person_picture: 'Show Person Avatars',
+        hide_when_empty: 'Hide Bar When Empty',
+        empty_text: 'Empty-State Text',
+      }),
+      computeHelper: makeHelperComputer({
+        entities: 'Sensors, people, locks, and scenes shown at all times.',
+        active_only_entities: 'Shown only while active (domain-aware: on, open, unlocked, home, etc.).',
+        count_domains: 'Scans Home Assistant automatically and hides pills when the count is 0.',
+        include_groups: 'Off by default to prevent double-counting group entities.',
+        show_person_picture: 'Uses entity_picture with a status dot; falls back to the zone/area icon.',
+        hide_when_empty: 'Collapses the card to zero height when no pills are visible.',
+        empty_text: 'Shown when Hide Bar When Empty is turned off.',
+      }),
     };
   }
 

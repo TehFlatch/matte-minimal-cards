@@ -24,6 +24,15 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
+import {
+  ACCENT_OPTIONS,
+  expandableSection,
+  gridRow,
+  interactionsSection,
+  makeHelperComputer,
+  makeLabelComputer,
+  SECONDARY_INFO_OPTIONS,
+} from '../utils/editor';
 
 export interface MatteMediaPlayerCardConfig {
   type: string;
@@ -608,54 +617,50 @@ export class MatteMediaPlayerCard extends LitElement {
           required: true,
           selector: { entity: { domain: 'media_player' } },
         },
-        { name: 'name', selector: { text: {} } },
-        { name: 'icon', selector: { icon: {} } },
-        {
-          name: 'accent',
-          selector: {
-            select: {
-              options: ['blue', 'cyan', 'amber', 'green', 'red'],
-              mode: 'dropdown',
+        gridRow(
+          { name: 'name', selector: { text: {} } },
+          { name: 'icon', selector: { icon: {} } },
+        ),
+        expandableSection('Controls', 'mdi:tune-variant', [
+          gridRow(
+            { name: 'show_artwork', selector: { boolean: {} } },
+            { name: 'show_volume', selector: { boolean: {} } },
+          ),
+          { name: 'show_sources', selector: { boolean: {} } },
+        ]),
+        expandableSection('Appearance', 'mdi:palette-outline', [
+          gridRow(
+            {
+              name: 'accent',
+              selector: {
+                select: {
+                  options: ACCENT_OPTIONS,
+                  mode: 'dropdown',
+                },
+              },
             },
-          },
-        },
-        { name: 'show_artwork', selector: { boolean: {} } },
-        { name: 'show_volume', selector: { boolean: {} } },
-        { name: 'show_sources', selector: { boolean: {} } },
-        {
-          name: 'secondary_info',
-          selector: {
-            select: {
-              options: [
-                { value: 'state', label: 'State' },
-                { value: 'last-changed', label: 'Last Changed' },
-                { value: 'last-updated', label: 'Last Updated' },
-                { value: 'none', label: 'None' },
-              ],
-              mode: 'dropdown',
+            {
+              name: 'secondary_info',
+              selector: {
+                select: {
+                  options: SECONDARY_INFO_OPTIONS,
+                  mode: 'dropdown',
+                },
+              },
             },
-          },
-        },
-        { name: 'tap_action', selector: { ui_action: {} } },
-        { name: 'hold_action', selector: { ui_action: {} } },
-        { name: 'double_tap_action', selector: { ui_action: {} } },
+          ),
+        ]),
+        interactionsSection(),
       ],
-      computeLabel: (s: { name: string }) => {
-        const map: Record<string, string> = {
-          entity: 'Media Player Entity',
-          name: 'Name',
-          icon: 'Icon',
-          accent: 'Accent Color',
-          show_artwork: 'Show Album / Entity Artwork',
-          show_volume: 'Show Volume Slider',
-          show_sources: 'Show Source Selector',
-          secondary_info: 'Secondary Info',
-          tap_action: 'Tap Action',
-          hold_action: 'Hold Action',
-          double_tap_action: 'Double Tap Action',
-        };
-        return map[s.name] ?? s.name;
-      },
+      computeLabel: makeLabelComputer({
+        entity: 'Media Player Entity',
+        show_artwork: 'Show Artwork',
+        show_volume: 'Show Volume Slider',
+        show_sources: 'Show Source Selector',
+      }),
+      computeHelper: makeHelperComputer({
+        show_artwork: 'Displays entity_picture thumbnail while active.',
+      }),
     };
   }
 

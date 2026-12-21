@@ -20,6 +20,15 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
+import {
+  ACCENT_OPTIONS,
+  expandableSection,
+  gridRow,
+  interactionsSection,
+  makeHelperComputer,
+  makeLabelComputer,
+  SECONDARY_INFO_OPTIONS,
+} from "../utils/editor";
 
 export interface MatteApplianceCardConfig {
   type: string;
@@ -294,8 +303,10 @@ export class MatteApplianceCard extends LitElement {
   static getConfigForm() {
     return {
       schema: [
-        { name: "name", required: true, selector: { text: {} } },
-        { name: "icon", selector: { icon: {} } },
+        gridRow(
+          { name: "name", required: true, selector: { text: {} } },
+          { name: "icon", selector: { icon: {} } },
+        ),
         {
           name: "running_entity",
           selector: { entity: { domain: "binary_sensor" } },
@@ -305,67 +316,64 @@ export class MatteApplianceCard extends LitElement {
           required: true,
           selector: { entity: { domain: "sensor" } },
         },
-        { name: "phase_entity", selector: { entity: { domain: "sensor" } } },
-        {
-          name: "time_left_entity",
-          selector: { entity: { domain: "sensor" } },
-        },
-        {
-          name: "idle_text_entity",
-          selector: { entity: { domain: "sensor" } },
-        },
-        { name: "idle_prefix", selector: { text: {} } },
-        { name: "always_show_bar", selector: { boolean: {} } },
-        {
-          name: "accent",
-          selector: {
-            select: {
-              options: ["blue", "cyan", "green", "amber", "red"],
-              mode: "dropdown",
+        expandableSection("Cycle Details & Pills", "mdi:washing-machine", [
+          gridRow(
+            { name: "phase_entity", selector: { entity: { domain: "sensor" } } },
+            {
+              name: "time_left_entity",
+              selector: { entity: { domain: "sensor" } },
+            },
+          ),
+          gridRow(
+            {
+              name: "idle_text_entity",
+              selector: { entity: { domain: "sensor" } },
+            },
+            { name: "idle_prefix", selector: { text: {} } },
+          ),
+          { name: "pills", selector: { entity: { multiple: true } } },
+          { name: "always_show_bar", selector: { boolean: {} } },
+        ]),
+        expandableSection("Appearance", "mdi:palette-outline", [
+          gridRow(
+            {
+              name: "accent",
+              selector: {
+                select: {
+                  options: ACCENT_OPTIONS,
+                  mode: "dropdown",
+                },
+              },
+            },
+            { name: "auto_color", selector: { boolean: {} } },
+          ),
+          {
+            name: "secondary_info",
+            selector: {
+              select: {
+                options: SECONDARY_INFO_OPTIONS,
+                mode: "dropdown",
+              },
             },
           },
-        },
-        { name: "auto_color", selector: { boolean: {} } },
-        { name: "pills", selector: { entity: { multiple: true } } },
-        {
-          name: "secondary_info",
-          selector: {
-            select: {
-              options: [
-                { value: "state", label: "State" },
-                { value: "last-changed", label: "Last Changed" },
-                { value: "last-updated", label: "Last Updated" },
-                { value: "none", label: "None" },
-              ],
-              mode: "dropdown",
-            },
-          },
-        },
-        { name: "tap_action", selector: { ui_action: {} } },
-        { name: "hold_action", selector: { ui_action: {} } },
-        { name: "double_tap_action", selector: { ui_action: {} } },
+        ]),
+        interactionsSection(),
       ],
-      computeLabel: (s: { name: string }) => {
-        const labels: Record<string, string> = {
-          name: "Appliance Name",
-          icon: "Icon",
-          running_entity: "Running Binary Sensor",
-          progress_entity: "Progress Sensor (0–100%)",
-          phase_entity: "Phase / Cycle Sensor",
-          time_left_entity: "Remaining Time Sensor",
-          idle_text_entity: "Idle Status Sensor",
-          idle_prefix: "Idle Status Prefix",
-          always_show_bar: "Always Show Progress Bar",
-          accent: "Accent Color",
-          auto_color: "Auto Color by Thresholds",
-          pills: "Telemetry / Switch Pills",
-          secondary_info: "Secondary Info",
-          tap_action: "Tap Action",
-          hold_action: "Hold Action",
-          double_tap_action: "Double Tap Action",
-        };
-        return labels[s.name] ?? s.name;
-      },
+      computeLabel: makeLabelComputer({
+        name: "Appliance Name",
+        running_entity: "Running Sensor",
+        progress_entity: "Progress Sensor",
+        phase_entity: "Phase / Cycle Sensor",
+        time_left_entity: "Remaining Time Sensor",
+        idle_text_entity: "Idle Status Sensor",
+        idle_prefix: "Idle Status Prefix",
+        always_show_bar: "Always Show Progress Bar",
+        pills: "Telemetry / Switch Pills",
+      }),
+      computeHelper: makeHelperComputer({
+        progress_entity: "Numeric 0–100% progress sensor.",
+        always_show_bar: "Keep the progress bar visible even when idle.",
+      }),
     };
   }
 

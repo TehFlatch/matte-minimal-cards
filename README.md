@@ -1,6 +1,6 @@
 # Matte Minimal Cards
 
-A minimalist, matte-styled suite of 17 custom Lovelace cards for [Home Assistant](https://www.home-assistant.io/), built with Lit and TypeScript. Every card supports the Home Assistant visual card editor (`getConfigForm` plus a custom `matte-room-card-editor` with per-badge icon pickers), luminous glowing bars/icons/sparklines, smooth state-change animations, native Companion App haptic feedback, configurable `tap_action`/`hold_action`/`double_tap_action` with inline matte confirmations, live service loading/error feedback, dashed missing-entity placeholders, keyboard & ARIA accessibility with `tabular-nums`, `secondary_info` relative timestamps, dynamic sensor thresholds, faded `unavailable` states, read-only indicator mode on Climate & Water Heater cards, and automatic light/dark theme-adaptive active surfaces and contrast-safe accent text.
+A minimalist, matte-styled suite of 17 custom Lovelace cards for [Home Assistant](https://www.home-assistant.io/), built with Lit and TypeScript. Every card features a unified Tile-Card style Home Assistant visual editor (essential fields on top, 2-column grid pairs, collapsible icon-labeled sections, Title-Case selectors, and inline helper hints — plus a custom collapsible `matte-room-card-editor` with per-badge icon and visibility controls), luminous glowing bars/icons/sparklines, smooth state-change animations, native Companion App haptic feedback, configurable `tap_action`/`hold_action`/`double_tap_action` with inline matte confirmations, live service loading/error feedback, dashed missing-entity placeholders, keyboard & ARIA accessibility with `tabular-nums`, `secondary_info` relative timestamps, dynamic sensor thresholds, faded `unavailable` states, read-only indicator mode on Climate & Water Heater cards, and automatic light/dark theme-adaptive active surfaces and contrast-safe accent text.
 
 ## Preview
 
@@ -16,21 +16,21 @@ A minimalist, matte-styled suite of 17 custom Lovelace cards for [Home Assistant
 
 | Card Type | Name | Description |
 | :--- | :--- | :--- |
-| `custom:matte-room-card` | Matte Room Card | Minimalist room tile with sensors, aligned status pills, device-name status & badge promotion, active-only custom badges & navigation. |
-| `custom:matte-control-tile` | Matte Control Tile | Compact toggle/sensor tile with auto-thresholds & optional glowing micro-sparkline. |
-| `custom:matte-pill-bar` | Matte Pill Bar | Wrapping rows of status, sensor, person location, scene, domain-smart conditional & zero-hiding auto-count pills. |
+| `custom:matte-room-card` | Matte Room Card | Minimalist room tile with sensors, subtle background sparkline, aligned status pills, device-name status & badge promotion, active-only custom badges & navigation. |
+| `custom:matte-control-tile` | Matte Control Tile | Compact toggle/sensor tile with auto-thresholds & 3-layout gradient sparklines (`background`, `bottom`, `right`). |
+| `custom:matte-pill-bar` | Matte Pill Bar | Wrapping or scrolling rows of status, sensor, person location/avatar, scene, domain-smart conditional & expandable auto-count pills. |
 | `custom:matte-summary-bar` | Matte Summary Bar | Hairline-divided home metrics bar with dynamic threshold coloring. |
-| `custom:matte-climate-card` | Matte Climate Card | Large header temperature readout, aligned glowing slider/marker, HVAC/fan modes, presets, fan speeds & optional read-only mode. |
-| `custom:matte-water-heater-card` | Matte Water Heater Card | Dedicated boiler card with aligned glowing temperature slider/marker, power status, 2×2 switches & optional read-only mode. |
-| `custom:matte-light-card` | Matte Light Card | Dedicated light card with glowing brightness slider, Kelvin color temp & RGB swatches/picker. |
+| `custom:matte-climate-card` | Matte Climate Card | Large header temperature readout, aligned slider/marker, auto-filtered HVAC modes (incl. `dry`), optional `−`/`+` steppers, humidity, swing modes, presets, °C/°F & read-only mode. |
+| `custom:matte-water-heater-card` | Matte Water Heater Card | Dedicated boiler card with aligned temperature slider/marker, operation modes, header power toggle, optional `−`/`+` steppers, power status, 2×2 switches, °C/°F & read-only mode. |
+| `custom:matte-light-card` | Matte Light Card | Dedicated light card with auto-detected capabilities, brightness slider, Kelvin presets & color temp, RGB swatches/picker, Light Effects & `collapse_when_off`. |
 | `custom:matte-appliance-card` | Matte Appliance Card | Progress bar & status pills for Washer, Dryer, Dishwasher & UPS. |
-| `custom:matte-trend-card` | Matte 24h Trend Card | Luminous glowing dual-line sparkline with live dot legend. |
-| `custom:matte-vacuum-card` | Matte Vacuum Card | Robot vacuum controls, battery badge, area/time telemetry, collapsible map & suction/mop/shortcut pills. |
+| `custom:matte-trend-card` | Matte 24h Trend Card | Interactive dual- or single-line glowing sparkline with scrub cursor, min/max extrema & inline `6h/24h/72h/7d` timeframe switcher. |
+| `custom:matte-vacuum-card` | Matte Vacuum Card | Robot vacuum controls, battery badge, live auto-refreshing map, multi-room pick-and-clean, dock maintenance actions, compact-at-rest toggle & suction/mop/shortcut pills. |
 | `custom:matte-media-player-card` | Matte Media Player Card | Album artwork or glowing icon, playback controls, glowing volume slider with inline level & drag-only bubble, and source pills. |
 | `custom:matte-cover-card` | Matte Cover Card | Blinds, curtains, shutters & garage doors with glowing position/tilt sliders & Open/Stop/Close buttons. |
 | `custom:matte-fan-card` | Matte Fan Card | Spinning fan toggle with glowing speed slider, oscillate, direction & preset mode pills. |
 | `custom:matte-weather-card` | Matte Weather Card | Condition-tinted weather header, hairline metrics strip & daily/hourly forecast row. |
-| `custom:matte-alarm-card` | Matte Alarm Card | Alarm control panel with glowing shield status, arm modes & inline numeric PIN keypad. |
+| `custom:matte-alarm-card` | Matte Alarm Card | Alarm control panel with glowing shield status, open-sensor warning strip, live countdown bar, smart collapsible keypad & keyboard digit entry. |
 | `custom:matte-gauge-card` | Matte Gauge Card | Glowing 200° arc or horizontal bar hero sensor gauge with auto/custom thresholds. |
 | `custom:matte-attention-card` | Matte Attention Card | Auto-surfacing alert grid for low batteries, open doors, high CO₂, active hazards & unavailable entities. |
 
@@ -56,6 +56,7 @@ All cards respect `prefers-reduced-motion: reduce` for transitions and continuou
 
 ## Shared Interaction & Sensor Features
 
+- **Structured Visual Editors**: All 17 cards follow Home Assistant's Tile-Card editor pattern—essential fields up top, paired 2-column grid rows, icon-labeled collapsible sections (collapsed by default), Title-Case selectors, and concise 1-line helper hints on non-obvious options.
 - **Actions & Gestures**: All cards support `tap_action`, `hold_action` (500ms long-press / right-click), and `double_tap_action` (`more-info`, `toggle`, `navigate`, `url`, `call-service` / `perform-action`, `none`) with GUI `ui_action` pickers. Actions are **opt-in** by default—except `matte-control-tile` (controllable entities), `matte-light-card`, and `matte-fan-card`, which default `tap_action` to `toggle`, and `matte-room-card`, which defaults `tap_action` to `navigate` when `navigation_path` is set.
 - **Inline Confirmations & Service Feedback**: Actions with `confirmation` render an inline matte overlay instead of native browser dialogs; service calls show subtle pending/error feedback, and missing entities render a clean dashed placeholder.
 - **Accessibility & Touch Ergonomics**: Full keyboard navigation, `:focus-visible` rings, ARIA roles/labels, `tabular-nums` alignment for numeric readouts, `36px` slider touch targets with `touch-action: pan-y`, and `prefers-reduced-motion` support.
@@ -82,7 +83,7 @@ All cards respect `prefers-reduced-motion: reduce` for transitions and continuou
 ## Usage & Configuration
 
 ### Matte Room Card (`custom:matte-room-card`)
-Room summary tile with optional temperature/humidity sensors (vertical cards reserve metrics row height so cards with and without sensors stay aligned), configurable `icon_tap_action` icon circle, visual-only `badges` (with custom per-badge icon pickers in `matte-room-card-editor`), and tap navigation.
+Room summary tile with optional temperature/humidity sensors (vertical cards reserve metrics row height so cards with and without sensors stay aligned), optional background history sparkline, configurable `icon_tap_action` icon circle, visual-only `badges`, and tap navigation. Its custom visual editor (`matte-room-card-editor`) uses collapsible sections (`Secondary Entities`, `Sensors & Sparkline` with `sparkline_color` accent/hex picker, `Badge Behavior & Display`, and `Interactions`), exposes per-badge `show_when_inactive` toggles, and supports all 12 `status_entity` domains.
 
 ```yaml
 type: custom:matte-room-card
@@ -116,7 +117,7 @@ icon_tap_action: # Optional; no default unless configured
 | `temperature_entity` | string | — | Temperature sensor entity. |
 | `humidity_entity` | string | — | Humidity sensor entity. |
 | `status_entity` | string | — | Entity driving active state highlight, device-name status label (pulled from HA device registry, falling back to entity name), and default target for `icon_tap_action`. |
-| `badges` | list | `[]` | Visual-only mini status icon indicators (`entity_id` strings or `{ entity, icon?, show_when_inactive? }` objects; configurable via the visual editor icon pickers). |
+| `badges` | list | `[]` | Visual-only mini status icon indicators (`entity_id` strings or `{ entity, icon?, show_when_inactive? }` objects; configurable with icon and `show_when_inactive` controls in the visual editor). |
 | `include_badges_in_status` | boolean | `true` | Promote active secondary badge entities into the status pill and room icon glow (critical alerts first, then main `status_entity`, then badges in configured order; falls back to main entity's off/idle state or `Off` for badge-only cards). |
 | `active_only_badges` | boolean | `false` | Hide idle/off mini badges while keeping active/critical badges visible (use `show_when_inactive: true` on individual badge objects to keep specific badges pinned). Status promotion still inspects all configured badges. |
 | `show_sparkline` | boolean | `false` | Render a subtle edge-to-edge background history sparkline with vertical gradient fill behind the room card. |
