@@ -19,6 +19,7 @@ A minimalist, matte-styled suite of 17 custom Lovelace cards for [Home Assistant
 | `custom:matte-room-card` | Matte Room Card | Minimalist room tile with sensors, subtle background sparkline, aligned status pills, device-name status & badge promotion, active-only custom badges & navigation. |
 | `custom:matte-control-tile` | Matte Control Tile | Compact toggle/sensor tile with auto-thresholds & 3-layout gradient sparklines (`background`, `bottom`, `right`). |
 | `custom:matte-pill-bar` | Matte Pill Bar | Wrapping or scrolling rows of status, sensor, person location/avatar, scene, domain-smart conditional & expandable auto-count pills. |
+| `custom:matte-pill-badge` | Matte Pill Badge *(Badge)* | Standalone matte pill registered as a native Home Assistant **Badge** for the top Badges row (native wrapping, drag-to-reorder & Visibility tab). |
 | `custom:matte-summary-bar` | Matte Summary Bar | Hairline-divided home metrics bar with dynamic threshold coloring. |
 | `custom:matte-climate-card` | Matte Climate Card | Large header temperature readout, aligned slider/marker, auto-filtered HVAC modes (incl. `dry`), optional `−`/`+` steppers, humidity, swing modes, presets, °C/°F & read-only mode. |
 | `custom:matte-water-heater-card` | Matte Water Heater Card | Dedicated boiler card with aligned temperature slider/marker, operation modes, header power toggle, optional `−`/`+` steppers, power status, 2×2 switches, °C/°F & read-only mode. |
@@ -208,6 +209,27 @@ empty_text: All clear
 | `hide_when_empty` | boolean | `true` | Collapse the bar to zero height when no pills are visible. When `false`, displays a single calm matte pill. |
 | `empty_text` | string | `All clear` | Text shown when `hide_when_empty` is `false` and 0 pills are visible. |
 | `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional gesture actions on pills (opt-in; custom `count_pills` can override `tap_action` per pill; count pills expand their inline drawer when no `tap_action` overrides them). |
+
+### Matte Pill Badge (`custom:matte-pill-badge`)
+Standalone single-entity matte pill registered as a native Home Assistant **Custom Badge** (`window.customBadges`) for the dashboard header **Badges** row. Each badge hugs its text width, wraps natively, supports drag-to-reorder and Home Assistant's built-in **Visibility** tab, and shares the same smart domain/person formatting as `matte-pill-bar`.
+
+```yaml
+type: custom:matte-pill-badge
+entity: person.member_1
+highlight_when_active: false
+show_entity_picture: false
+```
+
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `entity` | string | Required | Entity displayed in the badge (person, sensor, lock, climate, binary sensor, scene, etc.). |
+| `name` | string | Entity friendly name | Optional display label override. |
+| `icon` | string | Auto by domain / zone | Optional icon override (people default to their current Home Assistant zone/area icon). |
+| `color` | string | Auto | Optional accent name (`amber`, `blue`, `cyan`, `green`, `red`) or custom hex color for icon and active highlight. |
+| `highlight_when_active` | boolean | `false` | Adds a tinted border and subtle glow while the entity is active. |
+| `show_entity_picture` | boolean | `false` | Displays circular `entity_picture` avatar with status dot on `person.*` entities. |
+| `tap_action` | action | `more-info` | Tap gesture action (defaults to `more-info`; set `{ action: none }` to disable). |
+| `hold_action` / `double_tap_action` | action | `none` | Optional hold and double-tap gesture actions. |
 
 ### Matte Summary Bar (`custom:matte-summary-bar`)
 4-column hairline-divided metrics strip for key home values.

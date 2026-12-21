@@ -142,7 +142,7 @@ const ACTIVE_SENSOR_STATES = new Set([
   'detected',
 ]);
 
-function formatPersonLocation(state: string): string {
+export function formatPersonLocation(state: string): string {
   const s = state.trim();
   if (!s) return 'Unknown';
   const lower = s.toLowerCase();
@@ -153,7 +153,7 @@ function formatPersonLocation(state: string): string {
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
-function isEntityActive(e: HassEntity): boolean {
+export function isEntityActive(e: HassEntity): boolean {
   const s = String(e.state ?? '').trim().toLowerCase();
   if (!s || s === 'unavailable' || s === 'unknown') return false;
   const domain = e.entity_id.split('.')[0];
@@ -195,7 +195,7 @@ function isEntityActive(e: HassEntity): boolean {
   }
 }
 
-function resolveColorHex(color?: string, fallback = ACCENTS.blue.hex): string {
+export function resolveColorHex(color?: string, fallback = ACCENTS.blue.hex): string {
   if (color) {
     const key = color.trim().toLowerCase();
     if (key in ACCENTS) return ACCENTS[key].hex;
@@ -204,7 +204,7 @@ function resolveColorHex(color?: string, fallback = ACCENTS.blue.hex): string {
   return fallback;
 }
 
-function resolvePillAccent(e: HassEntity): string {
+export function resolvePillAccent(e: HassEntity): string {
   const domain = e.entity_id.split('.')[0];
   const s = String(e.state ?? '').trim().toLowerCase();
   const dc = String(e.attributes?.device_class ?? '').toLowerCase();
@@ -258,12 +258,12 @@ function resolvePillAccent(e: HassEntity): string {
   return ACCENTS.blue.hex;
 }
 
-function highlightedPillStyle(hex: string): string {
+export function highlightedPillStyle(hex: string): string {
   const rgb = parseRgb(hex, [96, 165, 250]);
   return `background:color-mix(in srgb, ${hex} 16%, var(--mm-bg));border-color:${rgba(rgb, 0.48)};box-shadow:0 0 12px ${rgba(rgb, 0.22)};`;
 }
 
-function getBinarySensorIcon(dc: string): string {
+export function getBinarySensorIcon(dc: string): string {
   switch (dc) {
     case 'door':
       return 'mdi:door-open';
@@ -296,6 +296,61 @@ function getBinarySensorIcon(dc: string): string {
     default:
       return 'mdi:circle-medium';
   }
+}
+
+export function resolvePersonLocationIcon(
+  hass: HomeAssistant | undefined,
+  state: string,
+): string {
+  const raw = String(state ?? '').trim();
+  const lower = raw.toLowerCase();
+  const slug = lower.replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+
+  if (!raw || lower === 'unknown' || lower === 'unavailable') {
+    return 'mdi:map-marker-question-outline';
+  }
+  if (lower === 'home') {
+    const homeIcon = hass?.states?.['zone.home']?.attributes?.icon;
+    return typeof homeIcon === 'string' && homeIcon.trim() ? homeIcon.trim() : 'mdi:home';
+  }
+  if (lower === 'not_home') {
+    return 'mdi:home-export-outline';
+  }
+
+  const states = hass?.states;
+  if (states) {
+    const directZone = slug ? states[`zone.${slug}`] : undefined;
+    if (typeof directZone?.attributes?.icon === 'string' && directZone.attributes.icon.trim()) {
+      return directZone.attributes.icon.trim();
+    }
+    for (const z of Object.values(states)) {
+      if (!z?.entity_id?.startsWith('zone.')) continue;
+      const zoneSlug = z.entity_id.slice(5).toLowerCase();
+      const zoneName = String(z.attributes?.friendly_name || '').trim().toLowerCase();
+      if (zoneName === lower || zoneSlug === lower || (slug && zoneSlug === slug)) {
+        const zIcon = z.attributes?.icon;
+        if (typeof zIcon === 'string' && zIcon.trim()) return zIcon.trim();
+      }
+    }
+  }
+
+  const areas = hass?.areas;
+  if (areas) {
+    const directArea = areas[raw] ?? (slug ? areas[slug] : undefined);
+    if (typeof directArea?.icon === 'string' && directArea.icon.trim()) {
+      return directArea.icon.trim();
+    }
+    for (const a of Object.values(areas)) {
+      if (!a) continue;
+      const areaId = String(a.area_id || '').toLowerCase();
+      const areaName = String(a.name || '').trim().toLowerCase();
+      if (areaName === lower || areaId === lower || (slug && areaId === slug)) {
+        if (typeof a.icon === 'string' && a.icon.trim()) return a.icon.trim();
+      }
+    }
+  }
+
+  return 'mdi:map-marker';
 }
 
 interface CountPresetDef {
@@ -705,57 +760,7 @@ export class MattePillBar extends LitElement {
   }
 
   private _resolvePersonLocationIcon(state: string): string {
-    const raw = String(state ?? '').trim();
-    const lower = raw.toLowerCase();
-    const slug = lower.replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-
-    if (!raw || lower === 'unknown' || lower === 'unavailable') {
-      return 'mdi:map-marker-question-outline';
-    }
-    if (lower === 'home') {
-      const homeIcon = this.hass?.states?.['zone.home']?.attributes?.icon;
-      return typeof homeIcon === 'string' && homeIcon.trim() ? homeIcon.trim() : 'mdi:home';
-    }
-    if (lower === 'not_home') {
-      return 'mdi:home-export-outline';
-    }
-
-    // 1. Match Home Assistant zone.* entity
-    const states = this.hass?.states;
-    if (states) {
-      const directZone = slug ? states[`zone.${slug}`] : undefined;
-      if (typeof directZone?.attributes?.icon === 'string' && directZone.attributes.icon.trim()) {
-        return directZone.attributes.icon.trim();
-      }
-      for (const z of Object.values(states)) {
-        if (!z?.entity_id?.startsWith('zone.')) continue;
-        const zoneSlug = z.entity_id.slice(5).toLowerCase();
-        const zoneName = String(z.attributes?.friendly_name || '').trim().toLowerCase();
-        if (zoneName === lower || zoneSlug === lower || (slug && zoneSlug === slug)) {
-          const zIcon = z.attributes?.icon;
-          if (typeof zIcon === 'string' && zIcon.trim()) return zIcon.trim();
-        }
-      }
-    }
-
-    // 2. Match Home Assistant area registry entry
-    const areas = this.hass?.areas;
-    if (areas) {
-      const directArea = areas[raw] ?? (slug ? areas[slug] : undefined);
-      if (typeof directArea?.icon === 'string' && directArea.icon.trim()) {
-        return directArea.icon.trim();
-      }
-      for (const a of Object.values(areas)) {
-        if (!a) continue;
-        const areaId = String(a.area_id || '').toLowerCase();
-        const areaName = String(a.name || '').trim().toLowerCase();
-        if (areaName === lower || areaId === lower || (slug && areaId === slug)) {
-          if (typeof a.icon === 'string' && a.icon.trim()) return a.icon.trim();
-        }
-      }
-    }
-
-    return 'mdi:map-marker';
+    return resolvePersonLocationIcon(this.hass, state);
   }
 
   private _describe(e: HassEntity): { icon: string; color: string; text: string; sub?: string } {

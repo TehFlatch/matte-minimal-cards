@@ -1,6 +1,7 @@
 import './cards/room-card';
 import './cards/control-tile';
 import './cards/pill-bar';
+import './cards/pill-badge';
 import './cards/summary-bar';
 import './cards/climate-card';
 import './cards/water-heater-card';
@@ -19,6 +20,12 @@ import './cards/attention-card';
 declare global {
   interface Window {
     customCards?: Array<{
+      type: string;
+      name: string;
+      description: string;
+      preview?: boolean;
+    }>;
+    customBadges?: Array<{
       type: string;
       name: string;
       description: string;
@@ -47,3 +54,11 @@ window.customCards.push(
   { type: 'matte-gauge-card', name: 'Matte Gauge Card', description: 'Glowing arc or bar hero sensor gauge with auto/custom severity thresholds.', preview: true },
   { type: 'matte-attention-card', name: 'Matte Attention Card', description: 'Auto-surfacing alert grid for low batteries, open doors, high CO₂ & unavailable entities.', preview: true },
 );
+
+window.customBadges = window.customBadges || [];
+window.customBadges.push({
+  type: 'matte-pill-badge',
+  name: 'Matte Pill Badge',
+  description: 'Standalone matte pill badge for Home Assistant dashboard header badges.',
+  preview: true,
+});
