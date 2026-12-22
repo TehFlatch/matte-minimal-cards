@@ -46,6 +46,9 @@ export interface HassEntityRegistryDisplayEntry {
   device_id?: string | null;
   name?: string | null;
   area_id?: string | null;
+  entity_category?: 'config' | 'diagnostic' | null;
+  hidden?: boolean | null;
+  disabled?: boolean | null;
 }
 
 export interface HassDeviceRegistryEntry {

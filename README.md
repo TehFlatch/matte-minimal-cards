@@ -132,14 +132,25 @@ In any card or badge editor, click **Show Code Editor** to paste one of the YAML
 | ![Matte Room Card vertical (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/room-vertical-active-dark.png) | ![Matte Room Card vertical (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/room-vertical-active-light.png) |
 | ![Matte Room Card horizontal (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/room-horizontal-dark.png) | ![Matte Room Card horizontal (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/room-horizontal-light.png) |
 
-Room summary tile with optional temperature/humidity sensors, a subtle edge-to-edge background sparkline, aligned status pills, visual-only mini badges, and dashboard navigation.
+Room summary tile with native Home Assistant `area_id` auto-discovery, optional temperature/humidity sensors, a subtle edge-to-edge background sparkline, aligned status pills, visual-only mini badges, and dashboard navigation.
 
 **Setup & Usage**
-- **Setup**: Enter a room `name`, `icon`, `layout` (`vertical` or `horizontal`), and optional `navigation_path`. Pick `status_entity`, `temperature_entity`/`humidity_entity`, and sparkline settings inside **Sensors & Sparkline**, manage mini status badges and promotion behavior under **Badge Behavior & Display**, and configure tap/icon actions under **Interactions**.
+- **Setup**: Pick an `area_id` to auto-discover the room `name`, `icon`, temperature/humidity sensors, sparkline source, and active room badges — or configure `name`, `icon`, `status_entity`, sensors, and `badges` manually. Adjust `layout` (`vertical` or `horizontal`), optional `navigation_path`, **Sensors & Sparkline**, **Badge Behavior & Display** (including `exclude_entities`), and **Interactions**.
 - **How to use**: Tap anywhere on the card to trigger `tap_action` (defaults to navigating to `navigation_path` when set). Configure `icon_tap_action` (for example, `toggle`) to control the room's primary light or device directly from the icon circle without navigating away.
-- **Tips**: Vertical cards reserve metrics-row height automatically so rooms with and without sensors stay aligned in a grid. Enable `active_only_badges: true` to hide idle mini badges, and pin individual must-see badges (like a door lock) with `show_when_inactive: true`.
+- **Tips**: With `area_id` set, auto-discovered badges hide idle devices by default (`active_only_badges` defaults to `true`) while manual `badges` keep the existing `false` default. Vertical cards reserve metrics-row height automatically so rooms with and without sensors stay aligned in a grid. Pin individual must-see badges (like a door lock) with `show_when_inactive: true`.
 
 ```yaml
+# Zero-config using Home Assistant area_id auto-discovery
+type: custom:matte-room-card
+area_id: kitchen
+navigation_path: /lovelace/kitchen
+show_sparkline: true
+exclude_entities:
+  - light.kitchen_cabinet_debug
+```
+
+```yaml
+# Manual configuration
 type: custom:matte-room-card
 name: Living Room
 icon: mdi:sofa
@@ -167,16 +178,18 @@ icon_tap_action:
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `name` | string | Required | Room title. |
-| `icon` | string | `mdi:home` | Room icon (tapping icon triggers `icon_tap_action` when configured). |
+| `area_id` | string | — | Home Assistant area ID for auto-discovering `name`, `icon`, temperature/humidity sensors (direct or device-inherited, excluding `diagnostic`/`config`/hidden/disabled entries), sparkline sensor, and room device badges. |
+| `name` | string | Area name (if `area_id` set) | Room title. Required unless `area_id` is configured. |
+| `icon` | string | Area icon or `mdi:home` | Room icon (tapping icon triggers `icon_tap_action` when configured). |
 | `layout` | string | `vertical` | `vertical` or `horizontal`. |
 | `navigation_path` | string | — | Dashboard path opened on card tap (sets default `tap_action` to `navigate`). |
-| `temperature_entity` | string | — | Temperature sensor entity. |
-| `humidity_entity` | string | — | Humidity sensor entity. |
+| `temperature_entity` | string | Auto (with `area_id`) | Temperature sensor entity override. |
+| `humidity_entity` | string | Auto (with `area_id`) | Humidity sensor entity override. |
 | `status_entity` | string | — | Entity driving active highlight, device-name status label (from HA device registry, falling back to entity name), and default target for `icon_tap_action`. |
-| `badges` | list | `[]` | Visual-only mini status icon indicators (`entity_id` strings or `{ entity, icon?, show_when_inactive? }` objects). |
+| `badges` | list | Auto (with `area_id`) | Visual-only mini status icon indicators (`entity_id` strings or `{ entity, icon?, show_when_inactive? }` objects). |
+| `exclude_entities` | list | `[]` | Entity IDs excluded from `area_id` auto-discovery. |
 | `include_badges_in_status` | boolean | `true` | Promote active secondary badge entities into the status pill and room icon glow (critical alerts first, then `status_entity`, then badges in configured order). |
-| `active_only_badges` | boolean | `false` | Hide idle/off mini badges while keeping active/critical badges visible (status promotion still inspects all configured badges). |
+| `active_only_badges` | boolean | `true` (auto) / `false` (manual) | Hide idle/off mini badges while keeping active/critical badges visible (status promotion still inspects all badges). Defaults to `true` for auto-discovered `area_id` badges. |
 | `show_sparkline` | boolean | `false` | Render a subtle edge-to-edge background history sparkline behind the room card. |
 | `sparkline_entity` | string | `temperature_entity` or `humidity_entity` | Optional numeric sensor override for the background sparkline. |
 | `sparkline_hours` | number | `12` | Sparkline history lookback window (`1`–`72`). |

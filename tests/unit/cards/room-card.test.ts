@@ -73,6 +73,152 @@ describe('matte-room-card', () => {
     expect(card?.classList.contains('unavailable')).toBe(true);
   });
 
+  it('auto-discovers room metadata, sensors, sparkline, and active badges from area_id', async () => {
+    const hass = createMockHass({
+      areas: {
+        kitchen: { area_id: 'kitchen', name: 'Kitchen', icon: 'mdi:silverware-fork-knife' },
+      },
+      devices: {
+        dev_kitchen_env: { id: 'dev_kitchen_env', name: 'Kitchen Sensor', area_id: 'kitchen' },
+        dev_kitchen_light: { id: 'dev_kitchen_light', name: 'Island', area_id: 'kitchen' },
+      },
+      entities: {
+        'sensor.kitchen_temp': { entity_id: 'sensor.kitchen_temp', area_id: 'kitchen' },
+        'sensor.kitchen_temp_diag': {
+          entity_id: 'sensor.kitchen_temp_diag',
+          area_id: 'kitchen',
+          entity_category: 'diagnostic',
+        },
+        'sensor.kitchen_temp_hidden': {
+          entity_id: 'sensor.kitchen_temp_hidden',
+          area_id: 'kitchen',
+          hidden: true,
+        },
+        'sensor.kitchen_hum': {
+          entity_id: 'sensor.kitchen_hum',
+          device_id: 'dev_kitchen_env',
+        },
+        'sensor.kitchen_hum_excluded': {
+          entity_id: 'sensor.kitchen_hum_excluded',
+          area_id: 'kitchen',
+        },
+        'light.kitchen_island': {
+          entity_id: 'light.kitchen_island',
+          device_id: 'dev_kitchen_light',
+        },
+        'fan.kitchen_hood': {
+          entity_id: 'fan.kitchen_hood',
+          area_id: 'kitchen',
+        },
+        'binary_sensor.kitchen_leak': {
+          entity_id: 'binary_sensor.kitchen_leak',
+          area_id: 'kitchen',
+        },
+        'light.kitchen_excluded': {
+          entity_id: 'light.kitchen_excluded',
+          area_id: 'kitchen',
+        },
+      },
+      states: {
+        'sensor.kitchen_temp': {
+          entity_id: 'sensor.kitchen_temp',
+          state: '21.3',
+          attributes: { device_class: 'temperature', unit_of_measurement: '°C' },
+        },
+        'sensor.kitchen_temp_diag': {
+          entity_id: 'sensor.kitchen_temp_diag',
+          state: '99.9',
+          attributes: { device_class: 'temperature', unit_of_measurement: '°C' },
+        },
+        'sensor.kitchen_temp_hidden': {
+          entity_id: 'sensor.kitchen_temp_hidden',
+          state: '88.8',
+          attributes: { device_class: 'temperature', unit_of_measurement: '°C' },
+        },
+        'sensor.kitchen_hum': {
+          entity_id: 'sensor.kitchen_hum',
+          state: '52',
+          attributes: { device_class: 'humidity', unit_of_measurement: '%' },
+        },
+        'sensor.kitchen_hum_excluded': {
+          entity_id: 'sensor.kitchen_hum_excluded',
+          state: '10',
+          attributes: { device_class: 'humidity', unit_of_measurement: '%' },
+        },
+        'light.kitchen_island': {
+          entity_id: 'light.kitchen_island',
+          state: 'on',
+          attributes: { friendly_name: 'Island Light' },
+        },
+        'fan.kitchen_hood': {
+          entity_id: 'fan.kitchen_hood',
+          state: 'off',
+          attributes: { friendly_name: 'Range Hood' },
+        },
+        'binary_sensor.kitchen_leak': {
+          entity_id: 'binary_sensor.kitchen_leak',
+          state: 'on',
+          attributes: { friendly_name: 'Sink Leak', device_class: 'moisture' },
+        },
+        'light.kitchen_excluded': {
+          entity_id: 'light.kitchen_excluded',
+          state: 'on',
+          attributes: { friendly_name: 'Cabinet Debug' },
+        },
+      },
+    });
+
+    const el = await mountCard(
+      'matte-room-card',
+      {
+        type: 'custom:matte-room-card',
+        area_id: 'kitchen',
+        show_sparkline: true,
+        exclude_entities: ['sensor.kitchen_hum_excluded', 'light.kitchen_excluded'],
+      },
+      hass,
+    );
+
+    expect(el.shadowRoot!.querySelector('.name')?.textContent).toBe('Kitchen');
+    expect((el.shadowRoot!.querySelector('.icon-circle ha-icon') as any)?.icon).toBe(
+      'mdi:silverware-fork-knife',
+    );
+    expect(el.shadowRoot!.querySelector('.metrics')?.textContent).toContain('21.3°C');
+    expect(el.shadowRoot!.querySelector('.metrics')?.textContent).toContain('52%');
+    // Critical moisture sensor promoted over active light
+    expect(el.shadowRoot!.querySelector('.badge')?.textContent?.trim()).toBe(
+      'Sink Leak: Moisture',
+    );
+    // Default active-only badges for area auto-discovery: leak + island (excludes hood & excluded light)
+    expect(el.shadowRoot!.querySelectorAll('.mini-badge').length).toBe(2);
+    // Sparkline fetched automatically for discovered temperature sensor
+    const sparkCall = hass.wsCalls.find((c) => c.type === 'history/history_during_period');
+    expect(sparkCall?.entity_ids).toEqual(['sensor.kitchen_temp']);
+
+    // Manual active_only_badges: false shows idle hood too
+    el.setConfig({
+      type: 'custom:matte-room-card',
+      area_id: 'kitchen',
+      active_only_badges: false,
+      exclude_entities: ['sensor.kitchen_hum_excluded', 'light.kitchen_excluded'],
+    });
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelectorAll('.mini-badge').length).toBe(3);
+
+    // Explicit name/icon override auto-discovered metadata
+    el.setConfig({
+      type: 'custom:matte-room-card',
+      area_id: 'kitchen',
+      name: 'Chef Kitchen',
+      icon: 'mdi:chef-hat',
+    });
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('.name')?.textContent).toBe('Chef Kitchen');
+    expect((el.shadowRoot!.querySelector('.icon-circle ha-icon') as any)?.icon).toBe(
+      'mdi:chef-hat',
+    );
+  });
+
   it('registers and configures matte-room-card-editor', async () => {
     const editor = document.createElement('matte-room-card-editor') as any;
     editor.setConfig({ type: 'custom:matte-room-card', name: 'Office' });

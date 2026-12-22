@@ -101,6 +101,40 @@ export const VISUAL_SCENARIOS: CardVisualScenario[] = [
       'light.garage': { entity_id: 'light.garage', state: 'unavailable', attributes: {} },
     },
   },
+  {
+    card: 'room',
+    id: 'area-auto',
+    label: 'Area auto-discovery with active badges and sparkline',
+    tag: 'matte-room-card',
+    width: 240,
+    now: FIXED_NOW,
+    config: {
+      type: 'custom:matte-room-card',
+      area_id: 'kitchen',
+      show_sparkline: true,
+    },
+    areas: {
+      kitchen: { area_id: 'kitchen', name: 'Kitchen', icon: 'mdi:coffee' },
+    },
+    devices: {
+      dev_kitchen_env: { id: 'dev_kitchen_env', name: 'Kitchen Env', area_id: 'kitchen' },
+      dev_kitchen_island: { id: 'dev_kitchen_island', name: 'Island', area_id: 'kitchen' },
+    },
+    entities: {
+      'sensor.kitchen_temp': { entity_id: 'sensor.kitchen_temp', area_id: 'kitchen' },
+      'sensor.kitchen_hum': { entity_id: 'sensor.kitchen_hum', device_id: 'dev_kitchen_env' },
+      'light.kitchen_island': { entity_id: 'light.kitchen_island', device_id: 'dev_kitchen_island' },
+      'binary_sensor.kitchen_window': { entity_id: 'binary_sensor.kitchen_window', area_id: 'kitchen' },
+      'fan.kitchen_hood': { entity_id: 'fan.kitchen_hood', area_id: 'kitchen' },
+    },
+    states: {
+      'sensor.kitchen_temp': { entity_id: 'sensor.kitchen_temp', state: '21.3', attributes: { device_class: 'temperature', unit_of_measurement: '°C' } },
+      'sensor.kitchen_hum': { entity_id: 'sensor.kitchen_hum', state: '52', attributes: { device_class: 'humidity', unit_of_measurement: '%' } },
+      'light.kitchen_island': { entity_id: 'light.kitchen_island', state: 'on', attributes: { friendly_name: 'Island Lights' } },
+      'binary_sensor.kitchen_window': { entity_id: 'binary_sensor.kitchen_window', state: 'on', attributes: { friendly_name: 'Window', device_class: 'window', icon: 'mdi:window-open-variant' } },
+      'fan.kitchen_hood': { entity_id: 'fan.kitchen_hood', state: 'off', attributes: { friendly_name: 'Hood' } },
+    },
+  },
 
   // 2. matte-control-tile
   {

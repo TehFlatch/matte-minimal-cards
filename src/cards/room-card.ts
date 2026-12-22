@@ -41,7 +41,8 @@ export type RoomBadgeEntry = string | RoomBadgeConfig;
 
 export interface MatteRoomCardConfig {
   type: string;
-  name: string;
+  name?: string;
+  area_id?: string;
   icon?: string;
   layout?: 'vertical' | 'horizontal';
   navigation_path?: string;
@@ -49,6 +50,7 @@ export interface MatteRoomCardConfig {
   humidity_entity?: string;
   status_entity?: string;
   badges?: RoomBadgeEntry[];
+  exclude_entities?: string[];
   include_badges_in_status?: boolean;
   active_only_badges?: boolean;
   show_sparkline?: boolean;
@@ -60,6 +62,17 @@ export interface MatteRoomCardConfig {
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
   double_tap_action?: ActionConfig;
+}
+
+interface ResolvedRoomContext {
+  areaId: string;
+  name: string;
+  icon: string;
+  temperatureEntity?: string;
+  humidityEntity?: string;
+  statusEntity?: string;
+  badges: RoomBadgeConfig[];
+  autoBadges: boolean;
 }
 
 function normalizeBadge(entry: RoomBadgeEntry): RoomBadgeConfig | null {
@@ -113,6 +126,54 @@ const MOTION_BINARY_CLASSES = new Set([
   'occupancy',
   'presence',
 ]);
+
+const AUTO_BADGE_DOMAINS = new Set([
+  'light',
+  'climate',
+  'fan',
+  'media_player',
+  'lock',
+  'cover',
+  'water_heater',
+  'vacuum',
+  'alarm_control_panel',
+]);
+
+function isAutoBadgeCandidate(entityId: string, entity: HassEntity): boolean {
+  const domain = entityId.split('.')[0];
+  if (AUTO_BADGE_DOMAINS.has(domain)) return true;
+  if (domain === 'binary_sensor') {
+    const dc = String(entity.attributes?.device_class || '').toLowerCase();
+    return (
+      HAZARD_BINARY_CLASSES.has(dc) ||
+      OPENING_BINARY_CLASSES.has(dc) ||
+      MOTION_BINARY_CLASSES.has(dc) ||
+      dc === 'running'
+    );
+  }
+  return false;
+}
+
+function getAutoBadgeRank(entityId: string, entity: HassEntity): number {
+  const domain = entityId.split('.')[0];
+  if (domain === 'lock' || domain === 'alarm_control_panel') return 0;
+  if (domain === 'binary_sensor') {
+    const dc = String(entity.attributes?.device_class || '').toLowerCase();
+    if (HAZARD_BINARY_CLASSES.has(dc)) return 0;
+    return 4;
+  }
+  if (domain === 'climate' || domain === 'water_heater') return 1;
+  if (domain === 'light') return 2;
+  return 3;
+}
+
+function isAvailableNumeric(entity: HassEntity | undefined): boolean {
+  if (!entity) return false;
+  if (entity.state === '' || entity.state === 'unavailable' || entity.state === 'unknown') {
+    return false;
+  }
+  return !Number.isNaN(Number(entity.state));
+}
 
 interface EntityStatusVisual {
   entityId?: string;
@@ -179,6 +240,7 @@ export class MatteRoomCard extends LitElement {
 
   private _relativeTimer: number | null = null;
   private _lastSparkFetch = 0;
+  private _lastSparkEntityId?: string;
   private _feedback = new ServiceFeedbackController(this);
 
   constructor() {
@@ -521,15 +583,114 @@ export class MatteRoomCard extends LitElement {
     }
   }
 
-  private _resolveSparkEntityId(cfg?: MatteRoomCardConfig): string | undefined {
+  private _resolveAreaData(cfg?: MatteRoomCardConfig): ResolvedRoomContext {
+    const c = cfg ?? this._config;
+    const areaId = c?.area_id?.trim() || '';
+    const area = areaId && this.hass ? this.hass.areas?.[areaId] : undefined;
+    const name = c?.name?.trim() || area?.name || areaId || '';
+    const icon = c?.icon?.trim() || area?.icon?.trim() || 'mdi:home';
+    const statusEntity = c?.status_entity?.trim() || undefined;
+
+    const configuredBadges = (c?.badges ?? [])
+      .map(normalizeBadge)
+      .filter((b): b is RoomBadgeConfig => Boolean(b));
+
+    let temperatureEntity = c?.temperature_entity?.trim() || undefined;
+    let humidityEntity = c?.humidity_entity?.trim() || undefined;
+    let badges = configuredBadges;
+    let autoBadges = false;
+
+    if (areaId && this.hass) {
+      const excludeSet = new Set(
+        (c?.exclude_entities ?? [])
+          .map((e) => (typeof e === 'string' ? e.trim() : ''))
+          .filter(Boolean),
+      );
+      const areaEntities: Array<{ id: string; state: HassEntity }> = [];
+      for (const reg of Object.values(this.hass.entities ?? {})) {
+        if (!reg?.entity_id) continue;
+        if (excludeSet.has(reg.entity_id)) continue;
+        if (reg.hidden || reg.disabled) continue;
+        if (reg.entity_category === 'diagnostic' || reg.entity_category === 'config') continue;
+        const resolvedArea =
+          reg.area_id || (reg.device_id ? this.hass.devices?.[reg.device_id]?.area_id : null);
+        if (resolvedArea !== areaId) continue;
+        const state = this.hass.states[reg.entity_id];
+        if (!state) continue;
+        areaEntities.push({ id: reg.entity_id, state });
+      }
+
+      const pickSensor = (deviceClass: string): string | undefined => {
+        const matches = areaEntities.filter(
+          (item) =>
+            item.id.startsWith('sensor.') &&
+            String(item.state.attributes?.device_class || '').toLowerCase() === deviceClass,
+        );
+        if (matches.length === 0) return undefined;
+        matches.sort((a, b) => {
+          const aOk = isAvailableNumeric(a.state) ? 0 : 1;
+          const bOk = isAvailableNumeric(b.state) ? 0 : 1;
+          return aOk - bOk || a.id.localeCompare(b.id);
+        });
+        return matches[0].id;
+      };
+
+      if (!temperatureEntity) {
+        temperatureEntity = pickSensor('temperature');
+      }
+      if (!humidityEntity) {
+        humidityEntity = pickSensor('humidity');
+      }
+      if (configuredBadges.length === 0) {
+        autoBadges = true;
+        badges = areaEntities
+          .filter((item) => item.id !== statusEntity && isAutoBadgeCandidate(item.id, item.state))
+          .sort(
+            (a, b) =>
+              getAutoBadgeRank(a.id, a.state) - getAutoBadgeRank(b.id, b.state) ||
+              a.id.localeCompare(b.id),
+          )
+          .map((item) => ({ entity: item.id }));
+      }
+    }
+
+    return {
+      areaId,
+      name,
+      icon,
+      temperatureEntity,
+      humidityEntity,
+      statusEntity,
+      badges,
+      autoBadges,
+    };
+  }
+
+  private _resolveSparkEntityId(
+    cfg?: MatteRoomCardConfig,
+    ctx?: ResolvedRoomContext,
+  ): string | undefined {
     const c = cfg ?? this._config;
     if (!c) return undefined;
-    return c.sparkline_entity?.trim() || c.temperature_entity || c.humidity_entity;
+    const explicit = c.sparkline_entity?.trim();
+    if (explicit) return explicit;
+    if (ctx) return ctx.temperatureEntity || ctx.humidityEntity;
+    if (c.temperature_entity || c.humidity_entity) {
+      return c.temperature_entity || c.humidity_entity;
+    }
+    if (this.hass && c.area_id?.trim()) {
+      const resolved = this._resolveAreaData(c);
+      return resolved.temperatureEntity || resolved.humidityEntity;
+    }
+    return undefined;
   }
 
   setConfig(config: MatteRoomCardConfig) {
-    if (!config.name) throw new Error('You need to define a room name');
+    if (!config.name?.trim() && !config.area_id?.trim()) {
+      throw new Error('You need to define a room name or area_id');
+    }
     const prevId = this._resolveSparkEntityId(this._config);
+    const prevArea = this._config?.area_id?.trim() || '';
     const prevHours = this._config?.sparkline_hours ?? 12;
     const prevShow = Boolean(this._config?.show_sparkline);
     this._config = {
@@ -539,10 +700,17 @@ export class MatteRoomCard extends LitElement {
       ...config,
     };
     const nextId = this._resolveSparkEntityId(this._config);
+    const nextArea = this._config.area_id?.trim() || '';
     const nextHours = this._config.sparkline_hours ?? 12;
     const nextShow = Boolean(this._config.show_sparkline);
-    if (prevId !== nextId || prevHours !== nextHours || (!prevShow && nextShow)) {
+    if (
+      prevId !== nextId ||
+      prevArea !== nextArea ||
+      prevHours !== nextHours ||
+      (!prevShow && nextShow)
+    ) {
       this._lastSparkFetch = 0;
+      this._lastSparkEntityId = nextId;
       this._sparkPoints = [];
     }
     this._syncRelativeTimer();
@@ -552,6 +720,11 @@ export class MatteRoomCard extends LitElement {
     if (!this.hass || !this._config?.show_sparkline) return;
     const id = this._resolveSparkEntityId();
     if (!id) return;
+    if (this._lastSparkEntityId !== id) {
+      this._lastSparkEntityId = id;
+      this._lastSparkFetch = 0;
+      this._sparkPoints = [];
+    }
     const entity = this.hass.states[id];
     const isUnavailable =
       !entity || entity.state === 'unavailable' || entity.state === 'unknown';
@@ -713,10 +886,8 @@ export class MatteRoomCard extends LitElement {
     );
   }
 
-  private _renderBadges() {
-    const badges = (this._config.badges ?? [])
-      .map(normalizeBadge)
-      .filter((b): b is RoomBadgeConfig => Boolean(b));
+  private _renderBadges(ctx: ResolvedRoomContext) {
+    const badges = ctx.badges;
     if (badges.length === 0) return '';
 
     const evaluated = badges.map((badge) => {
@@ -728,10 +899,14 @@ export class MatteRoomCard extends LitElement {
       return { badge, ent, s, visual, isUnavailable, isActive };
     });
 
-    const visible =
-      this._config.active_only_badges === true
-        ? evaluated.filter((item) => item.isActive || item.badge.show_when_inactive === true)
-        : evaluated;
+    const activeOnly =
+      this._config.active_only_badges !== undefined
+        ? this._config.active_only_badges === true
+        : ctx.autoBadges;
+
+    const visible = activeOnly
+      ? evaluated.filter((item) => item.isActive || item.badge.show_when_inactive === true)
+      : evaluated;
 
     if (visible.length === 0) return '';
 
@@ -894,7 +1069,7 @@ export class MatteRoomCard extends LitElement {
     return idle(fmt(cap));
   }
 
-  private _getStatusVisual(): EntityStatusVisual {
+  private _getStatusVisual(ctx: ResolvedRoomContext): EntityStatusVisual {
     const empty: EntityStatusVisual = {
       entityId: undefined,
       label: '',
@@ -906,18 +1081,14 @@ export class MatteRoomCard extends LitElement {
       unavailable: false,
     };
 
-    const mainId = this._config.status_entity;
+    const mainId = ctx.statusEntity;
     const mainStatus = mainId ? this._describeEntityStatus(mainId) : null;
 
     if (this._config.include_badges_in_status === false) {
       return mainStatus ?? empty;
     }
 
-    const badgeIds = (this._config.badges ?? [])
-      .map(normalizeBadge)
-      .filter((b): b is RoomBadgeConfig => Boolean(b))
-      .map((b) => b.entity)
-      .filter((id) => id !== mainId);
+    const badgeIds = ctx.badges.map((b) => b.entity).filter((id) => id !== mainId);
 
     const badgeStatuses = badgeIds
       .map((id) => this._describeEntityStatus(id))
@@ -954,13 +1125,20 @@ export class MatteRoomCard extends LitElement {
     return empty;
   }
 
-  private _getMetricsText(): string {
+  private _getMetricsText(ctx: ResolvedRoomContext): string {
     const parts: string[] = [];
-    const tId = this._config.temperature_entity;
-    const hId = this._config.humidity_entity;
+    const tId = ctx.temperatureEntity;
+    const hId = ctx.humidityEntity;
 
-    const tVal = tId ? Number(this.hass.states[tId]?.state) : NaN;
-    if (!Number.isNaN(tVal)) parts.push(`${tVal.toFixed(1)}°C`);
+    const tEnt = tId ? this.hass.states[tId] : undefined;
+    const tVal = tEnt ? Number(tEnt.state) : NaN;
+    if (!Number.isNaN(tVal)) {
+      const unit =
+        tEnt?.attributes?.unit_of_measurement ||
+        this.hass.config?.unit_system?.temperature ||
+        '°C';
+      parts.push(`${tVal.toFixed(1)}${unit}`);
+    }
 
     const hVal = hId ? Number(this.hass.states[hId]?.state) : NaN;
     if (!Number.isNaN(hVal)) parts.push(`${Math.round(hVal)}%`);
@@ -971,19 +1149,17 @@ export class MatteRoomCard extends LitElement {
   render() {
     if (!this.hass || !this._config) return html``;
 
+    const ctx = this._resolveAreaData();
     const horizontal = this._config.layout === 'horizontal';
-    const status = this._getStatusVisual();
-    const rawMetrics = this._getMetricsText();
+    const status = this._getStatusVisual(ctx);
+    const rawMetrics = this._getMetricsText(ctx);
     const secMode = this._config.secondary_info;
-    const badgeEntityIds = (this._config.badges ?? [])
-      .map(normalizeBadge)
-      .filter((b): b is RoomBadgeConfig => Boolean(b))
-      .map((b) => b.entity);
+    const badgeEntityIds = ctx.badges.map((b) => b.entity);
     const primaryId =
       status.entityId ||
-      this._config.status_entity ||
-      this._config.temperature_entity ||
-      this._config.humidity_entity ||
+      ctx.statusEntity ||
+      ctx.temperatureEntity ||
+      ctx.humidityEntity ||
       badgeEntityIds[0];
     const primaryEntity = primaryId ? this.hass.states[primaryId] : undefined;
     const useFormatSecondary =
@@ -996,9 +1172,9 @@ export class MatteRoomCard extends LitElement {
     const metrics = secMode === 'none' ? '' : rawMetrics;
 
     const baseTrackedIds = [
-      this._config.temperature_entity,
-      this._config.humidity_entity,
-      this._config.status_entity,
+      ctx.temperatureEntity,
+      ctx.humidityEntity,
+      ctx.statusEntity,
     ].filter((id): id is string => Boolean(id));
     const trackedIds = baseTrackedIds.length > 0 ? baseTrackedIds : badgeEntityIds;
     const isUnavailable =
@@ -1019,7 +1195,7 @@ export class MatteRoomCard extends LitElement {
         class="icon-circle ${iconInteractive ? 'interactive' : ''}"
         role=${iconInteractive ? 'button' : nothing}
         tabindex=${iconInteractive ? '0' : nothing}
-        aria-label=${iconInteractive ? `${this._config.name} icon action` : nothing}
+        aria-label=${iconInteractive ? `${ctx.name} icon action` : nothing}
         style="background:${iconBg};color:${iconColor};${status.color ? `box-shadow:0 0 14px ${status.bg};` : ''}"
         @pointerdown=${iconInteractive ? (e: Event) => e.stopPropagation() : nothing}
         @click=${this._onIconClick}
@@ -1032,13 +1208,13 @@ export class MatteRoomCard extends LitElement {
             }
           : nothing}
       >
-        <ha-icon .icon=${this._config.icon || 'mdi:home'}></ha-icon>
+        <ha-icon .icon=${ctx.icon}></ha-icon>
       </div>
     `;
-    const badgesHtml = this._renderBadges();
+    const badgesHtml = this._renderBadges(ctx);
 
     const showSpark = Boolean(this._config.show_sparkline);
-    const sparkEntityId = showSpark ? this._resolveSparkEntityId() : undefined;
+    const sparkEntityId = showSpark ? this._resolveSparkEntityId(this._config, ctx) : undefined;
     const sparkEntity = sparkEntityId ? this.hass.states[sparkEntityId] : undefined;
     const sparkUnavailable =
       !sparkEntity ||
@@ -1081,7 +1257,7 @@ export class MatteRoomCard extends LitElement {
           : html`<div class="top-row">${iconCircle}${badgesHtml}</div>`}
 
         <div class="meta">
-          <div class="name" title=${this._config.name}>${this._config.name}</div>
+          <div class="name" title=${ctx.name}>${ctx.name}</div>
           ${horizontal
             ? html`${inlineSub ? html`<div class="metrics" title=${inlineSub}>${inlineSub}</div>` : ''}`
             : html`
@@ -1115,12 +1291,14 @@ export class MatteRoomCard extends LitElement {
 }
 
 const computeEditorLabel = makeLabelComputer({
+  area_id: 'Area (Auto-Discovery)',
   name: 'Room Name',
   layout: 'Card Layout',
   navigation_path: 'Room Subview Path',
   temperature_entity: 'Temperature Sensor',
   humidity_entity: 'Humidity Sensor',
   status_entity: 'Status Entity',
+  exclude_entities: 'Excluded Auto-Discovered Entities',
   include_badges_in_status: 'Include Secondary Entities in Status Pill',
   active_only_badges: 'Only Show Active Mini Badges',
   show_when_inactive: 'Keep Visible When Inactive',
@@ -1131,17 +1309,21 @@ const computeEditorLabel = makeLabelComputer({
 });
 
 const computeEditorHelper = makeHelperComputer({
+  area_id: 'Auto-populates name, icon, temp/humidity sensors, sparkline, and active room badges.',
+  name: 'Optional when an Area is selected.',
   navigation_path: 'Dashboard path opened on card tap (e.g. living-room).',
   status_entity: 'Drives active highlight, icon glow, and status pill label.',
+  exclude_entities: 'Hides selected entities from area auto-discovery.',
   show_when_inactive: 'Pins this badge even when Only Show Active Mini Badges is enabled.',
   include_badges_in_status: 'Promotes active secondary entities into the main status pill.',
-  active_only_badges: 'Hides idle/off mini badges while keeping active alerts visible.',
+  active_only_badges: 'Hides idle/off mini badges while keeping active alerts visible (defaults to on for area auto-discovery).',
   sparkline_entity: 'Defaults to Temperature or Humidity sensor if omitted.',
   sparkline_color: 'Pick an accent name or enter a custom hex color.',
   icon_tap_action: 'Action triggered when tapping the room icon circle.',
 });
 
 const TOP_KEYS: Array<keyof MatteRoomCardConfig> = [
+  'area_id',
   'name',
   'icon',
   'layout',
@@ -1150,7 +1332,8 @@ const TOP_KEYS: Array<keyof MatteRoomCardConfig> = [
 ];
 
 const TOP_SCHEMA = [
-  { name: 'name', required: true, selector: { text: {} } },
+  { name: 'area_id', selector: { area: {} } },
+  { name: 'name', selector: { text: {} } },
   gridRow(
     { name: 'icon', selector: { icon: {} } },
     {
@@ -1207,6 +1390,7 @@ const BOTTOM_KEYS: Array<keyof MatteRoomCardConfig> = [
   'sparkline_color',
   'include_badges_in_status',
   'active_only_badges',
+  'exclude_entities',
   'secondary_info',
   'icon_tap_action',
   'tap_action',
@@ -1245,6 +1429,7 @@ const BOTTOM_SCHEMA = [
   expandableSection('Badge Behavior & Display', 'mdi:palette-outline', [
     { name: 'include_badges_in_status', selector: { boolean: {} } },
     { name: 'active_only_badges', selector: { boolean: {} } },
+    { name: 'exclude_entities', selector: { entity: { multiple: true } } },
     {
       name: 'secondary_info',
       selector: {
@@ -1439,11 +1624,10 @@ export class MatteRoomCardEditor extends LitElement {
     for (const k of keys) {
       if (k === 'include_badges_in_status' && this._config[k] === undefined) {
         out[k] = true;
-      } else if (
-        (k === 'active_only_badges' || k === 'show_sparkline') &&
-        this._config[k] === undefined
-      ) {
+      } else if (k === 'show_sparkline' && this._config[k] === undefined) {
         out[k] = false;
+      } else if (k === 'active_only_badges' && this._config[k] === undefined) {
+        out[k] = Boolean(this._config.area_id?.trim());
       } else if (k === 'sparkline_hours' && this._config[k] === undefined) {
         out[k] = 12;
       } else if (this._config[k] !== undefined) {
@@ -1460,8 +1644,16 @@ export class MatteRoomCardEditor extends LitElement {
     for (const k of keys) {
       const v = val[k];
       if (k === 'name') {
-        next.name = typeof v === 'string' ? v : '';
-      } else if (v === undefined || v === null || v === '') {
+        const trimmed = typeof v === 'string' ? v : '';
+        const hasArea = Boolean(
+          (typeof val.area_id === 'string' ? val.area_id : next.area_id)?.trim(),
+        );
+        if (!trimmed.trim() && hasArea) {
+          delete next.name;
+        } else {
+          next.name = trimmed;
+        }
+      } else if (v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0)) {
         delete next[k];
       } else {
         (next as Record<string, any>)[k] = v;
