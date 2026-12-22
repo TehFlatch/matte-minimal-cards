@@ -46,6 +46,40 @@ describe('matte-control-tile', () => {
     expect(hass.serviceCalls).toHaveLength(2);
   });
 
+  it('flips state optimistically on click and rolls back on service failure', async () => {
+    let rejectCall!: (err: Error) => void;
+    const hass = createMockHass({
+      states: {
+        'switch.heater': {
+          entity_id: 'switch.heater',
+          state: 'off',
+          attributes: { friendly_name: 'Heater' },
+        },
+      },
+    });
+    hass.callService = () =>
+      new Promise<void>((_, reject) => {
+        rejectCall = reject;
+      });
+    const el = await mountCard(
+      'matte-control-tile',
+      { type: 'custom:matte-control-tile', entity: 'switch.heater' },
+      hass,
+    );
+    const tile = el.shadowRoot!.querySelector('.tile') as HTMLElement;
+    expect(el.shadowRoot!.querySelector('.state')?.textContent?.trim()).toBe('off');
+
+    tile.click();
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('.state')?.textContent?.trim()).toBe('on');
+
+    rejectCall(new Error('boom'));
+    await Promise.resolve();
+    await Promise.resolve();
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('.state')?.textContent?.trim()).toBe('off');
+  });
+
   it('fetches sparkline history when show_sparkline is enabled and marks unavailable', async () => {
     const hass = createMockHass({
       states: {

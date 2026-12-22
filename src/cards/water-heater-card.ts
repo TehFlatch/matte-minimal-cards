@@ -22,6 +22,7 @@ import {
   hasAction,
 } from "../utils/actions";
 import {
+  OptimisticToggleController,
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
@@ -77,6 +78,7 @@ export class MatteWaterHeaterCard extends LitElement {
 
   private _secTimer: number | null = null;
   private _feedback = new ServiceFeedbackController(this);
+  private _optimistic = new OptimisticToggleController(this);
   private _lastEntityRef: any = null;
   private _clearDraftTimer: number | null = null;
   private _isDragging = false;
@@ -595,6 +597,7 @@ export class MatteWaterHeaterCard extends LitElement {
     super.disconnectedCallback();
     this._gesture.clear();
     this._feedback.clear();
+    this._optimistic.clear();
     if (this._clearDraftTimer !== null) {
       window.clearTimeout(this._clearDraftTimer);
       this._clearDraftTimer = null;
@@ -602,6 +605,12 @@ export class MatteWaterHeaterCard extends LitElement {
     if (this._secTimer !== null) {
       window.clearInterval(this._secTimer);
       this._secTimer = null;
+    }
+  }
+
+  protected willUpdate(changed: Map<string, unknown>) {
+    if (changed.has("hass") && this._config?.entity) {
+      this._optimistic.reconcile(this.hass?.states[this._config.entity]);
     }
   }
 
@@ -795,7 +804,8 @@ export class MatteWaterHeaterCard extends LitElement {
   private _togglePower(isOff: boolean) {
     if (this._config?.read_only) return;
     fireHaptic(this, "medium");
-    this._feedback.run(() =>
+    const entity = this.hass?.states[this._config.entity];
+    this._optimistic.run(isOff, entity, this._feedback, () =>
       this.hass.callService("water_heater", isOff ? "turn_on" : "turn_off", {
         entity_id: this._config.entity,
       }),
@@ -843,7 +853,12 @@ export class MatteWaterHeaterCard extends LitElement {
 
     const isUnavailable =
       entity.state === "unavailable" || entity.state === "unknown";
-    const isOff = entity.state === "off" || isUnavailable;
+    const rawIsOff = entity.state === "off" || isUnavailable;
+    const isOff = isUnavailable
+      ? true
+      : this._optimistic.value !== null
+        ? !this._optimistic.value
+        : rawIsOff;
     const showTempSetting = !isOff && (this._draftTemp !== null || hasTargetTemp);
 
     const target = this._draftTemp ?? (hasTargetTemp ? Number(rawTarget) : min);

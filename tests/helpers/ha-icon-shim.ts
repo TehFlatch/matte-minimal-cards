@@ -48,30 +48,118 @@ const FALLBACK_PATHS: Record<string, string> = {
   plus: 'M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z',
   map: 'M15,19L9,16.89V5L15,7.11M20.5,3L20.34,3.03L15,5.1L9,3L3.36,4.9C3.15,4.97 3,5.15 3,5.38V20.5A0.5,0.5 0 0,0 3.5,21L3.66,20.97L9,18.9L15,21L20.64,19.1C20.85,19.03 21,18.85 21,18.62V3.5A0.5,0.5 0 0,0 20.5,3Z',
   coffee: 'M2,21V19H20V21H2M20,8V5H18V8H20M20,3A2,2 0 0,1 22,5V8A2,2 0 0,1 20,10H18V13A4,4 0 0,1 14,17H8A4,4 0 0,1 4,13V3H20M16,5H6V13A2,2 0 0,0 8,15H14A2,2 0 0,0 16,13V5Z',
+  fire: 'M17.66 11.2C17.43 10.9 17.15 10.64 16.89 10.38C16.22 9.78 15.46 9.35 14.82 8.72C13.33 7.26 13 4.85 13.95 3C13 3.23 12.17 3.75 11.46 4.32C8.87 6.4 7.85 10.07 9.07 13.22C9.11 13.32 9.15 13.42 9.15 13.55C9.15 13.77 9 13.97 8.8 14.05C8.57 14.15 8.33 14.09 8.14 13.93C8.08 13.88 8.04 13.83 8 13.76C6.87 12.33 6.69 10.28 7.45 8.64C5.78 10 4.87 12.3 5 14.47C5.06 14.97 5.12 15.47 5.29 15.97C5.43 16.57 5.7 17.17 6 17.7C7.08 19.43 8.95 20.67 10.96 20.92C13.1 21.19 15.39 20.8 17.03 19.32C18.86 17.66 19.5 15 18.56 12.72L18.43 12.46C18.22 12 17.66 11.2 17.66 11.2M14.5 17.5C14.22 17.74 13.76 18 13.4 18.1C12.28 18.5 11.16 17.94 10.5 17.28C11.69 17 12.4 16.12 12.61 15.23C12.78 14.43 12.46 13.77 12.33 13C12.21 12.26 12.23 11.63 12.5 10.94C12.69 11.32 12.89 11.7 13.13 12C13.9 13 15.11 13.44 15.37 14.8C15.41 14.94 15.43 15.08 15.43 15.23C15.46 16.05 15.1 16.95 14.5 17.5Z',
+  snowflake:
+    'M20.79,13.95L18.46,14.57L16.46,13.44V10.56L18.46,9.43L20.79,10.05L21.31,8.12L19.54,7.65L20,5.88L18.07,5.36L17.45,7.69L15.45,8.82L13,7.38V5.12L14.71,3.41L13.29,2L12,3.29L10.71,2L9.29,3.41L11,5.12V7.38L8.5,8.82L6.5,7.69L5.92,5.36L4,5.88L4.47,7.65L2.7,8.12L3.22,10.05L5.55,9.43L7.55,10.56V13.45L5.55,14.58L3.22,13.96L2.7,15.89L4.47,16.36L4,18.12L5.93,18.64L6.55,16.31L8.55,15.18L11,16.62V18.88L9.29,20.59L10.71,22L12,20.71L13.29,22L14.7,20.59L13,18.88V16.62L15.5,15.18L17.5,16.31L18.12,18.64L20,18.12L19.53,16.35L21.3,15.88L20.79,13.95M9.5,10.56L12,9.11L14.5,10.56V13.44L12,14.89L9.5,13.44V10.56Z',
+  autorenew:
+    'M12,6V9L16,5L12,1V4A8,8 0 0,0 4,12C4,13.57 4.46,15.03 5.24,16.26L6.7,14.8C6.25,13.97 6,13 6,12A6,6 0 0,1 12,6M18.76,7.74L17.3,9.2C17.74,10.04 18,11 18,12A6,6 0 0,1 12,18V15L8,19L12,23V20A8,8 0 0,0 20,12C20,10.43 19.54,8.97 18.76,7.74Z',
+  palette:
+    'M17.5,12A1.5,1.5 0 0,1 16,10.5A1.5,1.5 0 0,1 17.5,9A1.5,1.5 0 0,1 19,10.5A1.5,1.5 0 0,1 17.5,12M14.5,8A1.5,1.5 0 0,1 13,6.5A1.5,1.5 0 0,1 14.5,5A1.5,1.5 0 0,1 16,6.5A1.5,1.5 0 0,1 14.5,8M9.5,8A1.5,1.5 0 0,1 8,6.5A1.5,1.5 0 0,1 9.5,5A1.5,1.5 0 0,1 11,6.5A1.5,1.5 0 0,1 9.5,8M6.5,12A1.5,1.5 0 0,1 5,10.5A1.5,1.5 0 0,1 6.5,9A1.5,1.5 0 0,1 8,10.5A1.5,1.5 0 0,1 6.5,12M12,3A9,9 0 0,0 3,12A9,9 0 0,0 12,21A1.5,1.5 0 0,0 13.5,19.5C13.5,19.11 13.35,18.76 13.11,18.5C12.88,18.23 12.73,17.88 12.73,17.5A1.5,1.5 0 0,1 14.23,16H16A5,5 0 0,0 21,11C21,6.58 16.97,3 12,3Z',
+  toggle:
+    'M17,7H7A5,5 0 0,0 2,12A5,5 0 0,0 7,17H17A5,5 0 0,0 22,12A5,5 0 0,0 17,7M17,15A3,3 0 0,1 14,12A3,3 0 0,1 17,9A3,3 0 0,1 20,12A3,3 0 0,1 17,15Z',
+  tune: 'M8,13C6.14,13 4.59,14.28 4.14,16H2V18H4.14C4.59,19.72 6.14,21 8,21C9.86,21 11.41,19.72 11.86,18H22V16H11.86C11.41,14.28 9.86,13 8,13M8,19A2,2 0 0,1 6,17A2,2 0 0,1 8,15A2,2 0 0,1 10,17A2,2 0 0,1 8,19M19.86,6C19.41,4.28 17.86,3 16,3C14.14,3 12.59,4.28 12.14,6H2V8H12.14C12.59,9.72 14.14,11 16,11C17.86,11 19.41,9.72 19.86,8H22V6H19.86M16,9A2,2 0 0,1 14,7A2,2 0 0,1 16,5A2,2 0 0,1 18,7A2,2 0 0,1 16,9Z',
+  co2: 'M13,9H10A2,2 0 0,0 8,11V13A2,2 0 0,0 10,15H13A2,2 0 0,0 15,13V11A2,2 0 0,0 13,9ZM10,11H13V13H10V11ZM7,11H3V13H7V15H3A2,2 0 0,1 1,13V11A2,2 0 0,1 3,9H7V11ZM17,11H20.5V12.5H18.5A1.5,1.5 0 0,0 17,14V17H22V15.5H18.5V14H20.5A1.5,1.5 0 0,0 22,12.5V11A1.5,1.5 0 0,0 20.5,9.5H17V11Z',
+  wind: 'M4,10A1,1 0 0,1 3,9A1,1 0 0,1 4,8H12A2,2 0 0,0 14,6A2,2 0 0,0 12,4C11.45,4 10.95,4.22 10.59,4.59C10.2,5 9.56,5 9.17,4.59C8.78,4.2 8.78,3.56 9.17,3.17C9.9,2.45 10.9,2 12,2A4,4 0 0,1 16,6A4,4 0 0,1 12,10H4M19,12A1,1 0 0,0 20,11A1,1 0 0,0 19,10C18.72,10 18.47,10.11 18.29,10.29C17.9,10.68 17.27,10.68 16.88,10.29C16.5,9.9 16.5,9.27 16.88,8.88C17.42,8.34 18.17,8 19,8A3,3 0 0,1 22,11A3,3 0 0,1 19,14H5A1,1 0 0,1 4,13A1,1 0 0,1 5,12H19M18,18H4A1,1 0 0,1 3,17A1,1 0 0,1 4,16H18A3,3 0 0,1 21,19A3,3 0 0,1 18,22C17.17,22 16.42,21.66 15.88,21.12C15.5,20.73 15.5,20.1 15.88,19.71C16.27,19.32 16.9,19.32 17.29,19.71C17.47,19.89 17.72,20 18,20A1,1 0 0,0 19,19A1,1 0 0,0 18,18Z',
+  moon: 'M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95Z',
+  partlyCloudy:
+    'M12.74,5.47C15.1,6.5 16.35,9.03 15.92,11.46C17.19,12.56 18,14.19 18,16V16.17C18.31,16.06 18.65,16 19,16A3,3 0 0,1 22,19A3,3 0 0,1 19,22H6A4,4 0 0,1 2,18A4,4 0 0,1 6,14H6.27C5,12.45 4.6,10.24 5.5,8.26C6.72,5.5 9.97,4.24 12.74,5.47M11.93,7.3C10.16,6.5 8.09,7.31 7.31,9.07C6.85,10.09 6.93,11.22 7.41,12.13C8.5,10.83 10.16,10 12,10C12.7,10 13.38,10.12 14,10.34C13.94,9.06 13.18,7.86 11.93,7.3M13.55,3.64C13,3.45 12.45,3.32 11.88,3.24L14.4,1.93L13.55,3.64M6,6.09C5.55,6.5 5.15,6.92 4.8,7.4L4.4,4.55L6,6.09M20.23,13.59C19.95,12.78 19.5,12.04 18.92,11.42L21.5,10.95L20.23,13.59M18.92,6.43L18.17,9.07C17.6,8.27 16.84,7.62 15.95,7.2L18.92,6.43Z',
+  lockOpen:
+    'M18,1C15.24,1 13,3.24 13,6V8H4C2.9,8 2,8.89 2,10V20C2,21.11 2.9,22 4,22H16C17.11,22 18,21.11 18,20V10C18,8.89 17.11,8 16,8H15V6C15,4.34 16.34,3 18,3C19.66,3 21,4.34 21,6V8H23V6C23,3.24 20.76,1 18,1M10,13C11.1,13 12,13.89 12,15C12,16.11 11.1,17 10,17C8.9,17 8,16.11 8,15C8,13.89 8.9,13 10,13Z',
+  shieldOff:
+    'M21,11C21,16.55 17.16,21.74 12,23C10.92,22.74 9.9,22.34 8.94,21.81L18.6,12.15C18.85,11.11 19,10.06 19,9V6.3L20.89,5.46L21,11M12,1L3,5V11C3,13.06 3.53,15.09 4.5,16.92L1.11,20.31L2.5,21.73L22.73,1.5L21.31,0.09L17.92,3.48L12,1M12,3.19L16.36,5.13L6,15.49C5.35,14.11 5,12.57 5,11V6.3L12,3.19Z',
+  sofa: 'M18,10V9A2,2 0 0,0 16,7H8A2,2 0 0,0 6,9V10A2,2 0 0,0 4,12V17A2,2 0 0,0 6,19H7V20H9V19H15V20H17V19H18A2,2 0 0,0 20,17V12A2,2 0 0,0 18,10M8,9H16V10A2,2 0 0,0 14,12V14H10V12A2,2 0 0,0 8,10V9M18,17H6V12H8V16H16V12H18V17Z',
+  bed: 'M19,7H11V14H3V5H1V20H3V17H21V20H23V11A4,4 0 0,0 19,7M7,13A3,3 0 0,0 10,10A3,3 0 0,0 7,7A3,3 0 0,0 4,10A3,3 0 0,0 7,13Z',
+  desk: 'M2,6H22V8H20V19H18V14H14V19H12V8H4V19H2V6M14,8V10H18V8H14M14,11V13H18V11H14Z',
+  garage:
+    'M19,20H17V11H7V20H5V9L12,5L19,9V20M8,12H16V14H8V12M8,15H16V17H8V15M16,18V20H8V18H16Z',
+  oscillate:
+    'M12,2C15.87,2 19,5.13 19,9H22L18,13L14,9H17C17,6.24 14.76,4 12,4C9.24,4 7,6.24 7,9H5C5,5.13 8.13,2 12,2M12,11A2,2 0 0,1 14,13A2,2 0 0,1 12,15A2,2 0 0,1 10,13A2,2 0 0,1 12,11M7,15H10L6,19L2,15H5C5,18.87 8.13,22 12,22C15.87,22 19,18.87 19,15H17C17,17.76 14.76,20 12,20C9.24,20 7,17.76 7,15Z',
+  rotate:
+    'M16.89,15.5L18.31,16.89C19.21,15.73 19.76,14.39 19.93,13H17.91C17.77,13.87 17.43,14.72 16.89,15.5M13,17.9V19.92C14.39,19.75 15.74,19.21 16.9,18.31L15.46,16.87C14.71,17.41 13.87,17.76 13,17.9M19.93,11C19.76,9.61 19.21,8.27 18.31,7.11L16.89,8.53C17.43,9.28 17.77,10.13 17.91,11M15.55,5.55L11,1V4.07C7.06,4.56 4,7.92 4,12C4,16.08 7.05,19.44 11,19.93V17.91C8.16,17.43 6,14.97 6,12C6,9.03 8.16,6.57 11,6.09V10L15.55,5.55Z',
+  importIcon:
+    'M14,12L10,8V11H2V13H10V16M20,18V6C20,4.89 19.1,4 18,4H6A2,2 0 0,0 4,6V9H6V6H18V18H6V15H4V18A2,2 0 0,0 6,20H18A2,2 0 0,0 20,18Z',
+  target:
+    'M11,2V4.07C7.38,4.53 4.53,7.38 4.07,11H2V13H4.07C4.53,16.62 7.38,19.47 11,19.93V22H13V19.93C16.62,19.47 19.47,16.62 19.93,13H22V11H19.93C19.47,7.38 16.62,4.53 13,4.07V2M11,6.08V8H13V6.09C15.5,6.5 17.5,8.5 17.92,11H16V13H17.91C17.5,15.5 15.5,17.5 13,17.92V16H11V17.91C8.5,17.5 6.5,15.5 6.08,13H8V11H6.09C6.5,8.5 8.5,6.5 11,6.08M12,11A1,1 0 0,0 11,12A1,1 0 0,0 12,13A1,1 0 0,0 13,12A1,1 0 0,0 12,11Z',
+  mapMarker:
+    'M12,11.5A2.5,2.5 0 0,1 9.5,9A2.5,2.5 0 0,1 12,6.5A2.5,2.5 0 0,1 14.5,9A2.5,2.5 0 0,1 12,11.5M12,2A7,7 0 0,0 5,9C5,14.25 12,22 12,22C12,22 19,14.25 19,9A7,7 0 0,0 12,2Z',
+  floorPlan:
+    'M10,5V10H9V5H5V13H9V12H10V17H9V14H5V19H12V17H13V19H19V17H21V21H3V3H21V15H19V10H13V15H12V9H19V5H10Z',
+  timer:
+    'M12,20A7,7 0 0,1 5,13A7,7 0 0,1 12,6A7,7 0 0,1 19,13A7,7 0 0,1 12,20M19.03,7.39L20.45,5.97C20,5.46 19.55,5 19.04,4.56L17.62,6C16.07,4.74 14.12,4 12,4A9,9 0 0,0 3,13A9,9 0 0,0 12,22C17,22 21,17.97 21,13C21,10.88 20.26,8.93 19.03,7.39M11,14H13V8H11M15,1H9V3H15V1Z',
+  cog: 'M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z',
+  deleteIcon:
+    'M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19M8,9H16V19H8V9M15.5,4L14.5,3H9.5L8.5,4H5V6H19V4H15.5Z',
+  movie:
+    'M18,4L20,8H17L15,4H13L15,8H12L10,4H8L10,8H7L5,4H4A2,2 0 0,0 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V4H18Z',
+  autoFix:
+    'M7.5,5.6L5,7L6.4,4.5L5,2L7.5,3.4L10,2L8.6,4.5L10,7L7.5,5.6M19.5,15.4L22,14L20.6,16.5L22,19L19.5,17.6L17,19L18.4,16.5L17,14L19.5,15.4M22,2L20.6,4.5L22,7L19.5,5.6L17,7L18.4,4.5L17,2L19.5,3.4L22,2M13.34,12.78L15.78,10.34L13.66,8.22L11.22,10.66L13.34,12.78M14.37,7.29L16.71,9.63C17.1,10 17.1,10.65 16.71,11.04L5.04,22.71C4.65,23.1 4,23.1 3.63,22.71L1.29,20.37C0.9,20 0.9,19.35 1.29,18.96L12.96,7.29C13.35,6.9 14,6.9 14.37,7.29Z',
+  circle: 'M12,8A4,4 0 0,0 8,12A4,4 0 0,0 12,16A4,4 0 0,0 16,12A4,4 0 0,0 12,8Z',
+  close:
+    'M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z',
+  volumeOff:
+    'M12,4L9.91,6.09L12,8.18M4.27,3L3,4.27L7.73,9H3V15H7L12,20V13.27L16.25,17.53C15.58,18.04 14.83,18.46 14,18.7V20.77C15.38,20.45 16.63,19.82 17.68,18.96L19.73,21L21,19.73L12,10.73M19,12C19,12.94 18.8,13.82 18.46,14.64L19.97,16.15C20.62,14.91 21,13.5 21,12C21,7.72 18,4.14 14,3.23V5.29C16.89,6.15 19,8.83 19,12M16.5,12C16.5,10.23 15.5,8.71 14,7.97V10.18L16.45,12.63C16.5,12.43 16.5,12.21 16.5,12Z',
+  tv: 'M21,3H3A2,2 0 0,0 1,5V17A2,2 0 0,0 3,19H8V21H16V19H21A2,2 0 0,0 23,17V5A2,2 0 0,0 21,3M21,17H3V5H21V17Z',
+  airplane:
+    'M21,16V14L13,9V3.5A1.5,1.5 0 0,0 11.5,2A1.5,1.5 0 0,0 10,3.5V9L2,14V16L10,13.5V19L8,20.5V22L11.5,21L15,22V20.5L13,19V13.5L21,16Z',
+  chart:
+    'M16,11.78L20.24,4.45L21.97,5.45L16.74,14.5L10.23,10.75L5.46,19H22V21H2V3H4V17.54L9.5,8L16,11.78Z',
 };
 
 function pickPath(icon = ''): string {
   const n = String(icon).toLowerCase();
-  if (n.includes('light') || n.includes('lamp') || n.includes('bulb')) return FALLBACK_PATHS.light;
-  if (n.includes('therm')) return FALLBACK_PATHS.thermostat;
-  if (n.includes('water') || n.includes('boiler') || n.includes('drop')) return FALLBACK_PATHS.water;
-  if (n.includes('fan') || n.includes('air') || n.includes('oscillat')) return FALLBACK_PATHS.fan;
-  if (n.includes('shield') || n.includes('security') || n.includes('alarm')) return FALLBACK_PATHS.shield;
+  if (n.includes('lock-open')) return FALLBACK_PATHS.lockOpen;
+  if (n.includes('shield-off')) return FALLBACK_PATHS.shieldOff;
+  if (n.includes('shield-moon') || n.includes('night') || n.includes('moon')) return FALLBACK_PATHS.moon;
+  if (n.includes('airplane')) return FALLBACK_PATHS.airplane;
+  if (n.includes('blind') || n.includes('curtain') || n.includes('shutter') || n.includes('window') || n.includes('roller-shade')) return FALLBACK_PATHS.blinds;
+  if (n.includes('door')) return FALLBACK_PATHS.door;
+  if (n.includes('windy')) return FALLBACK_PATHS.wind;
+  if (n.includes('partly-cloudy')) return FALLBACK_PATHS.partlyCloudy;
   if (n.includes('rain') || n.includes('pouring')) return FALLBACK_PATHS.rain;
   if (n.includes('sunny') || n.includes('sun')) return FALLBACK_PATHS.sun;
   if (n.includes('weather') || n.includes('cloud')) return FALLBACK_PATHS.weather;
+  if (n.includes('volume-off')) return FALLBACK_PATHS.volumeOff;
+  if (n.includes('volume') || n.includes('speaker') || n.includes('music')) return FALLBACK_PATHS.volume;
+  if (n.includes('map-marker')) return FALLBACK_PATHS.mapMarker;
+  if (n.includes('map')) return FALLBACK_PATHS.map;
+  if (n.includes('home-cog') || n.includes('cog')) return FALLBACK_PATHS.cog;
+  if (n.includes('sofa')) return FALLBACK_PATHS.sofa;
+  if (n.includes('bed')) return FALLBACK_PATHS.bed;
+  if (n.includes('desk')) return FALLBACK_PATHS.desk;
+  if (n.includes('garage')) return FALLBACK_PATHS.garage;
+  if (n.includes('oscillat')) return FALLBACK_PATHS.oscillate;
+  if (n.includes('fan')) return FALLBACK_PATHS.fan;
+  if (n.includes('fire')) return FALLBACK_PATHS.fire;
+  if (n.includes('snowflake')) return FALLBACK_PATHS.snowflake;
+  if (n.includes('autorenew')) return FALLBACK_PATHS.autorenew;
+  if (n.includes('palette')) return FALLBACK_PATHS.palette;
+  if (n.includes('toggle')) return FALLBACK_PATHS.toggle;
+  if (n.includes('tune')) return FALLBACK_PATHS.tune;
+  if (n.includes('co2') || n.includes('molecule')) return FALLBACK_PATHS.co2;
+  if (n.includes('rotate')) return FALLBACK_PATHS.rotate;
+  if (n.includes('import')) return FALLBACK_PATHS.importIcon;
+  if (n.includes('target')) return FALLBACK_PATHS.target;
+  if (n.includes('floor-plan')) return FALLBACK_PATHS.floorPlan;
+  if (n.includes('timer')) return FALLBACK_PATHS.timer;
+  if (n.includes('delete')) return FALLBACK_PATHS.deleteIcon;
+  if (n.includes('movie')) return FALLBACK_PATHS.movie;
+  if (n.includes('auto-fix')) return FALLBACK_PATHS.autoFix;
+  if (n === 'mdi:close') return FALLBACK_PATHS.close;
+  if (n.includes('cast') || n.includes('television')) return FALLBACK_PATHS.tv;
+  if (n.includes('chart')) return FALLBACK_PATHS.chart;
+  if (n.includes('light') || n.includes('lamp') || n.includes('bulb')) return FALLBACK_PATHS.light;
+  if (n.includes('therm')) return FALLBACK_PATHS.thermostat;
+  if (n.includes('water') || n.includes('boiler') || n.includes('drop')) return FALLBACK_PATHS.water;
+  if (n.includes('shield') || n.includes('security') || n.includes('alarm')) return FALLBACK_PATHS.shield;
   if (n.includes('skip-previous')) return FALLBACK_PATHS.prev;
   if (n.includes('skip-next')) return FALLBACK_PATHS.next;
   if (n.includes('pause')) return FALLBACK_PATHS.pause;
   if (n.includes('play')) return FALLBACK_PATHS.play;
   if (n.includes('stop')) return FALLBACK_PATHS.stop;
-  if (n.includes('volume') || n.includes('speaker') || n.includes('music')) return FALLBACK_PATHS.volume;
   if (n.includes('vacuum') || n.includes('robot')) return FALLBACK_PATHS.vacuum;
-  if (n.includes('blind') || n.includes('curtain') || n.includes('shutter') || n.includes('window') || n.includes('garage')) return FALLBACK_PATHS.blinds;
   if (n.includes('wash') || n.includes('dry') || n.includes('dish')) return FALLBACK_PATHS.wash;
   if (n.includes('power')) return FALLBACK_PATHS.power;
   if (n.includes('lock')) return FALLBACK_PATHS.lock;
-  if (n.includes('door')) return FALLBACK_PATHS.door;
   if (n.includes('battery')) return FALLBACK_PATHS.battery;
   if (n.includes('alert') || n.includes('warning') || n.includes('error')) return FALLBACK_PATHS.alert;
   if (n.includes('flash') || n.includes('lightning')) return FALLBACK_PATHS.flash;
@@ -82,15 +170,15 @@ function pickPath(icon = ''): string {
   if (n.includes('check')) return FALLBACK_PATHS.check;
   if (n.includes('minus')) return FALLBACK_PATHS.minus;
   if (n.includes('plus')) return FALLBACK_PATHS.plus;
-  if (n.includes('map')) return FALLBACK_PATHS.map;
+  if (n.includes('circle-medium') || n.includes('circle-small')) return FALLBACK_PATHS.circle;
   if (n.includes('coffee')) return FALLBACK_PATHS.coffee;
-  if (n.includes('home') || n.includes('sofa') || n.includes('bed')) return FALLBACK_PATHS.home;
+  if (n.includes('home')) return FALLBACK_PATHS.home;
   return FALLBACK_PATHS.default;
 }
 
 if (typeof customElements !== 'undefined' && !customElements.get('ha-icon')) {
   class HaIconShim extends HTMLElement {
-    private _icon = '';
+    private _icon?: string;
     private _root: ShadowRoot | null = null;
     static get observedAttributes() {
       return ['icon'];
@@ -106,7 +194,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('ha-icon')) {
       this._render();
     }
     get icon(): string {
-      return this._icon ?? this.getAttribute('icon') ?? '';
+      return this._icon || this.getAttribute('icon') || '';
     }
     connectedCallback() {
       this._render();

@@ -4,13 +4,13 @@ import {
   accentTextColor,
   ACCENTS,
   ActionConfig,
-  activeCardStyle,
   HapticType,
   HomeAssistant,
   parseRgb,
   rgba,
   rgbToHex,
   SecondaryInfoMode,
+  sliderBubbleVars,
   sliderThumbPos,
 } from '../types';
 import {
@@ -21,6 +21,7 @@ import {
   hasAction,
 } from '../utils/actions';
 import {
+  OptimisticToggleController,
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
@@ -43,6 +44,8 @@ export interface MatteMediaPlayerCardConfig {
   show_artwork?: boolean;
   show_volume?: boolean;
   show_sources?: boolean;
+  show_sound_modes?: boolean;
+  show_shuffle_repeat?: boolean;
   secondary_info?: SecondaryInfoMode;
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
@@ -60,6 +63,9 @@ const FEATURE_PREVIOUS_TRACK = 16;
 const FEATURE_NEXT_TRACK = 32;
 const FEATURE_SELECT_SOURCE = 2048;
 const FEATURE_PLAY = 16384;
+const FEATURE_SHUFFLE_SET = 32768;
+const FEATURE_SELECT_SOUND_MODE = 65536;
+const FEATURE_REPEAT_SET = 262144;
 
 function formatStateLabel(state: string): string {
   if (!state) return '';
@@ -85,6 +91,7 @@ export class MatteMediaPlayerCard extends LitElement {
   private _clearDraftTimer: number | null = null;
   private _ticker: number | null = null;
   private _feedback = new ServiceFeedbackController(this);
+  private _optimistic = new OptimisticToggleController(this);
 
   private _isEntityUnavailable(): boolean {
     const state = this.hass?.states?.[this._config?.entity ?? '']?.state;
@@ -296,6 +303,9 @@ export class MatteMediaPlayerCard extends LitElement {
       .ctrl-btn.primary {
         --mdc-icon-size: 22px;
       }
+      .ctrl-btn.secondary {
+        --mdc-icon-size: 18px;
+      }
       .ctrl-btn:not(:disabled):hover {
         color: var(--mm-text);
       }
@@ -363,26 +373,6 @@ export class MatteMediaPlayerCard extends LitElement {
         min-width: 0;
         padding-top: 2px;
       }
-      .bubble {
-        position: absolute;
-        top: -20px;
-        transform: translateX(-50%);
-        font-size: 12.5px;
-        font-weight: 600;
-        white-space: nowrap;
-        font-variant-numeric: tabular-nums;
-        pointer-events: none;
-        transition:
-          left var(--mm-dur) var(--mm-ease),
-          color var(--mm-dur-glow) ease,
-          opacity var(--mm-dur) var(--mm-ease),
-          transform var(--mm-dur) var(--mm-ease),
-          text-shadow var(--mm-dur-glow) ease;
-      }
-      .bubble.hidden {
-        opacity: 0;
-        transform: translateX(-50%) translateY(4px) scale(0.85);
-      }
       .slider-track-wrap {
         position: relative;
         height: 36px;
@@ -409,7 +399,6 @@ export class MatteMediaPlayerCard extends LitElement {
           box-shadow var(--mm-dur-glow) ease,
           opacity var(--mm-dur) var(--mm-ease);
       }
-      .slider-wrap.dragging .bubble,
       .slider-wrap.dragging .slider-fill {
         transition:
           color var(--mm-dur-fast) ease,
@@ -542,6 +531,7 @@ export class MatteMediaPlayerCard extends LitElement {
     super.disconnectedCallback();
     this._gestures.clear();
     this._feedback.clear();
+    this._optimistic.clear();
     if (this._ticker !== null) {
       window.clearInterval(this._ticker);
       this._ticker = null;
@@ -568,6 +558,7 @@ export class MatteMediaPlayerCard extends LitElement {
   protected willUpdate(changedProps: PropertyValues) {
     if (changedProps.has('hass') && this._config?.entity) {
       const nextEntity = this.hass?.states[this._config.entity];
+      this._optimistic.reconcile(nextEntity);
       if (!this._isDragging && this._draftVolume !== null && nextEntity !== this._lastEntityRef) {
         this._draftVolume = null;
       }
@@ -588,6 +579,8 @@ export class MatteMediaPlayerCard extends LitElement {
       show_artwork: config.show_artwork ?? true,
       show_volume: config.show_volume ?? true,
       show_sources: config.show_sources ?? true,
+      show_sound_modes: config.show_sound_modes ?? true,
+      show_shuffle_repeat: config.show_shuffle_repeat ?? true,
     };
     this._syncSecondaryTicker();
   }
@@ -626,7 +619,11 @@ export class MatteMediaPlayerCard extends LitElement {
             { name: 'show_artwork', selector: { boolean: {} } },
             { name: 'show_volume', selector: { boolean: {} } },
           ),
-          { name: 'show_sources', selector: { boolean: {} } },
+          gridRow(
+            { name: 'show_sources', selector: { boolean: {} } },
+            { name: 'show_sound_modes', selector: { boolean: {} } },
+          ),
+          { name: 'show_shuffle_repeat', selector: { boolean: {} } },
         ]),
         expandableSection('Appearance', 'mdi:palette-outline', [
           gridRow(
@@ -657,6 +654,8 @@ export class MatteMediaPlayerCard extends LitElement {
         show_artwork: 'Show Artwork',
         show_volume: 'Show Volume Slider',
         show_sources: 'Show Source Selector',
+        show_sound_modes: 'Show Sound Mode Selector',
+        show_shuffle_repeat: 'Show Shuffle & Repeat',
       }),
       computeHelper: makeHelperComputer({
         show_artwork: 'Displays entity_picture thumbnail while active.',
@@ -666,8 +665,11 @@ export class MatteMediaPlayerCard extends LitElement {
 
   private _handlePowerToggle(e: Event) {
     e.stopPropagation();
+    const entity = this.hass?.states[this._config.entity];
+    const rawIsOff = !entity || entity.state === 'off' || entity.state === 'standby';
+    const currentIsOn = this._optimistic.value ?? !rawIsOff;
     fireHaptic(this, 'light');
-    this._feedback.run(() =>
+    this._optimistic.run(!currentIsOn, entity, this._feedback, () =>
       this.hass.callService('media_player', 'toggle', {
         entity_id: this._config.entity,
       }),
@@ -766,13 +768,16 @@ export class MatteMediaPlayerCard extends LitElement {
     const state = entity.state;
     const attrs = entity.attributes;
     const isUnavailable = state === 'unavailable' || state === 'unknown';
-    const isOff = state === 'off' || state === 'standby';
-    const isOn = !isUnavailable && !isOff;
-    const isPlaying = state === 'playing' || state === 'buffering';
+    const rawIsOff = state === 'off' || state === 'standby';
+    const isOn = isUnavailable ? false : (this._optimistic.value ?? !rawIsOff);
+    const isOff = !isOn;
+    const isPlaying = isOn && (state === 'playing' || state === 'buffering');
 
     const showArtwork = this._config.show_artwork !== false;
     const showVolume = this._config.show_volume !== false;
     const showSources = this._config.show_sources !== false;
+    const showSoundModes = this._config.show_sound_modes !== false;
+    const showShuffleRepeat = this._config.show_shuffle_repeat !== false;
 
     const accentObj = ACCENTS[this._config.accent || 'blue'] || ACCENTS.blue;
     const accentRgb = parseRgb(accentObj.hex, FALLBACK_BLUE_RGB);
@@ -793,6 +798,28 @@ export class MatteMediaPlayerCard extends LitElement {
     const canSelectSource = hasFeatures
       ? (features & FEATURE_SELECT_SOURCE) !== 0
       : true;
+    const canShuffle = hasFeatures
+      ? (features & FEATURE_SHUFFLE_SET) !== 0
+      : attrs.shuffle !== undefined;
+    const canRepeat = hasFeatures
+      ? (features & FEATURE_REPEAT_SET) !== 0
+      : attrs.repeat !== undefined;
+    const canSelectSoundMode = hasFeatures
+      ? (features & FEATURE_SELECT_SOUND_MODE) !== 0
+      : true;
+
+    const showShuffle = showShuffleRepeat && canShuffle && attrs.shuffle !== undefined;
+    const showRepeat = showShuffleRepeat && canRepeat && attrs.repeat !== undefined;
+    const isShuffled = Boolean(attrs.shuffle);
+    const repeatMode = typeof attrs.repeat === 'string' ? attrs.repeat.toLowerCase() : 'off';
+    const nextRepeat = repeatMode === 'off' ? 'all' : repeatMode === 'all' ? 'one' : 'off';
+    const controlsCols = [
+      ...(showShuffle ? ['0.78fr'] : []),
+      '1fr',
+      '1.35fr',
+      '1fr',
+      ...(showRepeat ? ['0.78fr'] : []),
+    ].join(' ');
 
     const name =
       this._config.name || attrs.friendly_name || this._config.entity;
@@ -818,12 +845,6 @@ export class MatteMediaPlayerCard extends LitElement {
       Boolean(entityPicture) &&
       isOn &&
       this._brokenImgSrc !== entityPicture;
-
-    const cardStyle = isPlaying
-      ? activeCardStyle(accentRgb, accentHex)
-      : isOn
-        ? `border-color:${rgba(accentRgb, 0.3)};`
-        : '';
 
     const iconStyle = isPlaying
       ? `background:${accentObj.bg};color:${accentHex};box-shadow:0 0 14px ${rgba(accentRgb, 0.36)};`
@@ -874,6 +895,12 @@ export class MatteMediaPlayerCard extends LitElement {
       : [];
     const currentSource = typeof attrs.source === 'string' ? attrs.source : '';
 
+    const soundModeList: string[] = Array.isArray(attrs.sound_mode_list)
+      ? attrs.sound_mode_list.filter((s: unknown) => typeof s === 'string' && s.length > 0)
+      : [];
+    const currentSoundMode = typeof attrs.sound_mode === 'string' ? attrs.sound_mode : '';
+    const activeChipStyle = `background:${accentObj.bg};border-color:${accentObj.border};color:${accentTextColor(accentHex)};box-shadow:0 0 10px ${rgba(accentRgb, 0.25)};`;
+
     const hasHeaderAction =
       hasAction(this._config.tap_action) ||
       hasAction(this._config.hold_action) ||
@@ -881,7 +908,7 @@ export class MatteMediaPlayerCard extends LitElement {
       isUnavailable;
 
     return html`
-      <div class="card ${isUnavailable ? 'unavailable' : ''} ${this._feedback.stateClass}" style=${cardStyle}>
+      <div class="card ${isUnavailable ? 'unavailable' : ''} ${this._feedback.stateClass}">
         ${this._feedback.renderConfirm()}
         <div
           class="header ${hasHeaderAction ? 'interactive' : ''}"
@@ -936,7 +963,28 @@ export class MatteMediaPlayerCard extends LitElement {
           </button>
         </div>
 
-        <div class="controls-row">
+        <div class="controls-row" style="grid-template-columns:${controlsCols};">
+          ${showShuffle
+            ? html`
+                <button
+                  type="button"
+                  class="ctrl-btn secondary"
+                  style=${isOn && isShuffled ? activeChipStyle : ''}
+                  ?disabled=${!isOn}
+                  aria-pressed=${isShuffled ? 'true' : 'false'}
+                  title=${isShuffled ? 'Disable shuffle' : 'Enable shuffle'}
+                  aria-label=${isShuffled ? 'Disable shuffle' : 'Enable shuffle'}
+                  @click=${() =>
+                    this._callMediaService(
+                      'shuffle_set',
+                      { shuffle: !isShuffled },
+                      'selection',
+                    )}
+                >
+                  <ha-icon .icon=${'mdi:shuffle'}></ha-icon>
+                </button>
+              `
+            : nothing}
           <button
             type="button"
             class="ctrl-btn"
@@ -968,6 +1016,32 @@ export class MatteMediaPlayerCard extends LitElement {
           >
             <ha-icon icon="mdi:skip-next"></ha-icon>
           </button>
+          ${showRepeat
+            ? html`
+                <button
+                  type="button"
+                  class="ctrl-btn secondary"
+                  style=${isOn && repeatMode !== 'off' ? activeChipStyle : ''}
+                  ?disabled=${!isOn}
+                  aria-label=${`Repeat: ${repeatMode}`}
+                  title=${`Repeat: ${repeatMode}`}
+                  @click=${() =>
+                    this._callMediaService(
+                      'repeat_set',
+                      { repeat: nextRepeat },
+                      'selection',
+                    )}
+                >
+                  <ha-icon
+                    .icon=${repeatMode === 'one'
+                      ? 'mdi:repeat-once'
+                      : repeatMode === 'all'
+                        ? 'mdi:repeat'
+                        : 'mdi:repeat-off'}
+                  ></ha-icon>
+                </button>
+              `
+            : nothing}
         </div>
 
         ${showVolume
@@ -991,8 +1065,8 @@ export class MatteMediaPlayerCard extends LitElement {
                 </button>
                 <div class="slider-wrap ${this._isDragging ? 'dragging' : ''}">
                   <div
-                    class="bubble ${this._isDragging && showVolActive ? '' : 'hidden'}"
-                    style="left:${sliderThumbPos(volPct)};color:${accentTextColor(accentHex)};text-shadow:0 0 10px ${rgba(accentRgb, 0.45)};"
+                    class="mm-drag-bubble ${this._isDragging && showVolActive ? '' : 'hidden'}"
+                    style="${sliderBubbleVars(volPct)}color:${accentTextColor(accentHex)};--mm-bubble-border:${rgba(accentRgb, 0.48)};--mm-bubble-glow:0 0 12px ${rgba(accentRgb, 0.22)};"
                   >
                     ${this._isDragging && showVolActive ? `${volPct}%` : ''}
                   </div>
@@ -1049,6 +1123,37 @@ export class MatteMediaPlayerCard extends LitElement {
                           )}
                       >
                         ${source}
+                      </button>
+                    `;
+                  })}
+                </div>
+              </div>
+            `
+          : ''}
+        ${showSoundModes && isOn && canSelectSoundMode && soundModeList.length > 0
+          ? html`
+              <div class="sources-row" role="group" aria-label="Sound mode">
+                <span class="sources-label">
+                  <ha-icon .icon=${'mdi:equalizer'}></ha-icon>
+                  Sound
+                </span>
+                <div class="source-pills">
+                  ${soundModeList.map((mode) => {
+                    const selected = mode === currentSoundMode;
+                    return html`
+                      <button
+                        type="button"
+                        class="source-pill"
+                        aria-pressed=${selected ? 'true' : 'false'}
+                        style=${selected ? activeChipStyle : ''}
+                        @click=${() =>
+                          this._callMediaService(
+                            'select_sound_mode',
+                            { sound_mode: mode },
+                            'selection',
+                          )}
+                      >
+                        ${mode}
                       </button>
                     `;
                   })}

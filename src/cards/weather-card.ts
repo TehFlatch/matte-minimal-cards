@@ -12,6 +12,7 @@ import {
 import {
   ActionGestureController,
   executeAction,
+  fireHaptic,
   formatSecondaryInfo,
   hasAction,
 } from '../utils/actions';
@@ -28,14 +29,20 @@ import {
   makeLabelComputer,
 } from '../utils/editor';
 
+export type WeatherForecastType = 'daily' | 'twice_daily' | 'hourly';
+export type WeatherPrecipitationType = 'probability' | 'amount';
+
 export interface MatteWeatherCardConfig {
   type: string;
   entity: string;
   name?: string;
   show_details?: boolean;
   show_forecast?: boolean;
-  forecast_type?: 'daily' | 'hourly';
+  forecast_type?: WeatherForecastType;
   forecast_count?: number;
+  show_forecast_toggle?: boolean;
+  show_precipitation?: boolean;
+  precipitation_type?: WeatherPrecipitationType;
   accent?: string;
   secondary_info?: SecondaryInfoMode;
   tap_action?: ActionConfig;
@@ -46,12 +53,24 @@ export interface MatteWeatherCardConfig {
 interface WeatherForecastItem {
   datetime: string;
   condition?: string;
+  is_daytime?: boolean;
   temperature?: number;
   templow?: number;
   precipitation?: number;
+  precipitation_probability?: number;
   wind_speed?: number;
   humidity?: number;
 }
+
+const WEATHER_FEATURE_FORECAST_DAILY = 1;
+const WEATHER_FEATURE_FORECAST_HOURLY = 2;
+const WEATHER_FEATURE_FORECAST_TWICE_DAILY = 4;
+
+const FORECAST_TYPE_LABELS: Record<WeatherForecastType, string> = {
+  daily: 'Daily',
+  twice_daily: 'Day/Night',
+  hourly: 'Hourly',
+};
 
 interface ConditionMeta {
   icon: string;
@@ -102,7 +121,11 @@ function formatTempValue(value: unknown): string {
   return Number.isInteger(num) ? `${num}` : num.toFixed(1);
 }
 
-function formatForecastLabel(datetime: string, type: 'daily' | 'hourly'): string {
+function formatForecastLabel(
+  datetime: string,
+  type: WeatherForecastType,
+  isDaytime?: boolean,
+): string {
   const d = new Date(datetime);
   if (Number.isNaN(d.getTime())) return '';
   if (type === 'hourly') {
@@ -113,8 +136,45 @@ function formatForecastLabel(datetime: string, type: 'daily' | 'hourly'): string
     d.getFullYear() === now.getFullYear() &&
     d.getMonth() === now.getMonth() &&
     d.getDate() === now.getDate();
+  if (type === 'twice_daily') {
+    const isNight =
+      isDaytime === false ||
+      (isDaytime === undefined && (d.getHours() >= 18 || d.getHours() < 6));
+    if (isToday) return isNight ? 'Tonight' : 'Today';
+    const day = d.toLocaleDateString([], { weekday: 'short' });
+    return isNight ? `${day} Nt` : day;
+  }
   if (isToday) return 'Today';
   return d.toLocaleDateString([], { weekday: 'short' });
+}
+
+function formatPrecipitation(
+  item: WeatherForecastItem,
+  mode: WeatherPrecipitationType,
+  unit: string,
+): string {
+  const rawProb = Number(item.precipitation_probability);
+  const hasProb =
+    item.precipitation_probability !== undefined &&
+    item.precipitation_probability !== null &&
+    !Number.isNaN(rawProb) &&
+    rawProb > 0;
+  const rawAmt = Number(item.precipitation);
+  const hasAmt =
+    item.precipitation !== undefined &&
+    item.precipitation !== null &&
+    !Number.isNaN(rawAmt) &&
+    rawAmt > 0;
+
+  const probText = hasProb ? `${Math.round(rawProb)}%` : '';
+  const amtText = hasAmt
+    ? `${rawAmt < 10 && !Number.isInteger(rawAmt) ? rawAmt.toFixed(1) : Math.round(rawAmt)} ${unit}`.trim()
+    : '';
+
+  if (mode === 'amount') {
+    return amtText || probText;
+  }
+  return probText || amtText;
 }
 
 export class MatteWeatherCard extends LitElement {
@@ -122,6 +182,7 @@ export class MatteWeatherCard extends LitElement {
     hass: { attribute: false },
     _config: { state: true },
     _forecasts: { state: true },
+    _activeForecastType: { state: true },
     _tick: { state: true },
     _forecastError: { state: true },
   };
@@ -129,6 +190,7 @@ export class MatteWeatherCard extends LitElement {
   declare hass: HomeAssistant;
   declare private _config: MatteWeatherCardConfig;
   declare private _forecasts: WeatherForecastItem[];
+  declare private _activeForecastType: WeatherForecastType | null;
   declare private _tick: number;
   declare private _forecastError: boolean;
 
@@ -189,6 +251,7 @@ export class MatteWeatherCard extends LitElement {
   constructor() {
     super();
     this._forecasts = [];
+    this._activeForecastType = null;
     this._tick = 0;
     this._forecastError = false;
   }
@@ -361,6 +424,41 @@ export class MatteWeatherCard extends LitElement {
         max-width: 100%;
         transition: color var(--mm-dur) var(--mm-ease);
       }
+      .forecast-toggle {
+        display: inline-flex;
+        align-self: flex-start;
+        align-items: center;
+        gap: 2px;
+        padding: 3px;
+        border-radius: 999px;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+      }
+      .forecast-toggle-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--mm-muted);
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 600;
+        line-height: 1;
+        padding: 5px 10px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition:
+          background var(--mm-dur-fast) var(--mm-ease),
+          color var(--mm-dur-fast) var(--mm-ease),
+          box-shadow var(--mm-dur-fast) var(--mm-ease);
+      }
+      .forecast-toggle-btn:hover {
+        color: var(--mm-text);
+      }
+      .forecast-toggle-btn.active {
+        background: var(--mm-icon-bg);
+        color: var(--mm-text);
+        box-shadow: 0 0 8px rgba(0, 0, 0, 0.15);
+      }
       .forecast-row {
         display: grid;
         gap: 4px;
@@ -419,12 +517,29 @@ export class MatteWeatherCard extends LitElement {
         font-weight: 500;
         color: var(--mm-muted);
       }
+      .forecast-precip {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 1.1;
+        color: color-mix(in srgb, #38bdf8 82%, var(--mm-text));
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+        --mdc-icon-size: 11px;
+      }
     `,
   ];
 
   setConfig(config: MatteWeatherCardConfig) {
     if (!config.entity) throw new Error('Weather entity is required');
-    const forecastType = config.forecast_type === 'hourly' ? 'hourly' : 'daily';
+    const forecastType: WeatherForecastType =
+      config.forecast_type === 'hourly'
+        ? 'hourly'
+        : config.forecast_type === 'twice_daily'
+          ? 'twice_daily'
+          : 'daily';
     const rawCount = Number(config.forecast_count ?? 5);
     const forecastCount = Number.isNaN(rawCount)
       ? 5
@@ -439,15 +554,32 @@ export class MatteWeatherCard extends LitElement {
       show_forecast: config.show_forecast ?? true,
       forecast_type: forecastType,
       forecast_count: forecastCount,
+      show_forecast_toggle: config.show_forecast_toggle ?? false,
+      show_precipitation: config.show_precipitation ?? true,
+      precipitation_type: config.precipitation_type === 'amount' ? 'amount' : 'probability',
       accent: config.accent || 'cyan',
     };
 
     if (prevKey !== nextKey) {
+      this._activeForecastType = null;
       this._lastFetch = 0;
       this._fetchedKey = '';
       this._forecasts = [];
     }
     this._syncTicker();
+  }
+
+  private _effectiveForecastType(): WeatherForecastType {
+    return this._activeForecastType ?? this._config?.forecast_type ?? 'daily';
+  }
+
+  private _selectForecastType(nextType: WeatherForecastType) {
+    if (nextType === this._effectiveForecastType()) return;
+    fireHaptic(this, 'selection');
+    this._activeForecastType = nextType;
+    this._lastFetch = 0;
+    this._fetchedKey = '';
+    this._forecasts = [];
   }
 
   getGridOptions() {
@@ -487,6 +619,7 @@ export class MatteWeatherCard extends LitElement {
                 select: {
                   options: [
                     { value: 'daily', label: 'Daily' },
+                    { value: 'twice_daily', label: 'Twice Daily (Day / Night)' },
                     { value: 'hourly', label: 'Hourly' },
                   ],
                   mode: 'dropdown',
@@ -498,6 +631,22 @@ export class MatteWeatherCard extends LitElement {
               selector: { number: { min: 3, max: 7, step: 1, mode: 'box' } },
             },
           ),
+          gridRow(
+            { name: 'show_forecast_toggle', selector: { boolean: {} } },
+            { name: 'show_precipitation', selector: { boolean: {} } },
+          ),
+          {
+            name: 'precipitation_type',
+            selector: {
+              select: {
+                options: [
+                  { value: 'probability', label: 'Probability (%)' },
+                  { value: 'amount', label: 'Amount (mm / in)' },
+                ],
+                mode: 'dropdown',
+              },
+            },
+          },
         ]),
         expandableSection('Appearance', 'mdi:palette-outline', [
           gridRow(
@@ -534,9 +683,14 @@ export class MatteWeatherCard extends LitElement {
         show_forecast: 'Show Forecast',
         forecast_type: 'Forecast Type',
         forecast_count: 'Forecast Count',
+        show_forecast_toggle: 'Show Forecast Type Switcher',
+        show_precipitation: 'Show Precipitation',
+        precipitation_type: 'Precipitation Display',
       }),
       computeHelper: makeHelperComputer({
         forecast_count: 'Number of forecast columns (3–7).',
+        show_forecast_toggle: 'Inline segmented toggle to switch Daily / Day-Night / Hourly.',
+        show_precipitation: 'Shows a compact rain drop readout when precipitation > 0.',
       }),
     };
   }
@@ -546,7 +700,7 @@ export class MatteWeatherCard extends LitElement {
     const entity = this.hass.states[this._config.entity];
     if (!entity || entity.state === 'unavailable') return;
 
-    const forecastType = this._config.forecast_type === 'hourly' ? 'hourly' : 'daily';
+    const forecastType = this._effectiveForecastType();
     const key = `${this._config.entity}:${forecastType}`;
     const cacheExpired = Date.now() - this._lastFetch > FORECAST_CACHE_MS;
 
@@ -557,7 +711,7 @@ export class MatteWeatherCard extends LitElement {
 
   private async _fetchForecasts(
     entityId: string,
-    forecastType: 'daily' | 'hourly',
+    forecastType: WeatherForecastType,
     key: string,
   ) {
     this._fetching = true;
@@ -575,7 +729,7 @@ export class MatteWeatherCard extends LitElement {
 
       const list = res?.response?.[entityId]?.forecast ?? res?.[entityId]?.forecast;
       if (!this.isConnected) return;
-      if (this._config && `${this._config.entity}:${this._config.forecast_type}` !== key) return;
+      if (this._config && `${this._config.entity}:${this._effectiveForecastType()}` !== key) return;
 
       this._fetchedKey = key;
       if (Array.isArray(list)) {
@@ -660,9 +814,12 @@ export class MatteWeatherCard extends LitElement {
 
   private _renderForecastRow(
     forecasts: WeatherForecastItem[],
-    forecastType: 'daily' | 'hourly',
+    forecastType: WeatherForecastType,
     accentHex: string,
     accentRgb: [number, number, number],
+    showPrecip: boolean,
+    precipMode: WeatherPrecipitationType,
+    precipUnit: string,
   ) {
     if (!forecasts.length) {
       if (this._fetching) {
@@ -688,7 +845,8 @@ export class MatteWeatherCard extends LitElement {
           const cond = getConditionMeta(item.condition, accentRgb);
           const hasHigh = item.temperature !== undefined && item.temperature !== null && !Number.isNaN(Number(item.temperature));
           const hasLow = item.templow !== undefined && item.templow !== null && !Number.isNaN(Number(item.templow));
-          const label = formatForecastLabel(item.datetime, forecastType);
+          const label = formatForecastLabel(item.datetime, forecastType, item.is_daytime);
+          const precipText = showPrecip ? formatPrecipitation(item, precipMode, precipUnit) : '';
 
           return html`
             <div
@@ -711,6 +869,14 @@ export class MatteWeatherCard extends LitElement {
                   ? html`<span class="forecast-low">${Math.round(Number(item.templow))}°</span>`
                   : ''}
               </div>
+              ${precipText
+                ? html`
+                    <div class="forecast-precip">
+                      <ha-icon .icon=${'mdi:water'}></ha-icon>
+                      <span>${precipText}</span>
+                    </div>
+                  `
+                : nothing}
             </div>
           `;
         })}
@@ -740,8 +906,28 @@ export class MatteWeatherCard extends LitElement {
       ? ''
       : `background: ${rgba(cond.rgb, 0.16)}; color: rgb(${cond.rgb.join(',')}); box-shadow: 0 0 16px ${rgba(cond.rgb, 0.28)}, inset 0 0 8px ${rgba(cond.rgb, 0.12)};`;
 
-    const forecastType = this._config.forecast_type === 'hourly' ? 'hourly' : 'daily';
+    const forecastType = this._effectiveForecastType();
     const forecastCount = Math.min(7, Math.max(3, Math.round(Number(this._config.forecast_count ?? 5))));
+    const rawSf = Number(attrs.supported_features);
+    const hasSf = Number.isFinite(rawSf) && rawSf > 0;
+    const toggleTypes: WeatherForecastType[] = [];
+    if (hasSf) {
+      if ((rawSf & WEATHER_FEATURE_FORECAST_DAILY) !== 0) toggleTypes.push('daily');
+      if ((rawSf & WEATHER_FEATURE_FORECAST_TWICE_DAILY) !== 0) toggleTypes.push('twice_daily');
+      if ((rawSf & WEATHER_FEATURE_FORECAST_HOURLY) !== 0) toggleTypes.push('hourly');
+      if (!toggleTypes.includes(forecastType)) toggleTypes.push(forecastType);
+    } else {
+      toggleTypes.push('daily');
+      if (this._config.forecast_type === 'twice_daily' || forecastType === 'twice_daily') {
+        toggleTypes.push('twice_daily');
+      }
+      toggleTypes.push('hourly');
+    }
+    const showForecastToggle = Boolean(this._config.show_forecast_toggle) && toggleTypes.length > 1;
+    const showPrecip = this._config.show_precipitation !== false;
+    const precipMode: WeatherPrecipitationType =
+      this._config.precipitation_type === 'amount' ? 'amount' : 'probability';
+    const precipUnit = typeof attrs.precipitation_unit === 'string' ? attrs.precipitation_unit : 'mm';
     const rawForecasts = this._forecasts.length
       ? this._forecasts
       : Array.isArray(attrs.forecast)
@@ -789,7 +975,36 @@ export class MatteWeatherCard extends LitElement {
           : ''}
 
         ${this._config.show_forecast && !isUnavailable
-          ? this._renderForecastRow(visibleForecasts, forecastType, accent.hex, accentRgb)
+          ? html`
+              ${showForecastToggle
+                ? html`
+                    <div class="forecast-toggle" role="tablist" aria-label="Forecast range">
+                      ${toggleTypes.map(
+                        (t) => html`
+                          <button
+                            type="button"
+                            role="tab"
+                            class="forecast-toggle-btn ${forecastType === t ? 'active' : ''}"
+                            aria-selected=${forecastType === t ? 'true' : 'false'}
+                            @click=${() => this._selectForecastType(t)}
+                          >
+                            ${FORECAST_TYPE_LABELS[t]}
+                          </button>
+                        `,
+                      )}
+                    </div>
+                  `
+                : nothing}
+              ${this._renderForecastRow(
+                visibleForecasts,
+                forecastType,
+                accent.hex,
+                accentRgb,
+                showPrecip,
+                precipMode,
+                precipUnit,
+              )}
+            `
           : ''}
       </div>
     `;

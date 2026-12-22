@@ -26,7 +26,7 @@ export interface MountScenarioOptions {
   wsOverrides?: MockWSOverrides;
   rejectService?: boolean;
   theme?: 'dark' | 'light';
-  width?: number;
+  width?: number | 'auto';
   now?: number | string;
 }
 
@@ -115,7 +115,7 @@ window.__mountScenario = async (opts: MountScenarioOptions) => {
   }
 
   document.documentElement.setAttribute('data-theme', opts.theme ?? 'dark');
-  stage.style.width = `${opts.width ?? 380}px`;
+  stage.style.width = opts.width === 'auto' ? 'auto' : `${opts.width ?? 380}px`;
   stage.innerHTML = '';
 
   window.__serviceCalls = [];

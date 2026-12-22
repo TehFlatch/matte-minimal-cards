@@ -1,6 +1,10 @@
 import { LitElement, render } from 'lit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { renderMissingEntity, ServiceFeedbackController } from '../../src/utils/feedback';
+import {
+  OptimisticToggleController,
+  renderMissingEntity,
+  ServiceFeedbackController,
+} from '../../src/utils/feedback';
 
 class DummyHost extends LitElement {}
 if (!customElements.get('dummy-feedback-host')) {
@@ -87,5 +91,40 @@ describe('feedback utilities', () => {
     ctrl.acceptConfirm();
     expect(ctrl.confirmPrompt).toBeNull();
     expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('OptimisticToggleController updates immediately, reconciles on entity change, and rolls back on error or timeout', async () => {
+    vi.useFakeTimers();
+    const host = document.createElement('dummy-feedback-host') as DummyHost;
+    document.body.appendChild(host);
+    const feedback = new ServiceFeedbackController(host);
+    const opt = new OptimisticToggleController(host);
+
+    const refA = { state: 'off' };
+    const refB = { state: 'on' };
+
+    // Set and reconcile on new entity object reference
+    opt.set(true, refA, 1500);
+    expect(opt.value).toBe(true);
+    opt.reconcile(refA);
+    expect(opt.value).toBe(true);
+    opt.reconcile(refB);
+    expect(opt.value).toBeNull();
+
+    // Roll back on rejected promise and trigger error shake
+    opt.run(false, refB, feedback, () => Promise.reject(new Error('nope')));
+    expect(opt.value).toBe(false);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(opt.value).toBeNull();
+    expect(feedback.error).toBe(true);
+
+    // Roll back after timeout when entity never updates
+    opt.set(true, refA, 1500);
+    expect(opt.value).toBe(true);
+    vi.advanceTimersByTime(1500);
+    expect(opt.value).toBeNull();
+    opt.clear();
+    feedback.clear();
   });
 });

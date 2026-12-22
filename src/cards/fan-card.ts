@@ -4,12 +4,12 @@ import {
   accentTextColor,
   ACCENTS,
   ActionConfig,
-  activeCardStyle,
   HomeAssistant,
   parseRgb,
   rgba,
   rgbToHex,
   SecondaryInfoMode,
+  sliderBubbleVars,
   sliderThumbPos,
 } from '../types';
 import {
@@ -20,6 +20,7 @@ import {
   hasAction,
 } from '../utils/actions';
 import {
+  OptimisticToggleController,
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
@@ -39,6 +40,7 @@ export interface MatteFanCardConfig {
   name?: string;
   icon?: string;
   accent?: 'cyan' | 'blue' | 'amber' | 'green' | 'red' | string;
+  show_power?: boolean;
   show_percentage?: boolean;
   show_oscillate?: boolean;
   show_direction?: boolean;
@@ -74,6 +76,7 @@ export class MatteFanCard extends LitElement {
   private _clearDraftTimer: number | null = null;
   private _secTimer: number | null = null;
   private _feedback = new ServiceFeedbackController(this);
+  private _optimistic = new OptimisticToggleController(this);
 
   private _isEntityUnavailable(): boolean {
     const state = this.hass?.states?.[this._config?.entity ?? '']?.state;
@@ -84,7 +87,7 @@ export class MatteFanCard extends LitElement {
     if (!this._config) return undefined;
     if (this._config.tap_action !== undefined) return this._config.tap_action;
     if (this._isEntityUnavailable()) return { action: 'more-info' };
-    return { action: 'toggle' };
+    return undefined;
   }
 
   private _gesture = new ActionGestureController({
@@ -234,6 +237,12 @@ export class MatteFanCard extends LitElement {
         font-size: 12px;
         line-height: 1.2;
       }
+      .header-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+      }
       .right-pct {
         font-size: 14px;
         font-weight: 700;
@@ -246,29 +255,44 @@ export class MatteFanCard extends LitElement {
           color var(--mm-dur) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
+      .power-btn {
+        appearance: none;
+        font-family: inherit;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-icon-color);
+        --mdc-icon-size: 18px;
+        cursor: pointer;
+        user-select: none;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .power-btn:not(:disabled):hover {
+        color: var(--mm-text);
+      }
+      .power-btn:not(:disabled):active {
+        transform: scale(0.92);
+      }
+      .power-btn:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
       .slider-wrap {
         position: relative;
         padding-top: 2px;
-      }
-      .bubble {
-        position: absolute;
-        top: -20px;
-        transform: translateX(-50%);
-        font-size: 13px;
-        font-weight: 600;
-        white-space: nowrap;
-        font-variant-numeric: tabular-nums;
-        pointer-events: none;
-        transition:
-          left var(--mm-dur) var(--mm-ease),
-          color var(--mm-dur-glow) ease,
-          opacity var(--mm-dur) var(--mm-ease),
-          transform var(--mm-dur) var(--mm-ease),
-          text-shadow var(--mm-dur-glow) ease;
-      }
-      .bubble.hidden {
-        opacity: 0;
-        transform: translateX(-50%) translateY(4px) scale(0.85);
       }
       .slider-track-wrap {
         position: relative;
@@ -296,7 +320,6 @@ export class MatteFanCard extends LitElement {
           box-shadow var(--mm-dur-glow) ease,
           opacity var(--mm-dur) var(--mm-ease);
       }
-      .slider-wrap.dragging .bubble,
       .slider-wrap.dragging .slider-fill {
         transition:
           color var(--mm-dur-fast) ease,
@@ -416,6 +439,7 @@ export class MatteFanCard extends LitElement {
     super.disconnectedCallback();
     this._gesture.clear();
     this._feedback.clear();
+    this._optimistic.clear();
     if (this._clearDraftTimer !== null) {
       window.clearTimeout(this._clearDraftTimer);
       this._clearDraftTimer = null;
@@ -440,14 +464,12 @@ export class MatteFanCard extends LitElement {
   }
 
   protected willUpdate(changedProps: PropertyValues) {
-    if (
-      !this._isDragging &&
-      this._draftPct !== null &&
-      changedProps.has('hass') &&
-      this._config?.entity &&
-      this.hass?.states[this._config.entity] !== this._lastEntityRef
-    ) {
-      this._draftPct = null;
+    if (changedProps.has('hass') && this._config?.entity) {
+      const entity = this.hass?.states[this._config.entity];
+      this._optimistic.reconcile(entity);
+      if (!this._isDragging && this._draftPct !== null && entity !== this._lastEntityRef) {
+        this._draftPct = null;
+      }
     }
   }
 
@@ -499,7 +521,10 @@ export class MatteFanCard extends LitElement {
           { name: 'icon', selector: { icon: {} } },
         ),
         expandableSection('Controls', 'mdi:tune-variant', [
-          { name: 'show_percentage', selector: { boolean: {} } },
+          gridRow(
+            { name: 'show_power', selector: { boolean: {} } },
+            { name: 'show_percentage', selector: { boolean: {} } },
+          ),
           gridRow(
             { name: 'show_oscillate', selector: { boolean: {} } },
             { name: 'show_direction', selector: { boolean: {} } },
@@ -531,6 +556,7 @@ export class MatteFanCard extends LitElement {
       ],
       computeLabel: makeLabelComputer({
         entity: 'Fan Entity',
+        show_power: 'Show Header Power Toggle',
         show_percentage: 'Show Speed Slider',
         show_oscillate: 'Show Oscillate Toggle',
         show_direction: 'Show Direction Toggle',
@@ -539,6 +565,16 @@ export class MatteFanCard extends LitElement {
         show_percentage: 'Automatically hidden if the fan only supports on/off.',
       }),
     };
+  }
+
+  private _togglePower(currentlyOn: boolean) {
+    fireHaptic(this, 'light');
+    const entity = this.hass?.states[this._config.entity];
+    this._optimistic.run(!currentlyOn, entity, this._feedback, () =>
+      this.hass.callService('fan', 'toggle', {
+        entity_id: this._config.entity,
+      }),
+    );
   }
 
   private _onPercentageInput(e: Event) {
@@ -609,8 +645,10 @@ export class MatteFanCard extends LitElement {
     const entity = this.hass.states[this._config.entity];
     if (!entity) return renderMissingEntity(this._config.entity);
 
-    const isOn = entity.state === 'on';
+    const rawIsOn = entity.state === 'on';
     const isUnavailable = entity.state === 'unavailable' || entity.state === 'unknown';
+    const isOn = isUnavailable ? false : (this._optimistic.value ?? rawIsOn);
+    const showPower = this._config.show_power !== false;
     const rawSf = entity.attributes.supported_features;
     const hasSf = rawSf !== undefined && rawSf !== null && rawSf !== '' && !Number.isNaN(Number(rawSf));
     const sf = hasSf ? Number(rawSf) : 0;
@@ -643,7 +681,6 @@ export class MatteFanCard extends LitElement {
 
     const showSliderFill = !isUnavailable && (isOn || this._draftPct !== null);
 
-    const cardStyle = isOn ? activeCardStyle(accentRgb, activeHex) : '';
     const iconStyle = isOn
       ? `background:${rgba(accentRgb, 0.18)};color:${activeHex};box-shadow:0 0 14px ${rgba(accentRgb, 0.34)};`
       : '';
@@ -708,7 +745,6 @@ export class MatteFanCard extends LitElement {
     return html`
       <div
         class="card ${compact ? 'compact' : ''} ${isUnavailable ? 'unavailable' : ''} ${this._feedback.stateClass}"
-        style=${cardStyle}
       >
         ${this._feedback.renderConfirm()}
         <div
@@ -741,19 +777,49 @@ export class MatteFanCard extends LitElement {
                 </div>`
               : ''}
           </div>
-          ${showPercentage && showSliderFill && (hasPercentage || this._draftPct !== null)
-            ? html`<div class="right-pct" style="color:${accentTextColor(activeHex)};">
-                ${pct}%
-              </div>`
-            : ''}
+          ${(showPercentage && showSliderFill && (hasPercentage || this._draftPct !== null)) || showPower
+            ? html`
+                <div class="header-right">
+                  ${showPercentage && showSliderFill && (hasPercentage || this._draftPct !== null)
+                    ? html`<div class="right-pct" style="color:${accentTextColor(activeHex)};">
+                        ${pct}%
+                      </div>`
+                    : nothing}
+                  ${showPower
+                    ? html`
+                        <button
+                          type="button"
+                          class="power-btn"
+                          ?disabled=${isUnavailable}
+                          aria-label=${isOn ? 'Turn off' : 'Turn on'}
+                          aria-pressed=${isOn ? 'true' : 'false'}
+                          style=${isOn
+                            ? `background:${rgba(accentRgb, 0.18)};border-color:${rgba(accentRgb, 0.45)};color:${accentTextColor(activeHex)};box-shadow:0 0 10px ${rgba(accentRgb, 0.25)};`
+                            : ''}
+                          @pointerdown=${(e: Event) => e.stopPropagation()}
+                          @pointerup=${(e: Event) => e.stopPropagation()}
+                          @contextmenu=${(e: Event) => e.stopPropagation()}
+                          @keydown=${(e: Event) => e.stopPropagation()}
+                          @click=${(e: Event) => {
+                            e.stopPropagation();
+                            if (!isUnavailable) this._togglePower(isOn);
+                          }}
+                        >
+                          <ha-icon .icon=${'mdi:power'}></ha-icon>
+                        </button>
+                      `
+                    : nothing}
+                </div>
+              `
+            : nothing}
         </div>
 
         ${showPercentage
           ? html`
               <div class="slider-wrap ${this._isDragging ? 'dragging' : ''}">
                 <div
-                  class="bubble ${this._isDragging && showSliderFill ? '' : 'hidden'}"
-                  style="left:${sliderThumbPos(pct)};color:${accentTextColor(activeHex)};text-shadow:0 0 10px ${rgba(accentRgb, 0.45)};"
+                  class="mm-drag-bubble ${this._isDragging && showSliderFill ? '' : 'hidden'}"
+                  style="${sliderBubbleVars(pct)}color:${accentTextColor(activeHex)};--mm-bubble-border:${rgba(accentRgb, 0.48)};--mm-bubble-glow:0 0 12px ${rgba(accentRgb, 0.22)};"
                 >
                   ${this._isDragging && showSliderFill ? `${pct}%` : ''}
                 </div>

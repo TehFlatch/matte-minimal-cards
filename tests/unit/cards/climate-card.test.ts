@@ -174,4 +174,57 @@ describe('matte-climate-card', () => {
     expect(roPowerBtn).not.toBeNull();
     expect(roPowerBtn.disabled).toBe(true);
   });
+
+  it('renders horizontal swing modes and respects show_swing_modes: false and read_only', async () => {
+    const hass = createMockHass({
+      states: {
+        'climate.ac': {
+          entity_id: 'climate.ac',
+          state: 'cool',
+          attributes: {
+            friendly_name: 'Bedroom AC',
+            current_temperature: 24,
+            temperature: 21,
+            swing_modes: ['off', 'vertical'],
+            swing_mode: 'vertical',
+            swing_horizontal_modes: ['off', 'horizontal', 'rangefull'],
+            swing_horizontal_mode: 'off',
+          },
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.ac' },
+      hass,
+    );
+    const hBtn = Array.from(
+      el.shadowRoot!.querySelectorAll('[aria-label="Horizontal swing mode"] button'),
+    ).find((b) => b.textContent?.toLowerCase().includes('horizontal')) as HTMLButtonElement;
+    expect(hBtn).toBeTruthy();
+    hBtn.click();
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'climate',
+      service: 'set_swing_horizontal_mode',
+      data: { entity_id: 'climate.ac', swing_horizontal_mode: 'horizontal' },
+      target: undefined,
+    });
+
+    const hiddenEl = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.ac', show_swing_modes: false },
+      hass,
+    );
+    expect(hiddenEl.shadowRoot!.querySelector('[aria-label="Horizontal swing mode"]')).toBeNull();
+
+    const roEl = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.ac', read_only: true },
+      hass,
+    );
+    const roHBtn = roEl.shadowRoot!.querySelector(
+      '[aria-label="Horizontal swing mode"] button',
+    ) as HTMLButtonElement;
+    expect(roHBtn.disabled).toBe(true);
+  });
 });

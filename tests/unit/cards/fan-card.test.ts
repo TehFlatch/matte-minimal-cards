@@ -73,6 +73,27 @@ describe('matte-fan-card', () => {
         (c) => c.domain === 'fan' && c.service === 'set_preset_mode' && c.data?.preset_mode === 'breeze',
       ),
     ).toBe(true);
+
+    // Header click without tap_action must NOT toggle
+    (el.shadowRoot!.querySelector('.header') as HTMLElement).click();
+    expect(hass.serviceCalls.some((c) => c.domain === 'fan' && c.service === 'toggle')).toBe(false);
+
+    // Top-right power button toggles optimistically
+    const powerBtn = el.shadowRoot!.querySelector('.power-btn') as HTMLButtonElement;
+    expect(powerBtn).not.toBeNull();
+    expect(powerBtn.getAttribute('aria-pressed')).toBe('true');
+    powerBtn.click();
+    await el.updateComplete;
+    expect(powerBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(hass.serviceCalls.some((c) => c.domain === 'fan' && c.service === 'toggle')).toBe(true);
+
+    // show_power: false hides power button
+    const hiddenEl = await mountCard(
+      'matte-fan-card',
+      { type: 'custom:matte-fan-card', entity: 'fan.living', show_power: false },
+      hass,
+    );
+    expect(hiddenEl.shadowRoot!.querySelector('.power-btn')).toBeNull();
   });
 
   it('marks unavailable state', async () => {

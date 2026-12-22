@@ -74,8 +74,18 @@ export interface MockHass extends HomeAssistant {
   wsCalls: Array<Record<string, any>>;
 }
 
-function buildDeterministicHistory(entityId: string, count = 24): Array<{ s: string; lu: number }> {
+function buildDeterministicHistory(
+  entityId: string,
+  count = 24,
+  startIso?: string,
+  endIso?: string,
+): Array<{ s: string; lu: number }> {
   const baseTime = Date.UTC(2026, 0, 15, 12, 0, 0) / 1000;
+  const startMs = startIso ? Date.parse(startIso) : NaN;
+  const endMs = endIso ? Date.parse(endIso) : NaN;
+  const hasWindow = Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs;
+  const startSec = hasWindow ? startMs / 1000 : baseTime - (count - 1) * 3600;
+  const endSec = hasWindow ? endMs / 1000 : baseTime;
   const seed = entityId.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const points: Array<{ s: string; lu: number }> = [];
   for (let i = 0; i < count; i++) {
@@ -97,7 +107,7 @@ function buildDeterministicHistory(entityId: string, count = 24): Array<{ s: str
     const val = baseVal + Math.sin(t * Math.PI * 2 + seed * 0.1) * amp + (t - 0.5) * amp * 0.35;
     points.push({
       s: val.toFixed(entityId.includes('co2') || entityId.includes('humidity') ? 0 : 1),
-      lu: Math.floor(baseTime - (count - 1 - i) * 3600),
+      lu: Math.floor(startSec + t * (endSec - startSec)),
     });
   }
   return points;
@@ -120,6 +130,16 @@ function buildHourlyForecast() {
     { datetime: '2026-01-15T15:00:00Z', condition: 'rainy', temperature: 13, precipitation_probability: 70 },
     { datetime: '2026-01-15T16:00:00Z', condition: 'cloudy', temperature: 14, precipitation_probability: 40 },
     { datetime: '2026-01-15T17:00:00Z', condition: 'partlycloudy', temperature: 15, precipitation_probability: 20 },
+  ];
+}
+
+function buildTwiceDailyForecast() {
+  return [
+    { datetime: '2026-01-15T12:00:00Z', is_daytime: true, condition: 'partlycloudy', temperature: 18, precipitation_probability: 10 },
+    { datetime: '2026-01-15T20:00:00Z', is_daytime: false, condition: 'clear-night', temperature: 10, precipitation_probability: 0 },
+    { datetime: '2026-01-16T12:00:00Z', is_daytime: true, condition: 'rainy', temperature: 15, precipitation_probability: 75, precipitation: 3.2 },
+    { datetime: '2026-01-16T20:00:00Z', is_daytime: false, condition: 'cloudy', temperature: 9, precipitation_probability: 30 },
+    { datetime: '2026-01-17T12:00:00Z', is_daytime: true, condition: 'sunny', temperature: 20, precipitation_probability: 0 },
   ];
 }
 
@@ -168,7 +188,9 @@ export function createMockHass(options: MockHassOptions = {}): MockHass {
         const res: Record<string, Array<{ s?: string; state?: string; lu?: number }>> = {};
         if (!wsOverrides.emptyHistory) {
           for (const id of ids) {
-            res[id] = wsOverrides.historySeries?.[id] ?? buildDeterministicHistory(id);
+            res[id] =
+              wsOverrides.historySeries?.[id] ??
+              buildDeterministicHistory(id, 24, msg.start_time, msg.end_time);
           }
         }
         return res as T;
@@ -186,7 +208,11 @@ export function createMockHass(options: MockHassOptions = {}): MockHass {
         const fType: string = msg.service_data?.type || 'daily';
         const forecast =
           wsOverrides.forecasts?.[entityId]?.[fType] ??
-          (fType === 'hourly' ? buildHourlyForecast() : buildDailyForecast());
+          (fType === 'hourly'
+            ? buildHourlyForecast()
+            : fType === 'twice_daily'
+              ? buildTwiceDailyForecast()
+              : buildDailyForecast());
         return {
           response: {
             [entityId]: { forecast },

@@ -20,6 +20,7 @@ import {
   hasAction,
 } from "../utils/actions";
 import {
+  OptimisticToggleController,
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
@@ -78,6 +79,7 @@ export class MatteClimateCard extends LitElement {
 
   private _secTimer: number | null = null;
   private _feedback = new ServiceFeedbackController(this);
+  private _optimistic = new OptimisticToggleController(this);
   private _lastEntityRef: any = null;
   private _clearDraftTimer: number | null = null;
   private _isDragging = false;
@@ -581,6 +583,7 @@ export class MatteClimateCard extends LitElement {
     super.disconnectedCallback();
     this._gesture.clear();
     this._feedback.clear();
+    this._optimistic.clear();
     if (this._clearDraftTimer !== null) {
       window.clearTimeout(this._clearDraftTimer);
       this._clearDraftTimer = null;
@@ -588,6 +591,12 @@ export class MatteClimateCard extends LitElement {
     if (this._secTimer !== null) {
       window.clearInterval(this._secTimer);
       this._secTimer = null;
+    }
+  }
+
+  protected willUpdate(changed: Map<string, unknown>) {
+    if (changed.has("hass") && this._config?.entity) {
+      this._optimistic.reconcile(this.hass?.states[this._config.entity]);
     }
   }
 
@@ -792,6 +801,17 @@ export class MatteClimateCard extends LitElement {
     );
   }
 
+  private _setSwingHorizontalMode(swingHorizontalMode: string) {
+    if (this._config?.read_only) return;
+    fireHaptic(this, "selection");
+    this._feedback.run(() =>
+      this.hass.callService("climate", "set_swing_horizontal_mode", {
+        entity_id: this._config.entity,
+        swing_horizontal_mode: swingHorizontalMode,
+      }),
+    );
+  }
+
   private _setMode(mode: string) {
     if (this._config?.read_only) return;
     fireHaptic(this, "selection");
@@ -834,7 +854,8 @@ export class MatteClimateCard extends LitElement {
   ) {
     if (this._config?.read_only) return;
     fireHaptic(this, "medium");
-    this._feedback.run(() => {
+    const entity = this.hass?.states[this._config.entity];
+    this._optimistic.run(isOff, entity, this._feedback, () => {
       if (isOff) {
         if (!hasSf || (sf & CLIMATE_FEATURE_TURN_ON) !== 0) {
           return this.hass.callService("climate", "turn_on", {
@@ -920,7 +941,12 @@ export class MatteClimateCard extends LitElement {
     const isAuto = entity.state === "auto" || entity.state === "heat_cool";
     const isUnavailable =
       entity.state === "unavailable" || entity.state === "unknown";
-    const isOff = entity.state === "off" || isUnavailable;
+    const rawIsOff = entity.state === "off" || isUnavailable;
+    const isOff = isUnavailable
+      ? true
+      : this._optimistic.value !== null
+        ? !this._optimistic.value
+        : rawIsOff;
     const showTempSetting = !isOff && (this._draftTemp !== null || hasTargetTemp);
 
     const target = this._draftTemp ?? (hasTargetTemp ? Number(rawTarget) : min);
@@ -1145,6 +1171,13 @@ export class MatteClimateCard extends LitElement {
     const showSwingModes =
       this._config.show_swing_modes !== false && swingModes.length > 0 && !isOff;
 
+    const swingHorizontalModes: string[] = Array.isArray(entity.attributes.swing_horizontal_modes)
+      ? entity.attributes.swing_horizontal_modes
+      : [];
+    const currentSwingHorizontalMode: string | undefined = entity.attributes.swing_horizontal_mode;
+    const showSwingHorizontalModes =
+      this._config.show_swing_modes !== false && swingHorizontalModes.length > 0 && !isOff;
+
     const presetModes: string[] = Array.isArray(entity.attributes.preset_modes)
       ? entity.attributes.preset_modes
       : [];
@@ -1178,10 +1211,18 @@ export class MatteClimateCard extends LitElement {
     const fallbackOnMode =
       resolvedModeIds.find((m) => m !== "off") ??
       entityModes.find((m) => m !== "off");
+    const displayActionLabel =
+      this._optimistic.value === false && !rawIsOff
+        ? "Off"
+        : this._optimistic.value === true && rawIsOff
+          ? fallbackOnMode
+            ? this._formatOptionLabel(fallbackOnMode)
+            : "On"
+          : actionLabel;
     const showSteppers = Boolean(this._config.show_steppers) && showTempSetting;
 
     const secMode = this._config.secondary_info;
-    const stateFallback = actionLabel;
+    const stateFallback = displayActionLabel;
     const secondaryText = formatSecondaryInfo(entity, secMode, stateFallback);
     const isTimeMode =
       (secMode === "last-changed" || secMode === "last-updated") &&
@@ -1230,7 +1271,7 @@ export class MatteClimateCard extends LitElement {
                         style="color:${isOff
                           ? "var(--mm-subtle)"
                           : accentTextColor(accent)};font-weight:600;"
-                        >${actionLabel}</span
+                        >${displayActionLabel}</span
                       >
                     </div>
                   `
@@ -1456,6 +1497,37 @@ export class MatteClimateCard extends LitElement {
                         @click=${readOnly ? nothing : () => this._setSwingMode(sm)}
                       >
                         ${this._formatOptionLabel(sm)}
+                      </button>
+                    `;
+                  })}
+                </div>
+              </div>
+            `
+          : ""}
+
+        ${showSwingHorizontalModes
+          ? html`
+              <div class="fan-row" role="group" aria-label="Horizontal swing mode">
+                <span class="fan-label">
+                  <ha-icon .icon=${"mdi:arrow-left-right"}></ha-icon>
+                  <span>H-Swing</span>
+                </span>
+                <div class="fan-pills">
+                  ${swingHorizontalModes.map((shm) => {
+                    const active = currentSwingHorizontalMode === shm;
+                    return html`
+                      <button
+                        type="button"
+                        class="fan-pill ${active ? "active" : ""}"
+                        ?disabled=${readOnly || isUnavailable}
+                        aria-disabled=${readOnly || isUnavailable ? "true" : nothing}
+                        aria-pressed=${active ? "true" : "false"}
+                        style=${active
+                          ? `background:${rgba(modeRgb, 0.18)};border-color:${rgba(modeRgb, 0.45)};color:color-mix(in srgb, ${modeHex} 85%, var(--mm-text));box-shadow:0 0 10px ${rgba(modeRgb, 0.25)};`
+                          : ""}
+                        @click=${readOnly ? nothing : () => this._setSwingHorizontalMode(shm)}
+                      >
+                        ${this._formatOptionLabel(shm)}
                       </button>
                     `;
                   })}

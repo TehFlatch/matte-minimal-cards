@@ -85,4 +85,83 @@ describe('matte-weather-card', () => {
     );
     expect(deadEl.shadowRoot!.querySelector('.card')?.classList.contains('unavailable')).toBe(true);
   });
+
+  it('supports twice_daily forecasts, interactive toggle, and precipitation probability/amount', async () => {
+    const hass = createMockHass({
+      states: {
+        'weather.home': {
+          entity_id: 'weather.home',
+          state: 'partlycloudy',
+          attributes: {
+            friendly_name: 'Home',
+            temperature: 18,
+            precipitation_unit: 'mm',
+            supported_features: 1 | 2 | 4,
+          },
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-weather-card',
+      {
+        type: 'custom:matte-weather-card',
+        entity: 'weather.home',
+        show_forecast: true,
+        forecast_type: 'twice_daily',
+        show_forecast_toggle: true,
+        show_precipitation: true,
+      },
+      hass,
+    );
+    expect(
+      hass.wsCalls.some(
+        (c) => c.service === 'get_forecasts' && c.service_data?.type === 'twice_daily',
+      ),
+    ).toBe(true);
+    expect(el.shadowRoot!.textContent).toContain('75%');
+    expect(el.shadowRoot!.querySelector('.forecast-toggle')).not.toBeNull();
+
+    // Switch interactively to Hourly
+    const hourlyBtn = Array.from(
+      el.shadowRoot!.querySelectorAll('.forecast-toggle-btn'),
+    ).find((b) => b.textContent?.trim() === 'Hourly') as HTMLButtonElement;
+    expect(hourlyBtn).toBeTruthy();
+    hourlyBtn.click();
+    await el.updateComplete;
+    await new Promise((r) => setTimeout(r, 0));
+    await el.updateComplete;
+    expect(
+      hass.wsCalls.some(
+        (c) => c.service === 'get_forecasts' && c.service_data?.type === 'hourly',
+      ),
+    ).toBe(true);
+
+    // precipitation_type: amount renders mm when present
+    const amtEl = await mountCard(
+      'matte-weather-card',
+      {
+        type: 'custom:matte-weather-card',
+        entity: 'weather.home',
+        show_forecast: true,
+        forecast_type: 'twice_daily',
+        precipitation_type: 'amount',
+      },
+      hass,
+    );
+    expect(amtEl.shadowRoot!.textContent).toContain('3.2 mm');
+
+    // show_precipitation: false hides drops
+    const noPrecipEl = await mountCard(
+      'matte-weather-card',
+      {
+        type: 'custom:matte-weather-card',
+        entity: 'weather.home',
+        show_forecast: true,
+        forecast_type: 'twice_daily',
+        show_precipitation: false,
+      },
+      hass,
+    );
+    expect(noPrecipEl.shadowRoot!.querySelector('.forecast-precip')).toBeNull();
+  });
 });

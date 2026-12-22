@@ -21,6 +21,7 @@ import {
   ThresholdStop,
 } from "../utils/thresholds";
 import {
+  OptimisticToggleController,
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
@@ -70,6 +71,19 @@ const TOGGLEABLE_DOMAINS = new Set([
   "vacuum",
 ]);
 
+const BINARY_OPTIMISTIC_DOMAINS = new Set([
+  "light",
+  "switch",
+  "fan",
+  "input_boolean",
+  "lock",
+  "cover",
+  "media_player",
+  "climate",
+  "water_heater",
+  "vacuum",
+]);
+
 export class MatteControlTile extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -86,6 +100,7 @@ export class MatteControlTile extends LitElement {
   private _relativeTimer: number | null = null;
   private _lastSparkFetch = 0;
   private _feedback = new ServiceFeedbackController(this);
+  private _optimistic = new OptimisticToggleController(this);
 
   constructor() {
     super();
@@ -107,48 +122,63 @@ export class MatteControlTile extends LitElement {
     return { action: "toggle" };
   }
 
+  private _executeTileAction(actionConfig: ActionConfig | undefined) {
+    if (!this.hass || !this._config || !hasAction(actionConfig)) return;
+    const id = this._config.entity;
+    const domain = id.split(".")[0];
+    const haptic = domain === "lock" ? "medium" : "light";
+    const targetId = actionConfig?.entity || id;
+    const canOptimistic =
+      actionConfig?.action === "toggle" &&
+      targetId === id &&
+      !this._isEntityUnavailable() &&
+      BINARY_OPTIMISTIC_DOMAINS.has(domain);
+
+    if (!canOptimistic) {
+      executeAction(this, this.hass, actionConfig, id, haptic, this._feedback.actionCallbacks);
+      return;
+    }
+
+    const entity = this.hass.states[id];
+    const rawIsOn =
+      Boolean(entity) && ["on", "playing", "unlocked", "open"].includes(entity.state);
+    const nextIsOn = !(this._optimistic.value ?? rawIsOn);
+    const callbacks = {
+      onConfirm: (text: string, run: () => void) => {
+        this._feedback.requestConfirm(text, () => {
+          this._optimistic.set(nextIsOn, entity);
+          run();
+        });
+      },
+      onServiceResult: (res: Promise<any> | void) => {
+        if (res && typeof (res as Promise<any>).catch === "function") {
+          (res as Promise<any>).catch(() => {
+            this._optimistic.rollback();
+          });
+        }
+        this._feedback.track(res);
+      },
+      onError: () => {
+        this._optimistic.rollback();
+        this._feedback.triggerError();
+      },
+    };
+
+    if (!actionConfig?.confirmation) {
+      this._optimistic.set(nextIsOn, entity);
+    }
+    executeAction(this, this.hass, actionConfig, id, haptic, callbacks);
+  }
+
   private _gesture = new ActionGestureController({
     onTap: () => {
-      const tap = this._effectiveTapAction();
-      if (!this.hass || !this._config || !hasAction(tap)) return;
-      const id = this._config.entity;
-      const domain = id.split(".")[0];
-      const haptic = domain === "lock" ? "medium" : "light";
-      executeAction(this, this.hass, tap, id, haptic, this._feedback.actionCallbacks);
+      this._executeTileAction(this._effectiveTapAction());
     },
     onHold: () => {
-      if (!this.hass || !this._config || !hasAction(this._config.hold_action))
-        return;
-      const id = this._config.entity;
-      const domain = id.split(".")[0];
-      const haptic = domain === "lock" ? "medium" : "light";
-      executeAction(
-        this,
-        this.hass,
-        this._config.hold_action,
-        id,
-        haptic,
-        this._feedback.actionCallbacks,
-      );
+      this._executeTileAction(this._config?.hold_action);
     },
     onDoubleTap: () => {
-      if (
-        !this.hass ||
-        !this._config ||
-        !hasAction(this._config.double_tap_action)
-      )
-        return;
-      const id = this._config.entity;
-      const domain = id.split(".")[0];
-      const haptic = domain === "lock" ? "medium" : "light";
-      executeAction(
-        this,
-        this.hass,
-        this._config.double_tap_action,
-        id,
-        haptic,
-        this._feedback.actionCallbacks,
-      );
+      this._executeTileAction(this._config?.double_tap_action);
     },
     hasTap: () => hasAction(this._effectiveTapAction()),
     hasHold: () => hasAction(this._config?.hold_action),
@@ -377,6 +407,7 @@ export class MatteControlTile extends LitElement {
     super.disconnectedCallback();
     this._gesture.clear();
     this._feedback.clear();
+    this._optimistic.clear();
     if (this._relativeTimer !== null) {
       window.clearInterval(this._relativeTimer);
       this._relativeTimer = null;
@@ -413,6 +444,12 @@ export class MatteControlTile extends LitElement {
     this._lastSparkFetch = 0;
     this._sparkPoints = [];
     this._syncRelativeTimer();
+  }
+
+  protected willUpdate(changed: Map<string, unknown>) {
+    if (changed.has("hass") && this._config?.entity) {
+      this._optimistic.reconcile(this.hass?.states[this._config.entity]);
+    }
   }
 
   updated() {
@@ -600,12 +637,27 @@ export class MatteControlTile extends LitElement {
     const domain = this._config.entity.split(".")[0];
     const isUnavailable =
       entity.state === "unavailable" || entity.state === "unknown";
-    const isOn =
+    const rawIsOn =
       !isUnavailable &&
       ["on", "playing", "unlocked", "open"].includes(entity.state);
+    const isOn = isUnavailable ? false : (this._optimistic.value ?? rawIsOn);
+    const effectiveState =
+      this._optimistic.value === null
+        ? entity.state
+        : domain === "lock"
+          ? isOn
+            ? "unlocked"
+            : "locked"
+          : domain === "cover"
+            ? isOn
+              ? "open"
+              : "closed"
+            : isOn
+              ? "on"
+              : "off";
     const accentKey =
       domain === "lock"
-        ? entity.state === "locked"
+        ? effectiveState === "locked"
           ? "green"
           : "red"
         : this._config.accent || "amber";
@@ -651,8 +703,8 @@ export class MatteControlTile extends LitElement {
       : domain === "scene"
         ? "Activate"
         : unit
-          ? `${entity.state}${unit}`
-          : entity.state;
+          ? `${effectiveState}${unit}`
+          : effectiveState;
     const secMode = this._config.secondary_info;
     const secondaryText = formatSecondaryInfo(entity, secMode, stateLabel);
     const isRelativeSec =

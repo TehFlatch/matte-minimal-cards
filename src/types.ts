@@ -190,6 +190,12 @@ export function sliderThumbPos(pct: number, thumbSize = 16): string {
     : `calc(${p.toFixed(2)}% - ${Math.abs(offset).toFixed(2)}px)`;
 }
 
+/** CSS vars for an edge-clamped drag tooltip anchored proportionally along [0%, 100%]. */
+export function sliderBubbleVars(pct: number): string {
+  const p = Math.min(100, Math.max(0, pct));
+  return `--mm-bubble-left:${p.toFixed(2)}%;--mm-bubble-x:-${p.toFixed(2)}%;`;
+}
+
 /** Unified active card border, subtle background wash, and soft glow for device control cards. */
 export function activeCardStyle(
   rgb: [number, number, number],

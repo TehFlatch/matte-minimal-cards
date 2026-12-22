@@ -212,6 +212,40 @@ export const matteTokens = css`
   .mm-inline-msg.error {
     color: var(--mm-error);
   }
+  .mm-drag-bubble {
+    position: absolute;
+    top: -32px;
+    left: var(--mm-bubble-left, 50%);
+    transform: translateX(var(--mm-bubble-x, -50%));
+    z-index: 6;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--mm-bg) 88%, var(--mm-bg-inner));
+    border: 1px solid var(--mm-bubble-border, var(--mm-border));
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24), var(--mm-bubble-glow, none);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    transition:
+      left var(--mm-dur) var(--mm-ease),
+      color var(--mm-dur-glow) ease,
+      opacity var(--mm-dur-fast) var(--mm-ease),
+      transform var(--mm-dur-fast) var(--mm-ease);
+  }
+  .mm-drag-bubble.hidden {
+    opacity: 0;
+    transform: translateX(var(--mm-bubble-x, -50%)) translateY(4px) scale(0.88);
+  }
+  .slider-wrap.dragging .mm-drag-bubble {
+    transition:
+      color var(--mm-dur-fast) ease,
+      opacity var(--mm-dur-fast) var(--mm-ease);
+  }
   .mm-shimmer {
     position: relative;
     overflow: hidden;

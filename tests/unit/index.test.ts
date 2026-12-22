@@ -22,11 +22,12 @@ const EXPECTED_CARDS = [
 ];
 
 describe('card registration (src/index.ts)', () => {
-  it('registers all 17 custom elements plus matte-room-card-editor', () => {
+  it('registers all 17 custom elements plus card editors', () => {
     for (const tag of EXPECTED_CARDS) {
       expect(customElements.get(tag), `Expected ${tag} to be defined`).toBeDefined();
     }
     expect(customElements.get('matte-room-card-editor')).toBeDefined();
+    expect(customElements.get('matte-light-card-editor')).toBeDefined();
   });
 
   it('populates window.customCards with all 17 card descriptors', () => {

@@ -15,6 +15,7 @@ test.describe('Control cards UI interactions', () => {
           entity: 'light.living',
           dimmable: true,
           color_support: true,
+          presets: [{ name: 'Movie', rgb_color: [96, 165, 250], brightness_pct: 25 }],
         },
         states: {
           'light.living': {
@@ -32,10 +33,20 @@ test.describe('Control cards UI interactions', () => {
       });
     });
 
-    await page.locator('matte-light-card .header').click();
+    await page.locator('matte-light-card .power-btn').click();
     let calls = await getCalls(page);
     expect(calls).toContainEqual(
       expect.objectContaining({ domain: 'light', service: 'toggle' }),
+    );
+
+    await page.locator('matte-light-card .preset-pill', { hasText: 'Movie' }).click();
+    calls = await getCalls(page);
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        domain: 'light',
+        service: 'turn_on',
+        data: expect.objectContaining({ rgb_color: [96, 165, 250], brightness_pct: 25 }),
+      }),
     );
 
     const slider = page.locator('matte-light-card input[type="range"]').first();
@@ -74,6 +85,8 @@ test.describe('Control cards UI interactions', () => {
               hvac_modes: ['off', 'cool', 'heat'],
               fan_mode: 'auto',
               fan_modes: ['auto', 'low', 'high'],
+              swing_horizontal_mode: 'off',
+              swing_horizontal_modes: ['off', 'horizontal'],
             },
           },
         },
@@ -82,7 +95,19 @@ test.describe('Control cards UI interactions', () => {
 
     await page.locator('matte-climate-card button', { hasText: /heat/i }).click();
     await page.locator('matte-climate-card button', { hasText: /high/i }).click();
+    await page
+      .locator('matte-climate-card [aria-label="Horizontal swing mode"] button', {
+        hasText: /horizontal/i,
+      })
+      .click();
     const calls = await getCalls(page);
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        domain: 'climate',
+        service: 'set_swing_horizontal_mode',
+        data: { entity_id: 'climate.living', swing_horizontal_mode: 'horizontal' },
+      }),
+    );
     expect(calls).toContainEqual(
       expect.objectContaining({
         domain: 'climate',
@@ -180,10 +205,14 @@ test.describe('Control cards UI interactions', () => {
     const slider = page.locator('matte-fan-card input[type="range"]');
     await slider.fill('75');
     await slider.dispatchEvent('change');
+    await page.locator('matte-fan-card .power-btn').click();
     await page.locator('matte-fan-card button', { hasText: /oscillat/i }).click();
     await page.locator('matte-fan-card button', { hasText: /breeze/i }).click();
 
     const calls = await getCalls(page);
+    expect(calls).toContainEqual(
+      expect.objectContaining({ domain: 'fan', service: 'toggle' }),
+    );
     expect(calls).toContainEqual(
       expect.objectContaining({
         domain: 'fan',
@@ -275,7 +304,11 @@ test.describe('Control cards UI interactions', () => {
               volume_level: 0.4,
               source: 'Spotify',
               source_list: ['Spotify', 'AirPlay'],
-              supported_features: 0xffff,
+              sound_mode: 'Movie',
+              sound_mode_list: ['Movie', 'Music'],
+              shuffle: false,
+              repeat: 'off',
+              supported_features: 0xffff | 65536 | 262144,
             },
           },
         },
@@ -283,11 +316,37 @@ test.describe('Control cards UI interactions', () => {
     });
 
     await page.locator('matte-media-player-card .source-pill', { hasText: 'AirPlay' }).click();
+    await page
+      .locator('matte-media-player-card [aria-label="Sound mode"] .source-pill', { hasText: 'Music' })
+      .click();
+    await page.locator('matte-media-player-card button[aria-label="Enable shuffle"]').click();
+    await page.locator('matte-media-player-card button[aria-label="Repeat: off"]').click();
     const vol = page.locator('matte-media-player-card input[type="range"]');
     await vol.fill('70');
     await vol.dispatchEvent('change');
 
     const calls = await getCalls(page);
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        domain: 'media_player',
+        service: 'select_sound_mode',
+        data: { entity_id: 'media_player.living', sound_mode: 'Music' },
+      }),
+    );
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        domain: 'media_player',
+        service: 'shuffle_set',
+        data: { entity_id: 'media_player.living', shuffle: true },
+      }),
+    );
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        domain: 'media_player',
+        service: 'repeat_set',
+        data: { entity_id: 'media_player.living', repeat: 'all' },
+      }),
+    );
     expect(calls).toContainEqual(
       expect.objectContaining({
         domain: 'media_player',

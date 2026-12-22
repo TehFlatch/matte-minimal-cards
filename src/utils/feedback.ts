@@ -167,3 +167,82 @@ export class ServiceFeedbackController {
     `;
   }
 }
+
+/**
+ * Tracks an optimistic boolean toggle state until the backing HA entity object
+ * updates, the service call rejects, or a fallback timeout expires.
+ */
+export class OptimisticToggleController {
+  value: boolean | null = null;
+  private _entityRef: unknown = null;
+  private _timer: number | null = null;
+
+  constructor(private _host: LitElement) {}
+
+  set(nextValue: boolean, entityRef: unknown, timeoutMs = 1500) {
+    this.value = nextValue;
+    this._entityRef = entityRef;
+    if (this._timer !== null) {
+      window.clearTimeout(this._timer);
+    }
+    this._timer = window.setTimeout(() => {
+      this._timer = null;
+      this.rollback();
+    }, timeoutMs);
+    this._host.requestUpdate();
+  }
+
+  reconcile(currentEntityRef: unknown, requestUpdate = false) {
+    if (this.value !== null && currentEntityRef !== this._entityRef) {
+      if (this._timer !== null) {
+        window.clearTimeout(this._timer);
+        this._timer = null;
+      }
+      this.value = null;
+      this._entityRef = null;
+      if (requestUpdate) {
+        this._host.requestUpdate();
+      }
+    }
+  }
+
+  rollback() {
+    if (this._timer !== null) {
+      window.clearTimeout(this._timer);
+      this._timer = null;
+    }
+    if (this.value !== null) {
+      this.value = null;
+      this._entityRef = null;
+      this._host.requestUpdate();
+    }
+  }
+
+  clear() {
+    if (this._timer !== null) {
+      window.clearTimeout(this._timer);
+      this._timer = null;
+    }
+  }
+
+  run(
+    nextValue: boolean,
+    entityRef: unknown,
+    feedback: ServiceFeedbackController,
+    fn: () => Promise<any> | void,
+  ) {
+    this.set(nextValue, entityRef);
+    try {
+      const res = fn();
+      if (res && typeof (res as Promise<any>).catch === 'function') {
+        (res as Promise<any>).catch(() => {
+          this.rollback();
+        });
+      }
+      feedback.track(res);
+    } catch {
+      this.rollback();
+      feedback.triggerError();
+    }
+  }
+}

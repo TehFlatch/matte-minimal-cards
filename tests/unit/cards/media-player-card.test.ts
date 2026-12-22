@@ -81,7 +81,7 @@ describe('matte-media-player-card', () => {
   });
 
   it('marks unavailable state', async () => {
-    const el = await mountCard(
+    const deadEl = await mountCard(
       'matte-media-player-card',
       { type: 'custom:matte-media-player-card', entity: 'media_player.dead' },
       createMockHass({
@@ -90,6 +90,81 @@ describe('matte-media-player-card', () => {
         },
       }),
     );
-    expect(el.shadowRoot!.querySelector('.card')?.classList.contains('unavailable')).toBe(true);
+    expect(deadEl.shadowRoot!.querySelector('.card')?.classList.contains('unavailable')).toBe(true);
+  });
+
+  it('supports shuffle, repeat cycle, sound modes, and toggle flags', async () => {
+    const hass = createMockHass({
+      states: {
+        'media_player.music': {
+          entity_id: 'media_player.music',
+          state: 'playing',
+          attributes: {
+            friendly_name: 'Hi-Fi',
+            media_title: 'Solar',
+            volume_level: 0.5,
+            shuffle: false,
+            repeat: 'all',
+            sound_mode: 'Movie',
+            sound_mode_list: ['Movie', 'Music', 'Night'],
+            supported_features: 0xffff | 65536 | 262144,
+          },
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-media-player-card',
+      { type: 'custom:matte-media-player-card', entity: 'media_player.music' },
+      hass,
+    );
+
+    const shuffleBtn = el.shadowRoot!.querySelector(
+      'button[aria-label="Enable shuffle"]',
+    ) as HTMLButtonElement;
+    expect(shuffleBtn).not.toBeNull();
+    shuffleBtn.click();
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'media_player',
+      service: 'shuffle_set',
+      data: { entity_id: 'media_player.music', shuffle: true },
+      target: undefined,
+    });
+
+    const repeatBtn = el.shadowRoot!.querySelector(
+      'button[aria-label="Repeat: all"]',
+    ) as HTMLButtonElement;
+    expect(repeatBtn).not.toBeNull();
+    repeatBtn.click();
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'media_player',
+      service: 'repeat_set',
+      data: { entity_id: 'media_player.music', repeat: 'one' },
+      target: undefined,
+    });
+
+    const musicBtn = Array.from(
+      el.shadowRoot!.querySelectorAll('[aria-label="Sound mode"] button'),
+    ).find((b) => b.textContent?.trim() === 'Music') as HTMLButtonElement;
+    expect(musicBtn).toBeTruthy();
+    musicBtn.click();
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'media_player',
+      service: 'select_sound_mode',
+      data: { entity_id: 'media_player.music', sound_mode: 'Music' },
+      target: undefined,
+    });
+
+    const hiddenEl = await mountCard(
+      'matte-media-player-card',
+      {
+        type: 'custom:matte-media-player-card',
+        entity: 'media_player.music',
+        show_shuffle_repeat: false,
+        show_sound_modes: false,
+      },
+      hass,
+    );
+    expect(hiddenEl.shadowRoot!.querySelector('button[aria-label="Enable shuffle"]')).toBeNull();
+    expect(hiddenEl.shadowRoot!.querySelector('[aria-label="Sound mode"]')).toBeNull();
   });
 });

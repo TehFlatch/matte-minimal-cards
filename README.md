@@ -1,69 +1,73 @@
 # Matte Minimal Cards
 
-A minimalist, matte-styled suite of 17 custom Lovelace cards for [Home Assistant](https://www.home-assistant.io/), built with Lit and TypeScript. Every card features a unified Tile-Card style Home Assistant visual editor (essential fields on top, 2-column grid pairs, collapsible icon-labeled sections, Title-Case selectors, and inline helper hints — plus a custom collapsible `matte-room-card-editor` with per-badge icon and visibility controls), luminous glowing bars/icons/sparklines, smooth state-change animations, native Companion App haptic feedback, configurable `tap_action`/`hold_action`/`double_tap_action` with inline matte confirmations, live service loading/error feedback, dashed missing-entity placeholders, keyboard & ARIA accessibility with `tabular-nums`, `secondary_info` relative timestamps, dynamic sensor thresholds, faded `unavailable` states, read-only indicator mode on Climate & Water Heater cards, and automatic light/dark theme-adaptive active surfaces and contrast-safe accent text.
+A minimalist, matte-styled suite of **17 custom Lovelace cards and 1 native Home Assistant badge** built with Lit and TypeScript. Every card shares a calm dark/light adaptive surface language, luminous accent feedback, crisp `tabular-nums` alignment, and a unified Home Assistant visual editor modeled after the native Tile card.
+
+- **Light & Dark Adaptive**: Uses Home Assistant theme variables with optional `--matte-*` overrides and `color-mix` contrast-safe active surfaces.
+- **Unified Visual Editors**: Essential fields up top, paired 2-column rows, icon-labeled collapsible sections, and inline helper hints — plus a custom collapsible `matte-room-card-editor` with per-badge icon and visibility controls.
+- **Native Badge Support**: Includes `custom:matte-pill-badge`, registered as a native Home Assistant Custom Badge (`window.customBadges`) for the dashboard header **Badges** row.
+- **Rich Interactions & Feedback**: Configurable `tap_action`, `hold_action`, and `double_tap_action`, inline matte confirmation overlays, Companion App haptics, live service pending/error states, and dashed missing-entity placeholders.
+- **Accessible & Motion-Aware**: Keyboard navigation, `:focus-visible` rings, ARIA roles/labels, `36px` slider touch targets with `touch-action: pan-y`, and full `prefers-reduced-motion` support.
+
+## Contents
+
+- [Preview](#preview)
+- [Included Cards & Badge](#included-cards--badge)
+- [Installation](#installation)
+- [Getting Started](#getting-started)
+- [Card Setup & Usage](#card-setup--usage)
+  - [Dashboard Layout, Rooms & Navigation](#dashboard-layout-rooms--navigation)
+  - [Climate, Lighting & Environment](#climate-lighting--environment)
+  - [Media, Appliances & Robotics](#media-appliances--robotics)
+  - [Security, Monitoring & Trends](#security-monitoring--trends)
+- [Theme Compatibility](#theme-compatibility)
+- [Development](#development)
+- [Support](#support)
+- [License](#license)
 
 ## Preview
 
-| Home & Rooms | Lights, Climate & Media Player |
-| :---: | :---: |
-| ![Home Dashboard](docs/images/home.png) | ![Living Room Lights, Climate & Media](docs/images/living-room.png) |
+### Dark Mode Highlights
 
-| Water Heater & Appliances | UPS Progress & Dimmer | Alarm & Color Light |
+| Climate | Water Heater | Weather |
 | :---: | :---: | :---: |
-| ![Bathroom Boiler & Laundry](docs/images/bathroom.png) | ![System & Extras](docs/images/system.png) | ![Entryway Alarm & Nightlight](docs/images/entryway.png) |
+| ![Matte Climate Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/climate-cool-active-dark.png) | ![Matte Water Heater Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/water-heater-active-dark.png) | ![Matte Weather Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/weather-sunny-daily-dark.png) |
 
-## Included Cards (17)
+| Light | Media Player | 24h Trend |
+| :---: | :---: | :---: |
+| ![Matte Light Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/light-rgb-on-dark.png) | ![Matte Media Player Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/media-player-playing-dark.png) | ![Matte 24h Trend Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/trend-dual-line-dark.png) |
+
+### Adaptive Light Mode
+
+| Climate | Weather | Light (Kelvin & Effects) |
+| :---: | :---: | :---: |
+| ![Matte Climate Card (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/climate-cool-active-light.png) | ![Matte Weather Card (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/weather-sunny-daily-light.png) | ![Matte Light Card (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/light-kelvin-effects-light.png) |
+
+Every card adapts automatically to Home Assistant **light**, **dark**, and custom themes. Dark and Light screenshots for every card are shown in [Card Setup & Usage](#card-setup--usage) below.
+
+> **Note:** Previews are sourced directly from the Playwright visual regression suite (`tests/ui/__screenshots__/visual/cards.visual.spec.ts/`).
+
+## Included Cards & Badge
 
 | Card Type | Name | Description |
 | :--- | :--- | :--- |
-| `custom:matte-room-card` | Matte Room Card | Minimalist room tile with sensors, subtle background sparkline, aligned status pills, device-name status & badge promotion, active-only custom badges & navigation. |
-| `custom:matte-control-tile` | Matte Control Tile | Compact toggle/sensor tile with auto-thresholds & 3-layout gradient sparklines (`background`, `bottom`, `right`). |
-| `custom:matte-pill-bar` | Matte Pill Bar | Wrapping or scrolling rows of status, sensor, person location/avatar, scene, domain-smart conditional & expandable auto-count pills. |
-| `custom:matte-pill-badge` | Matte Pill Badge *(Badge)* | Standalone matte pill registered as a native Home Assistant **Badge** for the top Badges row (native wrapping, drag-to-reorder & Visibility tab). |
-| `custom:matte-summary-bar` | Matte Summary Bar | Hairline-divided home metrics bar with dynamic threshold coloring. |
-| `custom:matte-climate-card` | Matte Climate Card | Large header temperature readout, aligned slider/marker, auto-filtered HVAC modes (incl. `dry`), optional `−`/`+` steppers, humidity, swing modes, presets, °C/°F & read-only mode. |
-| `custom:matte-water-heater-card` | Matte Water Heater Card | Dedicated boiler card with aligned temperature slider/marker, operation modes, header power toggle, optional `−`/`+` steppers, power status, 2×2 switches, °C/°F & read-only mode. |
-| `custom:matte-light-card` | Matte Light Card | Dedicated light card with auto-detected capabilities, brightness slider, Kelvin presets & color temp, RGB swatches/picker, Light Effects & `collapse_when_off`. |
-| `custom:matte-appliance-card` | Matte Appliance Card | Progress bar & status pills for Washer, Dryer, Dishwasher & UPS. |
-| `custom:matte-trend-card` | Matte 24h Trend Card | Interactive dual- or single-line glowing sparkline with scrub cursor, min/max extrema & inline `6h/24h/72h/7d` timeframe switcher. |
-| `custom:matte-vacuum-card` | Matte Vacuum Card | Robot vacuum controls, battery badge, live auto-refreshing map, multi-room pick-and-clean, dock maintenance actions, compact-at-rest toggle & suction/mop/shortcut pills. |
-| `custom:matte-media-player-card` | Matte Media Player Card | Album artwork or glowing icon, playback controls, glowing volume slider with inline level & drag-only bubble, and source pills. |
-| `custom:matte-cover-card` | Matte Cover Card | Blinds, curtains, shutters & garage doors with glowing position/tilt sliders & Open/Stop/Close buttons. |
-| `custom:matte-fan-card` | Matte Fan Card | Spinning fan toggle with glowing speed slider, oscillate, direction & preset mode pills. |
-| `custom:matte-weather-card` | Matte Weather Card | Condition-tinted weather header, hairline metrics strip & daily/hourly forecast row. |
-| `custom:matte-alarm-card` | Matte Alarm Card | Alarm control panel with glowing shield status, open-sensor warning strip, live countdown bar, smart collapsible keypad & keyboard digit entry. |
-| `custom:matte-gauge-card` | Matte Gauge Card | Glowing 200° arc or horizontal bar hero sensor gauge with auto/custom thresholds. |
-| `custom:matte-attention-card` | Matte Attention Card | Auto-surfacing alert grid for low batteries, open doors, high CO₂, active hazards & unavailable entities. |
-
-## Theme Compatibility
-
-All 17 cards automatically adapt to any Home Assistant theme (**light**, **dark**, or custom) using standard Home Assistant CSS variables (`--ha-card-background`, `--card-background-color`, `--ha-card-border-color`, `--secondary-background-color`, `--primary-text-color`, `--secondary-text-color`, `--divider-color`) with safe fallbacks.
-
-For custom Matte themes, optional `--matte-*` overrides take precedence when defined:
-
-- `--matte-card-bg`
-- `--matte-card-inner-bg`
-- `--matte-border-color`
-- `--matte-text-primary`
-- `--matte-text-secondary`
-- `--matte-text-subtle`
-- `--matte-icon-bg`
-- `--matte-icon-color`
-- `--matte-track-bg`
-
-All 17 cards share unified concentric radius and typography tokens (`--mm-radius-*`, `--mm-focus-ring`) and automatically tint active card surfaces and accent text via `color-mix` with `--mm-bg` / `--mm-text` so contrast stays crisp on both light and dark themes.
-
-All cards respect `prefers-reduced-motion: reduce` for transitions and continuous animations (fan spin, vacuum/cover/alarm pulse).
-
-## Shared Interaction & Sensor Features
-
-- **Structured Visual Editors**: All 17 cards follow Home Assistant's Tile-Card editor pattern—essential fields up top, paired 2-column grid rows, icon-labeled collapsible sections (collapsed by default), Title-Case selectors, and concise 1-line helper hints on non-obvious options.
-- **Actions & Gestures**: All cards support `tap_action`, `hold_action` (500ms long-press / right-click), and `double_tap_action` (`more-info`, `toggle`, `navigate`, `url`, `call-service` / `perform-action`, `none`) with GUI `ui_action` pickers. Actions are **opt-in** by default—except `matte-control-tile` (controllable entities), `matte-light-card`, and `matte-fan-card`, which default `tap_action` to `toggle`, and `matte-room-card`, which defaults `tap_action` to `navigate` when `navigation_path` is set.
-- **Inline Confirmations & Service Feedback**: Actions with `confirmation` render an inline matte overlay instead of native browser dialogs; service calls show subtle pending/error feedback, and missing entities render a clean dashed placeholder.
-- **Accessibility & Touch Ergonomics**: Full keyboard navigation, `:focus-visible` rings, ARIA roles/labels, `tabular-nums` alignment for numeric readouts, `36px` slider touch targets with `touch-action: pan-y`, and `prefers-reduced-motion` support.
-- **Native Haptic Feedback**: Triggers Home Assistant Companion App `haptic` events (`light`, `medium`, `selection`, `warning`) on taps, holds, slider commits, mode switches, and alarm keypad presses.
-- **Secondary Info**: Supported cards accept `secondary_info: state | last-changed | last-updated | none` (with live 30-second relative time updates for `"5m ago"` timestamps).
-- **Dynamic Sensor Thresholds**: `matte-control-tile`, `matte-summary-bar`, `matte-appliance-card`, and `matte-gauge-card` support `auto_color` (automatic `device_class` coloring for battery, CO₂, PM2.5, TVOC, temperature, and humidity) as well as custom `thresholds: [{ value, color }]` stops.
+| `custom:matte-room-card` | [Matte Room Card](#matte-room-card-custommatte-room-card) | Minimalist room tile with sensors, subtle background sparkline, aligned status pills, device-name status & badge promotion, active-only custom badges & navigation. |
+| `custom:matte-control-tile` | [Matte Control Tile](#matte-control-tile-custommatte-control-tile) | Compact toggle/sensor tile with auto-thresholds & 3-layout gradient sparklines (`background`, `bottom`, `right`). |
+| `custom:matte-pill-bar` | [Matte Pill Bar](#matte-pill-bar-custommatte-pill-bar) | Wrapping or scrolling rows of status, sensor, person location/avatar, scene, domain-smart conditional & expandable auto-count pills. |
+| `custom:matte-pill-badge` | [Matte Pill Badge](#matte-pill-badge-custommatte-pill-badge) *(Badge)* | Standalone matte pill registered as a native Home Assistant **Badge** for the top Badges row (native wrapping, drag-to-reorder & Visibility tab). |
+| `custom:matte-summary-bar` | [Matte Summary Bar](#matte-summary-bar-custommatte-summary-bar) | Hairline-divided home metrics bar with dynamic threshold coloring. |
+| `custom:matte-climate-card` | [Matte Climate Card](#matte-climate-card-custommatte-climate-card) | Large header temperature readout, header power toggle, aligned slider/marker, auto-filtered HVAC modes (incl. `dry`), optional `−`/`+` steppers, humidity, swing modes, presets, °C/°F & read-only mode. |
+| `custom:matte-water-heater-card` | [Matte Water Heater Card](#matte-water-heater-card-custommatte-water-heater-card) | Dedicated boiler card with aligned temperature slider/marker, operation modes, header power toggle, optional `−`/`+` steppers, power status, 2×2 switches, °C/°F & read-only mode. |
+| `custom:matte-light-card` | [Matte Light Card](#matte-light-card-custommatte-light-card) | Dedicated light card with auto-detected capabilities, brightness slider, Kelvin presets & color temp, RGB swatches/picker, Light Effects & `collapse_when_off`. |
+| `custom:matte-fan-card` | [Matte Fan Card](#matte-fan-card-custommatte-fan-card) | Spinning fan toggle with glowing speed slider, oscillate, direction & preset mode pills. |
+| `custom:matte-cover-card` | [Matte Cover Card](#matte-cover-card-custommatte-cover-card) | Blinds, curtains, shutters & garage doors with glowing position/tilt sliders & Open/Stop/Close buttons. |
+| `custom:matte-weather-card` | [Matte Weather Card](#matte-weather-card-custommatte-weather-card) | Condition-tinted weather header, hairline metrics strip & daily/hourly forecast row. |
+| `custom:matte-media-player-card` | [Matte Media Player Card](#matte-media-player-card-custommatte-media-player-card) | Album artwork or glowing icon, playback controls, glowing volume slider with inline level & drag-only bubble, and source pills. |
+| `custom:matte-appliance-card` | [Matte Appliance Card](#matte-appliance-card-custommatte-appliance-card) | Progress bar & status pills for Washer, Dryer, Dishwasher & UPS. |
+| `custom:matte-vacuum-card` | [Matte Vacuum Card](#matte-vacuum-card-custommatte-vacuum-card) | Robot vacuum controls, battery badge, live auto-refreshing map, multi-room pick-and-clean, dock maintenance actions, compact-at-rest toggle & suction/mop/shortcut pills. |
+| `custom:matte-alarm-card` | [Matte Alarm Card](#matte-alarm-card-custommatte-alarm-card) | Alarm control panel with glowing shield status, open-sensor warning strip, live countdown bar, smart collapsible keypad & keyboard digit entry. |
+| `custom:matte-attention-card` | [Matte Attention Card](#matte-attention-card-custommatte-attention-card) | Auto-surfacing alert grid for low batteries, open doors, high CO₂, active hazards & unavailable entities. |
+| `custom:matte-gauge-card` | [Matte Gauge Card](#matte-gauge-card-custommatte-gauge-card) | Glowing 200° arc or horizontal bar hero sensor gauge with auto/custom thresholds. |
+| `custom:matte-trend-card` | [Matte 24h Trend Card](#matte-24h-trend-card-custommatte-trend-card) | Interactive dual- or single-line glowing sparkline with scrub cursor, min/max extrema & inline `6h/24h/72h/7d` timeframe switcher. |
 
 ## Installation
 
@@ -81,10 +85,59 @@ All cards respect `prefers-reduced-motion: reduce` for transitions and continuou
 2. Copy it to `<config>/www/matte-minimal-cards.js`.
 3. Add `/local/matte-minimal-cards.js` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
 
-## Usage & Configuration
+## Getting Started
 
-### Matte Room Card (`custom:matte-room-card`)
-Room summary tile with optional temperature/humidity sensors (vertical cards reserve metrics row height so cards with and without sensors stay aligned), optional background history sparkline, configurable `icon_tap_action` icon circle, visual-only `badges`, and tap navigation. Its custom visual editor (`matte-room-card-editor`) uses collapsible sections (`Secondary Entities`, `Sensors & Sparkline` with `sparkline_color` accent/hex picker, `Badge Behavior & Display`, and `Interactions`), exposes per-badge `show_when_inactive` toggles, and supports all 12 `status_entity` domains.
+### Adding Cards (Visual Editor)
+
+1. Open a dashboard and click **Edit Dashboard** (pencil icon).
+2. Click **Add Card** and search for **`Matte`**.
+3. Choose any of the 17 cards to open its visual editor.
+
+Every card uses Home Assistant's Tile-Card editor pattern: required entity/name fields sit at the top, paired options sit in 2-column rows, and optional settings live inside collapsed icon-labeled sections (`Appearance`, `Controls`, `Interactions`, etc.) with inline helper hints. **Matte Room Card** also ships a custom collapsible editor (`matte-room-card-editor`) for reordering badges and toggling per-badge icon and visibility overrides.
+
+### Adding the Native Badge (`custom:matte-pill-badge`)
+
+1. Open a dashboard and click **Edit Dashboard**.
+2. Click the **`+`** button in the top **Badges** row (above your sections/cards).
+3. Search for **`Matte Pill Badge`** and select an entity.
+
+Because it is registered as a native Home Assistant Custom Badge, each pill hugs its own text width, wraps naturally across viewports, supports drag-to-reorder, and integrates directly with Home Assistant's built-in **Visibility** tab.
+
+### YAML Configuration
+
+In any card or badge editor, click **Show Code Editor** to paste one of the YAML recipes below or to configure advanced YAML-only lists such as custom `thresholds`, `count_pills`, `rooms`, or `rules`.
+
+### Shared Capabilities
+
+- **Actions & Gestures**: All cards and the badge support `tap_action`, `hold_action` (500ms long-press / right-click), and `double_tap_action` (`more-info`, `toggle`, `navigate`, `url`, `call-service` / `perform-action`, `none`) via Home Assistant's GUI `ui_action` pickers. Actions are **opt-in** by default—except:
+  - `matte-control-tile` (controllable domains), `matte-light-card`, and `matte-fan-card` default `tap_action` to `toggle`.
+  - `matte-room-card` defaults `tap_action` to `navigate` when `navigation_path` is set.
+  - `matte-pill-badge` defaults `tap_action` to `more-info`.
+- **Inline Confirmations & Feedback**: Actions with `confirmation` display an inline matte overlay instead of a browser dialog. Service calls show subtle pending/error feedback, and missing entities render a clean dashed placeholder.
+- **Accessibility & Touch Ergonomics**: Keyboard navigation, `:focus-visible` rings, ARIA roles/labels, `tabular-nums` alignment, `36px` slider touch targets with `touch-action: pan-y`, and `prefers-reduced-motion` support across all components.
+- **Native Haptic Feedback**: Triggers Home Assistant Companion App `haptic` events (`light`, `medium`, `selection`, `warning`) on taps, holds, slider commits, mode switches, and alarm keypad presses.
+- **Secondary Info**: Supported cards accept `secondary_info: state | last-changed | last-updated | none` with live 30-second updates for relative timestamps (`"5m ago"`).
+- **Dynamic Sensor Thresholds**: `matte-control-tile`, `matte-summary-bar`, `matte-appliance-card`, and `matte-gauge-card` support `auto_color` (automatic `device_class` coloring for battery, CO₂, PM2.5, TVOC, temperature, and humidity) as well as custom `thresholds: [{ value, color }]` stops (`summary-bar` accepts a per-entity map: `{ 'sensor.id': [{ value, color }] }`).
+
+---
+
+## Card Setup & Usage
+
+### Dashboard Layout, Rooms & Navigation
+
+#### Matte Room Card (`custom:matte-room-card`)
+
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Room Card vertical (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/room-vertical-active-dark.png) | ![Matte Room Card vertical (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/room-vertical-active-light.png) |
+| ![Matte Room Card horizontal (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/room-horizontal-dark.png) | ![Matte Room Card horizontal (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/room-horizontal-light.png) |
+
+Room summary tile with optional temperature/humidity sensors, a subtle edge-to-edge background sparkline, aligned status pills, visual-only mini badges, and dashboard navigation.
+
+**Setup & Usage**
+- **Setup**: Enter a room `name`, `icon`, `layout` (`vertical` or `horizontal`), and optional `navigation_path`. Pick `status_entity`, `temperature_entity`/`humidity_entity`, and sparkline settings inside **Sensors & Sparkline**, manage mini status badges and promotion behavior under **Badge Behavior & Display**, and configure tap/icon actions under **Interactions**.
+- **How to use**: Tap anywhere on the card to trigger `tap_action` (defaults to navigating to `navigation_path` when set). Configure `icon_tap_action` (for example, `toggle`) to control the room's primary light or device directly from the icon circle without navigating away.
+- **Tips**: Vertical cards reserve metrics-row height automatically so rooms with and without sensors stay aligned in a grid. Enable `active_only_badges: true` to hide idle mini badges, and pin individual must-see badges (like a door lock) with `show_when_inactive: true`.
 
 ```yaml
 type: custom:matte-room-card
@@ -95,19 +148,22 @@ navigation_path: /lovelace/living-room
 temperature_entity: sensor.living_room_temperature
 humidity_entity: sensor.living_room_humidity
 status_entity: light.living_room
-badges: # Visual-only mini status indicators (entity ID string or { entity, icon, show_when_inactive })
+badges:
   - entity: binary_sensor.living_room_window
     icon: mdi:window-open-variant
   - entity: lock.front_door
     show_when_inactive: true # Stay visible even when active_only_badges is true
-include_badges_in_status: true # Promote active badges to status pill & icon glow
-active_only_badges: false # Hide idle/off mini badges while keeping active ones visible
-show_sparkline: true # Subtle background history sparkline (defaults to temperature/humidity)
-sparkline_hours: 12  # Lookback window (1–72h)
-secondary_info: state # state | last-changed | last-updated | none
-icon_tap_action: # Optional; no default unless configured
+include_badges_in_status: true
+active_only_badges: false
+show_sparkline: true
+sparkline_hours: 12
+secondary_info: state
+icon_tap_action:
   action: toggle
 ```
+
+<details>
+<summary>Configuration options</summary>
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -117,34 +173,52 @@ icon_tap_action: # Optional; no default unless configured
 | `navigation_path` | string | — | Dashboard path opened on card tap (sets default `tap_action` to `navigate`). |
 | `temperature_entity` | string | — | Temperature sensor entity. |
 | `humidity_entity` | string | — | Humidity sensor entity. |
-| `status_entity` | string | — | Entity driving active state highlight, device-name status label (pulled from HA device registry, falling back to entity name), and default target for `icon_tap_action`. |
-| `badges` | list | `[]` | Visual-only mini status icon indicators (`entity_id` strings or `{ entity, icon?, show_when_inactive? }` objects; configurable with icon and `show_when_inactive` controls in the visual editor). |
-| `include_badges_in_status` | boolean | `true` | Promote active secondary badge entities into the status pill and room icon glow (critical alerts first, then main `status_entity`, then badges in configured order; falls back to main entity's off/idle state or `Off` for badge-only cards). |
-| `active_only_badges` | boolean | `false` | Hide idle/off mini badges while keeping active/critical badges visible (use `show_when_inactive: true` on individual badge objects to keep specific badges pinned). Status promotion still inspects all configured badges. |
-| `show_sparkline` | boolean | `false` | Render a subtle edge-to-edge background history sparkline with vertical gradient fill behind the room card. |
+| `status_entity` | string | — | Entity driving active highlight, device-name status label (from HA device registry, falling back to entity name), and default target for `icon_tap_action`. |
+| `badges` | list | `[]` | Visual-only mini status icon indicators (`entity_id` strings or `{ entity, icon?, show_when_inactive? }` objects). |
+| `include_badges_in_status` | boolean | `true` | Promote active secondary badge entities into the status pill and room icon glow (critical alerts first, then `status_entity`, then badges in configured order). |
+| `active_only_badges` | boolean | `false` | Hide idle/off mini badges while keeping active/critical badges visible (status promotion still inspects all configured badges). |
+| `show_sparkline` | boolean | `false` | Render a subtle edge-to-edge background history sparkline behind the room card. |
 | `sparkline_entity` | string | `temperature_entity` or `humidity_entity` | Optional numeric sensor override for the background sparkline. |
 | `sparkline_hours` | number | `12` | Sparkline history lookback window (`1`–`72`). |
 | `sparkline_color` | string | Auto (severity / device class / status) | Optional accent name (`amber`, `blue`, `cyan`, `green`, `red`) or hex color override for the sparkline. |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
-| `icon_tap_action` | action | `none` | Optional gesture action on the room icon (no default unless configured). |
+| `icon_tap_action` | action | `none` | Optional gesture action on the room icon. |
 | `tap_action` | action | `navigate` (if `navigation_path` set), else `none` | Card tap gesture action. |
-| `hold_action` / `double_tap_action` | action | `none` | Optional hold and double-tap gesture actions (opt-in). |
+| `hold_action` / `double_tap_action` | action | `none` | Optional hold and double-tap gesture actions. |
 
-### Matte Control Tile (`custom:matte-control-tile`)
-Compact tap-to-toggle or sensor tile with automatic `device_class` threshold coloring, optional glowing micro-sparkline, `secondary_info`, and full gesture actions.
+</details>
+
+---
+
+#### Matte Control Tile (`custom:matte-control-tile`)
+
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Control Tile light on (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/control-tile-light-on-dark.png) | ![Matte Control Tile light on (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/control-tile-light-on-light.png) |
+| ![Matte Control Tile sensor sparkline (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/control-tile-sensor-sparkline-critical-dark.png) | ![Matte Control Tile sensor sparkline (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/control-tile-sensor-sparkline-critical-light.png) |
+
+Compact single-entity tile for toggling switches/lights/locks or surfacing numeric sensors with automatic `device_class` severity colors and optional gradient sparklines.
+
+**Setup & Usage**
+- **Setup**: Pick any `entity` and optional `name`/`icon`. Adjust `accent`, `auto_color`, and `secondary_info` under **Appearance**, configure history curves under **Sparkline**, and customize gestures under **Interactions**.
+- **How to use**: Tap controllable tiles (lights, switches, fans, locks, covers, scenes, scripts, media players, climate, vacuums, etc.) to toggle them immediately; sensors are read-only unless you assign a `tap_action` such as `more-info`. Locks automatically highlight green when locked and red when unlocked.
+- **Tips**: Choose `sparkline_layout: background` for a 1-row overlay, `bottom` for a 2-row full-width curve (great for CO₂ or power), or `right` for inline sparklines on wide tiles (automatically falls back to `background` below `240px`).
 
 ```yaml
 type: custom:matte-control-tile
 entity: sensor.living_room_co2
 name: Living Room CO₂
 icon: mdi:molecule-co2
-accent: amber          # amber | blue | cyan | green | red
-auto_color: true       # Smart device_class severity colors
+accent: amber                # amber | blue | cyan | green | red
+auto_color: true             # Smart device_class severity colors
 show_sparkline: true         # Glowing mini history sparkline
-sparkline_layout: background # background | bottom | right
+sparkline_layout: bottom     # background | bottom | right
 sparkline_hours: 12          # Lookback window (1–72h)
-secondary_info: state  # state | last-changed | last-updated | none
+secondary_info: state        # state | last-changed | last-updated | none
 ```
+
+<details>
+<summary>Configuration options</summary>
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -155,36 +229,51 @@ secondary_info: state  # state | last-changed | last-updated | none
 | `auto_color` | boolean | `true` | Automatically color numeric sensors by `device_class` thresholds. |
 | `thresholds` | list | — | Custom `[{ value, color }]` severity stops overriding `auto_color`. |
 | `show_sparkline` | boolean | `false` | Render a mini history sparkline with soft gradient fill. |
-| `sparkline_layout` | string | `background` | `background` (1-row edge-to-edge faded overlay behind icon/text), `bottom` (2-row full-width sparkline below header), or `right` (inline on wide tiles, auto-falls back to `background` below `240px`). |
+| `sparkline_layout` | string | `background` | `background` (1-row overlay), `bottom` (2-row full-width curve), or `right` (inline on wide tiles, auto-falls back below `240px`). |
 | `sparkline_hours` | number | `12` | Sparkline history lookback window (`1`–`72`). |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
 | `tap_action` | action | `toggle` (controllable entities), else `none` | Card tap gesture action (set `{ action: none }` to disable). |
-| `hold_action` / `double_tap_action` | action | `none` (opt-in) | Optional hold and double-tap gesture actions. |
+| `hold_action` / `double_tap_action` | action | `none` | Optional hold and double-tap gesture actions. |
 
-### Matte Pill Bar (`custom:matte-pill-bar`)
-Wrapping or horizontally scrolling pill bar (`rows: 'auto'`) for sensors, people (showing the matching Home Assistant zone/area icon or optional circular `entity_picture` avatar with status dot beside their name and formatted location), scenes, domain-smart conditional active-only alerts with semantic accents, and zero-hiding auto-count pills with an expandable inline drawer (1-tap entity toggle/more-info and bulk `"Turn all off"` / `"Lock all"` / `"Close all"` chips). Collapses cleanly to zero height when empty (`hide_when_empty: true`).
+</details>
+
+---
+
+#### Matte Pill Bar (`custom:matte-pill-bar`)
+
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Pill Bar mixed wrap (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/pill-bar-mixed-wrap-dark.png) | ![Matte Pill Bar mixed wrap (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/pill-bar-mixed-wrap-light.png) |
+| ![Matte Pill Bar count pills (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/pill-bar-count-pills-dark.png) | ![Matte Pill Bar count pills (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/pill-bar-count-pills-light.png) |
+
+Compact wrapping or horizontally scrolling bar combining always-on pills (people, sensors, scenes), domain-smart active-only alerts, and zero-hiding auto-count pills with an expandable inline drawer.
+
+**Setup & Usage**
+- **Setup**: Add always-visible `entities`, conditional `active_only_entities`, and `count_domains` presets (`light`, `door`, `window`, `lock`, `climate`, `cover`, `media_player`, `person`) in the top editor fields. Tune exclusions and HA group handling in **Auto-Count Filtering**, layout/alignment/avatar/empty-state settings in **Appearance**, and gestures in **Interactions**.
+- **How to use**: Tap an auto-count pill (such as **2 Lights**) to expand its inline drawer with 1-tap entity chips and bulk action chips (`Turn all off`, `Lock all`, `Close all`). Person pills show their current Home Assistant zone/area icon or an optional circular `entity_picture` avatar with status dot.
+- **Tips**: Leave `hide_when_empty: true` to collapse an alert-only pill bar to zero height when everything is calm. Use YAML `count_pills` for custom filtered counters like active motion sensors, and exclude individual accent strips or virtual entities via `exclude_entities`.
 
 ```yaml
 type: custom:matte-pill-bar
-layout: wrap            # wrap | scroll
-align: left             # left | center | right
-show_person_picture: false
+layout: wrap                 # wrap | scroll
+align: left                  # left | center | right
+show_person_picture: true
 entities:
   - person.member_1
   - sensor.outside_temperature
   - scene.movie_night
-active_only_entities: # Domain-smart matching (unlocked, open, heat/cool, playing, etc.)
+active_only_entities:        # Domain-smart matching (unlocked, open, heat/cool, playing, etc.)
   - lock.front_door
   - climate.living_room
   - binary_sensor.balcony_door
-count_domains: # Auto-count presets hidden when 0; tap to expand inline drawer
+count_domains:               # Hidden when 0; tap to expand inline drawer
   - light
   - door
   - window
   - lock
 exclude_entities:
   - light.accent_strip
-count_pills: # Optional custom YAML count pills
+count_pills:                 # Optional custom YAML count pills
   - name: Motion
     icon: mdi:motion-sensor
     domain: binary_sensor
@@ -195,30 +284,51 @@ hide_when_empty: true
 empty_text: All clear
 ```
 
+<details>
+<summary>Configuration options</summary>
+
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `entities` | list | `[]` | Always-visible entity pills. |
-| `active_only_entities` | list | `[]` | Plain entity list shown only when active using domain-smart defaults (`on`, `open`/`opening`, `unlocked`/`jammed`, `heat`/`cool`, `playing`/`buffering`, `cleaning`/`returning`/`error`, armed alarms, `home`, active timers, positive numeric sensors) with semantic accent colors (red/amber/cyan/blue/green). |
-| `count_domains` | list | `[]` | GUI-selectable auto-count presets (`light`, `door`, `window`, `lock`, `climate`, `cover`, `media_player`, `person`) that scan `hass.states` and hide automatically when `0`. Tapping a count pill (when no custom `tap_action` overrides it) expands an inline drawer with 1-tap entity chips and an optional bulk action chip. |
+| `active_only_entities` | list | `[]` | Entities shown only when active using domain-smart defaults (`on`, `open`/`opening`, `unlocked`/`jammed`, `heat`/`cool`, `playing`/`buffering`, `cleaning`/`returning`/`error`, armed alarms, `home`, active timers, positive numeric sensors) with semantic accent colors. |
+| `count_domains` | list | `[]` | Auto-count presets (`light`, `door`, `window`, `lock`, `climate`, `cover`, `media_player`, `person`) that scan `hass.states`, hide at `0`, and expand an inline drawer on tap. |
 | `count_pills` | list | `[]` | Optional custom YAML count pills (`{ name?, icon?, domain?, device_class?, entities?, state?, color?, hide_when_zero?, tap_action? }`). |
 | `exclude_entities` | list | `[]` | Entity IDs excluded from `count_domains` and domain-scanned `count_pills`. |
-| `include_groups` | boolean | `false` | Include HA group entities (`attributes.entity_id` arrays) in auto-counts (skipped by default to avoid double-counting). |
-| `layout` | string | `wrap` | `wrap` (multi-line wrapping) or `scroll` (single-row horizontal scroll). |
+| `include_groups` | boolean | `false` | Include HA group entities (`attributes.entity_id` arrays) in auto-counts (skipped by default to prevent double-counting). |
+| `layout` | string | `wrap` | `wrap` (multi-line) or `scroll` (single-row horizontal scroll). |
 | `align` | string | `left` | Pill alignment: `left`, `center`, or `right`. |
-| `show_person_picture` | boolean | `false` | Show circular `entity_picture` avatar with status dot on `person.*` pills (falls back to zone/area icon when unavailable). |
-| `hide_when_empty` | boolean | `true` | Collapse the bar to zero height when no pills are visible. When `false`, displays a single calm matte pill. |
+| `show_person_picture` | boolean | `false` | Show circular `entity_picture` avatar with status dot on `person.*` pills (falls back to zone/area icon). |
+| `hide_when_empty` | boolean | `true` | Collapse bar to zero height when 0 pills are visible; when `false`, shows a calm `empty_text` pill. |
 | `empty_text` | string | `All clear` | Text shown when `hide_when_empty` is `false` and 0 pills are visible. |
-| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional gesture actions on pills (opt-in; custom `count_pills` can override `tap_action` per pill; count pills expand their inline drawer when no `tap_action` overrides them). |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional gesture actions on pills (custom `count_pills` can override `tap_action`; count pills open their drawer when no `tap_action` overrides them). |
 
-### Matte Pill Badge (`custom:matte-pill-badge`)
-Standalone single-entity matte pill registered as a native Home Assistant **Custom Badge** (`window.customBadges`) for the dashboard header **Badges** row. Each badge hugs its text width, wraps natively, supports drag-to-reorder and Home Assistant's built-in **Visibility** tab, and shares the same smart domain/person formatting as `matte-pill-bar`.
+</details>
+
+---
+
+#### Matte Pill Badge (`custom:matte-pill-badge`)
+
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Pill Badge person avatar (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/pill-badge-person-avatar-dark.png) | ![Matte Pill Badge person avatar (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/pill-badge-person-avatar-light.png) |
+| ![Matte Pill Badge unlocked door (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/pill-badge-lock-unlocked-dark.png) | ![Matte Pill Badge unlocked door (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/pill-badge-lock-unlocked-light.png) |
+
+Standalone single-entity matte pill registered as a native Home Assistant **Custom Badge** for the dashboard header **Badges** row—sharing the same smart domain, sensor threshold, and person formatting as `matte-pill-bar`.
+
+**Setup & Usage**
+- **Setup**: Edit your dashboard, click **`+`** in the top **Badges** row, and search for **Matte Pill Badge**. Select an `entity` (and optional `name`/`icon`). Toggle `highlight_when_active`, `show_entity_picture`, or a custom `color` inside **Appearance**, and adjust gestures in **Interactions**.
+- **How to use**: Tap the badge to open the entity's `more-info` dialog by default (or any custom `tap_action` you configure). Drag badges directly in Edit mode to reorder them.
+- **Tips**: Open Home Assistant's built-in **Visibility** tab on the badge editor to show a badge conditionally (for example, display `lock.front_door` only while `unlocked`, or show a person badge only when `home`).
 
 ```yaml
 type: custom:matte-pill-badge
 entity: person.member_1
 highlight_when_active: false
-show_entity_picture: false
+show_entity_picture: true
 ```
+
+<details>
+<summary>Configuration options</summary>
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -228,38 +338,76 @@ show_entity_picture: false
 | `color` | string | Auto | Optional accent name (`amber`, `blue`, `cyan`, `green`, `red`) or custom hex color for icon and active highlight. |
 | `highlight_when_active` | boolean | `false` | Adds a tinted border and subtle glow while the entity is active. |
 | `show_entity_picture` | boolean | `false` | Displays circular `entity_picture` avatar with status dot on `person.*` entities. |
-| `tap_action` | action | `more-info` | Tap gesture action (defaults to `more-info`; set `{ action: none }` to disable). |
+| `tap_action` | action | `more-info` | Tap gesture action (set `{ action: none }` to disable). |
 | `hold_action` / `double_tap_action` | action | `none` | Optional hold and double-tap gesture actions. |
 
-### Matte Summary Bar (`custom:matte-summary-bar`)
-4-column hairline-divided metrics strip for key home values.
+</details>
+
+---
+
+#### Matte Summary Bar (`custom:matte-summary-bar`)
+
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Summary Bar (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/summary-bar-normal-dark.png) | ![Matte Summary Bar (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/summary-bar-normal-light.png) |
+
+Clean hairline-divided horizontal metrics strip for key home values (power draw, indoor temperature, humidity, lights on, or open doors) with automatic `device_class` threshold coloring.
+
+**Setup & Usage**
+- **Setup**: Select the `entities` to display as equal-width columns (works great with 3–5 sensors). Toggle `auto_color` inside **Appearance** and configure cell gestures under **Interactions**.
+- **How to use**: Scan live values at a glance with `tabular-nums` alignment. When `tap_action` is configured (e.g., `more-info`), tapping any cell targets that cell's entity directly.
+- **Tips**: Provide per-entity `thresholds` in YAML (keyed by entity ID) to highlight specific metrics—such as power draw above `3 kW`—with custom warning/critical stops.
 
 ```yaml
 type: custom:matte-summary-bar
 entities:
   - sensor.home_power
   - sensor.average_temperature
+  - sensor.average_humidity
   - sensor.lights_on
-  - sensor.doors_open
+auto_color: true
+tap_action:
+  action: more-info
 ```
+
+<details>
+<summary>Configuration options</summary>
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `entities` | list | Required | Sensor or state entities rendered in equal columns. |
+| `auto_color` | boolean | `true` | Automatically color cells by `device_class` severity thresholds. |
+| `thresholds` | map | — | Optional per-entity map (`{ 'sensor.entity_id': [{ value, color }] }`) overriding `auto_color`. |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional gesture actions dispatched for the tapped cell's entity. |
 
-### Matte Climate Card (`custom:matte-climate-card`)
-Dedicated `climate` card with a header power toggle, large current-temperature & optional humidity readout, live current-temperature track marker, optional `−` / `+` steppers, automatic °C/°F unit & entity-derived bounds, customizable gradient colors, auto-filtered HVAC mode buttons (including `dry`), and fan/swing/preset mode pills.
+</details>
+
+---
+
+### Climate, Lighting & Environment
+
+#### Matte Climate Card (`custom:matte-climate-card`)
+
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Climate Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/climate-cool-active-dark.png) | ![Matte Climate Card (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/climate-cool-active-light.png) |
+
+Dedicated `climate` card with a large current-temperature readout, header power toggle, optional humidity sensor, glowing target slider with live current-temperature track marker, optional `−`/`+` steppers, and auto-filtered HVAC/fan/swing/preset mode pills.
+
+**Setup & Usage**
+- **Setup**: Select a `climate` entity and optional `humidity_entity` (falls back to `attributes.current_humidity`). Toggle `show_power`, `show_steppers`, `show_swing_modes`, and `read_only` under **Controls & Modes**, adjust `min_temp`/`max_temp`/`step` and gradient colors under **Temperature Range & Colors**, and set icon/secondary info under **Appearance**.
+- **How to use**: Tap the top-right power circle to turn the unit on or off, drag the glowing slider or tap `−`/`+` steppers to change target temperature, and tap any HVAC, fan, swing, or preset pill below to switch modes immediately.
+- **Tips**: Leave `hvac_modes` omitted to auto-filter to the modes your thermostat reports (including `dry`). Enable `read_only: true` on wall tablets or hallway views where you want a clean live indicator without accidental edits.
 
 ```yaml
 type: custom:matte-climate-card
 entity: climate.living_room_ac
 name: Living Room AC
-icon: mdi:thermostat # Optional override
-humidity_entity: sensor.living_room_humidity # Optional; falls back to current_humidity attr
-show_power: true             # Optional top-right power toggle (auto-detected by default)
-show_steppers: true          # Optional − / + temperature buttons
-show_swing_modes: true       # Optional swing mode pills when swing_modes exists
-hvac_modes:                  # Optional override; auto-filtered from entity hvac_modes if omitted
+humidity_entity: sensor.living_room_humidity
+show_power: true             # Auto-detected by default
+show_steppers: true          # Optional − / + buttons flanking the slider
+show_swing_modes: true
+hvac_modes:                  # Optional override; auto-filtered if omitted
   - heat
   - cool
   - dry
@@ -267,10 +415,13 @@ hvac_modes:                  # Optional override; auto-filtered from entity hvac
 min_temp: 16
 max_temp: 30
 step: 0.5
-cold_color: [56, 189, 248] # Optional RGB or hex (#38BDF8)
-hot_color: [245, 158, 11]  # Optional RGB or hex (#F59E0B)
-read_only: false             # Optional display-only mode
+cold_color: [56, 189, 248]   # RGB array or hex (#38BDF8)
+hot_color: [245, 158, 11]    # RGB array or hex (#F59E0B)
+read_only: false
 ```
+
+<details>
+<summary>Configuration options</summary>
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -280,14 +431,30 @@ read_only: false             # Optional display-only mode
 | `humidity_entity` | string | — | Optional humidity sensor shown in header (falls back to `attributes.current_humidity`). |
 | `hvac_modes` | list | Auto from `attributes.hvac_modes` | Optional subset/order of HVAC modes (`heat`, `cool`, `heat_cool`, `auto`, `dry`, `fan_only`, `off`). |
 | `show_power` | boolean | Auto from supported features | Show/hide the top-right header power toggle (`turn_on`/`turn_off`, falling back to `set_hvac_mode`). |
-| `show_steppers` | boolean | `false` | Show `−` / `+` temperature stepper buttons flanking the slider (respects `step` and `read_only`). |
-| `show_swing_modes` | boolean | `true` | Show swing mode pills when `attributes.swing_modes` is available and the unit is on. |
+| `show_steppers` | boolean | `false` | Show `−` / `+` temperature stepper buttons flanking the slider. |
+| `show_swing_modes` | boolean | `true` | Show vertical and horizontal (`swing_horizontal_modes`) swing mode pills when available and the unit is on. |
 | `min_temp` / `max_temp` / `step` | number | Entity attrs or `16`–`30` / `0.5` (`60`–`86` / `1` °F) | Slider bounds and step (auto-detects °C/°F from Home Assistant unit system). |
 | `cold_color` / `hot_color` | `[r,g,b]` or hex | `[56,189,248]` / `[245,158,11]` | Slider gradient & glow colors. |
-| `read_only` | boolean | `false` | Display-only mode: disables slider, steppers, and mode/fan/swing/preset controls so they only indicate state. |
+| `read_only` | boolean | `false` | Display-only mode disabling slider, steppers, power toggle, and mode pills. |
+| `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions. |
 
-### Matte Water Heater Card (`custom:matte-water-heater-card`)
-Dedicated `water_heater` card separated from climate, with a header power toggle, glowing blue-to-orange temperature slider with optional `−` / `+` steppers, automatic °C/°F bounds, live current-temperature track marker, operation mode pills, optional live power readout, and a 2×2 switch grid.
+</details>
+
+---
+
+#### Matte Water Heater Card (`custom:matte-water-heater-card`)
+
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Water Heater Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/water-heater-active-dark.png) | ![Matte Water Heater Card (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/water-heater-active-light.png) |
+
+Dedicated `water_heater` boiler card featuring a glowing blue-to-orange temperature slider with live current-temperature marker, optional `−`/`+` steppers, header power toggle, operation mode pills, live wattage status, and a 2×2 auxiliary switch grid.
+
+**Setup & Usage**
+- **Setup**: Choose a `water_heater` entity and optional `power_entity`. Configure `show_modes`, `show_power`, `show_steppers`, `read_only`, and up to 4 auxiliary `switches` under **Controls & Switches**, temperature bounds and colors under **Temperature Range & Colors**, and icon/secondary info under **Appearance**.
+- **How to use**: Drag the slider (or tap `−`/`+`) to adjust boiler target temperature, tap the header power button to toggle power, switch operation modes with the pill row, and toggle boost/schedule/recirculation switches directly in the 2×2 grid.
+- **Tips**: Pair `power_entity` with a watt sensor so the subtitle automatically switches between `Heating · X W` (above 10 W) and `X W standby` (0–10 W). Set `read_only: true` for passive status dashboards.
 
 ```yaml
 type: custom:matte-water-heater-card
@@ -297,17 +464,22 @@ icon: mdi:water-boiler
 min_temp: 40
 max_temp: 75
 step: 1
-show_modes: true             # Operation mode pills from operation_list
-show_power: true             # Header power toggle button
-show_steppers: false         # Optional − / + temperature buttons
-cold_color: [56, 189, 248] # Optional RGB or hex (#38BDF8)
-hot_color: [245, 158, 11]  # Optional RGB or hex (#F59E0B)
-read_only: false             # Optional display-only mode
+show_modes: true
+show_power: true
+show_steppers: true
 power_entity: sensor.water_heater_power
 switches:
   - switch.boiler_boost
-  - switch.boiler_eco
+  - switch.boiler_schedule
+  - switch.boiler_recirc
+  - switch.boiler_holiday
+cold_color: [56, 189, 248]
+hot_color: [245, 158, 11]
+read_only: false
 ```
+
+<details>
+<summary>Configuration options</summary>
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -315,46 +487,280 @@ switches:
 | `name` | string | Entity friendly name | Card title. |
 | `icon` | string | `mdi:water-boiler` | Icon override. |
 | `min_temp` / `max_temp` / `step` | number | Entity attrs or `40`–`75` / `1` (`100`–`165` °F) | Slider bounds and step (auto-detects °C/°F from Home Assistant unit system). |
-| `show_modes` | boolean | `true` | Show operation mode pills from `attributes.operation_list` (respects `read_only`). |
-| `show_power` | boolean | Auto when supported | Show header power toggle button (respects `read_only`). |
-| `show_steppers` | boolean | `false` | Show `−` / `+` temperature stepper buttons flanking the slider (respects `step` and `read_only`). |
+| `show_modes` | boolean | `true` | Show operation mode pills from `attributes.operation_list`. |
+| `show_power` | boolean | Auto when supported | Show header power toggle button. |
+| `show_steppers` | boolean | `false` | Show `−` / `+` temperature stepper buttons flanking the slider. |
 | `power_entity` | string | — | Power sensor shown in header (`Heating · X W` above 10 W, `X W standby` at 0–10 W). |
-| `switches` | list | `[]` | Switch entities rendered in a 2×2 grid. |
+| `switches` | list | `[]` | Auxiliary switch entities rendered in a 2×2 grid. |
 | `cold_color` / `hot_color` | `[r,g,b]` or hex | `[56,189,248]` / `[245,158,11]` | Slider gradient & glow colors. |
-| `read_only` | boolean | `false` | Display-only mode: disables temperature slider, steppers, power toggle, mode pills, and nested switch controls so they only indicate state. |
+| `read_only` | boolean | `false` | Display-only mode disabling slider, steppers, power toggle, mode pills, and nested switches. |
+| `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions. |
 
-### Matte Light Card (`custom:matte-light-card`)
-Dedicated `light` card with tap-to-toggle header, automatic capability detection from `supported_color_modes`, optional `collapse_when_off` mode, glowing brightness slider (cleanly calling `light.turn_off` at `0%`), glowing warm-to-cool Kelvin `color_temp` slider with quick `2700K` / `4000K` / `5500K` preset chips, evenly distributed RGB swatches + custom color picker, and optional light effect pills. When both `color_support` and `color_temp` are enabled, a `Color` | `White` tab toggle keeps controls compact.
+</details>
+
+---
+
+#### Matte Light Card (`custom:matte-light-card`)
+
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Light Card RGB (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/light-rgb-on-dark.png) | ![Matte Light Card RGB (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/light-rgb-on-light.png) |
+| ![Matte Light Card Kelvin & Effects (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/light-kelvin-effects-dark.png) | ![Matte Light Card Kelvin & Effects (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/light-kelvin-effects-light.png) |
+| ![Matte Light Card Presets & Pinned Scenes (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/light-presets-dark.png) | ![Matte Light Card Presets & Pinned Scenes (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/light-presets-light.png) |
+
+Dedicated `light` card with a top-right header power button (with instant optimistic feedback), automatic capability detection from `supported_color_modes`, frosted edge-clamped drag pills, quick Kelvin presets, 8 matte swatches + custom picker, a dedicated **Presets** pill row (custom mood presets, HA `scene.*`/`script.*` entities, and pinned options from a companion `select.*` scene selector such as Govee scenes), and optional effect pills. A custom visual editor (`matte-light-card-editor`) pulls live `select.*` options so you can search and pin favorites directly in the UI.
+
+**Setup & Usage**
+- **Setup**: Select a `light` entity; leave `dimmable`, `color_support`, and `color_temp` unset to auto-detect capabilities, or override them along with `show_power`, `collapse_when_off`, and `show_effects` inside **Controls & Features**. Expand **Presets & Scenes** to pick a companion `select.*` entity and pin favorites or add custom RGB/Kelvin mood presets and HA `scene.*` links.
+- **How to use**: Tap the top-right power button to toggle the light. Drag brightness to `0%` to turn off cleanly. When both `color_support` and `color_temp` are active, use the compact **Color | White** segmented toggle to switch between RGB swatches/picker and the Kelvin slider (`2700K` / `4000K` / `5500K` chips filtered to the bulb's supported range).
+- **Tips**: Enable `collapse_when_off: true` in rooms with many fixtures so turned-off lights fold into clean single-row headers until turned back on. Header `tap_action` is opt-in (configure it if you also want tapping the header to toggle or open `more-info`).
 
 ```yaml
 type: custom:matte-light-card
 entity: light.living_room
 name: Living Room Light
 icon: mdi:lightbulb
-# dimmable, color_support, and color_temp are auto-detected from supported_color_modes when omitted
-collapse_when_off: false # Hide controls when light is off
-show_effects: false      # Show effect pills from effect_list
-accent: amber            # amber | blue | cyan | green | red
+show_power: true
+# dimmable, color_support, and color_temp auto-detect from supported_color_modes
+collapse_when_off: false
+show_effects: true
+scene_entity: select.govee_strip_scene
+pinned_scenes:
+  - Sunset
+  - Aurora
+presets:
+  - name: Cozy
+    color_temp_kelvin: 2700
+    brightness_pct: 35
+  - name: Movie
+    rgb_color: [96, 165, 250]
+    brightness_pct: 20
+  - scene.relax
+accent: amber                # amber | blue | cyan | green | red
 secondary_info: state
 ```
+
+<details>
+<summary>Configuration options</summary>
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `entity` | string | Required | `light` entity. |
 | `name` | string | Entity friendly name | Card title. |
 | `icon` | string | `mdi:lightbulb` | Icon override. |
-| `dimmable` | boolean | Auto from `supported_color_modes` | Show glowing brightness slider (explicit `true`/`false` overrides auto-detection). |
-| `color_support` | boolean | Auto from `supported_color_modes` | Show 8 matte color swatches + custom color picker (explicit value overrides auto-detection). |
-| `color_temp` | boolean | Auto from `supported_color_modes` | Show glowing Kelvin slider + quick `2700K` / `4000K` / `5500K` chips filtered to the light's Kelvin range. |
+| `show_power` | boolean | `true` | Show/hide the top-right header power toggle button. |
+| `dimmable` | boolean | Auto from `supported_color_modes` | Show glowing brightness slider (`0%` calls `light.turn_off`). |
+| `color_support` | boolean | Auto from `supported_color_modes` | Show 8 matte RGB swatches + custom color picker. |
+| `color_temp` | boolean | Auto from `supported_color_modes` | Show glowing Kelvin slider + `2700K`/`4000K`/`5500K` chips filtered to entity range. |
 | `collapse_when_off` | boolean | `false` | Collapse controls into a compact header row while the light is off. |
-| `show_effects` | boolean | `false` | Render effect selector pills from `attributes.effect_list`. |
+| `scene_entity` | string | — | Optional companion `select.*` entity (e.g., Govee scenes); search and pin favorites in the visual editor. |
+| `pinned_scenes` | list | `[]` | Only pinned options from `scene_entity` render in the **Presets** pill row (`select.select_option`). |
+| `presets` | list | `[]` | Custom mood presets (`name`, `icon`, `rgb_color` or `color_temp_kelvin`, optional `brightness_pct`/`effect`) and/or HA `scene.*`/`script.*` entities. |
+| `show_effects` | boolean | `false` | Render effect selector pills from `attributes.effect_list` (kept separate from presets). |
 | `accent` | string | `amber` | Fallback glow color when `rgb_color` is absent. |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
-| `tap_action` | action | `toggle` | Header tap gesture action (set `{ action: none }` to disable). |
-| `hold_action` / `double_tap_action` | action | `none` (opt-in) | Optional hold and double-tap gesture actions on header. |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions (`unavailable` falls back to `more-info`). |
 
-### Matte Appliance Card (`custom:matte-appliance-card`)
-Glowing progress bar, phase/remaining-time readout, and sensor pills for washers, dryers, dishwashers, and UPS units.
+</details>
+
+---
+
+#### Matte Fan Card (`custom:matte-fan-card`)
+
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Fan Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/fan-on-active-dark.png) | ![Matte Fan Card (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/fan-on-active-light.png) |
+
+Fan and air purifier card with a smoothly rotating glowing icon when running, glowing speed percentage slider, oscillate and direction toggles, and preset mode pills.
+
+**Setup & Usage**
+- **Setup**: Select a `fan` entity. Toggle `show_percentage`, `show_oscillate`, and `show_direction` under **Controls**, adjust `accent`/`icon`/`secondary_info` under **Appearance**, and configure header gestures under **Interactions**.
+- **How to use**: Tap the header or power button to toggle power (defaults `tap_action` to `toggle`). Drag the slider to adjust speed from `0–100%`, and tap **Oscillate**, **Forward/Reverse**, or any `preset_modes` pill to update immediately.
+- **Tips**: Turning off all three control toggles automatically shrinks the card's section grid hint to a compact half-width 1-row tile (`columns: 6, rows: 1`) for simple exhaust fans.
+
+```yaml
+type: custom:matte-fan-card
+entity: fan.bedroom_fan
+name: Bedroom Fan
+icon: mdi:fan
+accent: cyan                 # cyan | blue | amber | green | red
+show_power: true
+show_percentage: true
+show_oscillate: true
+show_direction: true
+```
+
+<details>
+<summary>Configuration options</summary>
+
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `entity` | string | Required | `fan` entity. |
+| `name` | string | Entity friendly name | Card title. |
+| `icon` | string | `mdi:fan` | Icon override (rotates smoothly when on; respects `prefers-reduced-motion`). |
+| `accent` | string | `cyan` | `cyan`, `blue`, `amber`, `green`, or `red`. |
+| `show_power` | boolean | `true` | Show/hide the top-right header power toggle button (with optimistic feedback). |
+| `show_percentage` | boolean | `true` | Show glowing speed percentage slider (`0–100%`). |
+| `show_oscillate` | boolean | `true` | Show Oscillate pill when supported. |
+| `show_direction` | boolean | `true` | Show Forward/Reverse direction pill when supported. |
+| `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions (`unavailable` falls back to `more-info`). |
+
+</details>
+
+---
+
+#### Matte Cover Card (`custom:matte-cover-card`)
+
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Cover Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/cover-partial-open-dark.png) | ![Matte Cover Card (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/cover-partial-open-light.png) |
+
+Cover card for blinds, shades, curtains, shutters, gates, windows, doors, awnings, and garage doors with device-class icons, glowing position and optional tilt sliders, and Open/Stop/Close controls.
+
+**Setup & Usage**
+- **Setup**: Pick a `cover` entity. Toggle `show_position` and `show_tilt` under **Controls**, adjust `accent`/`icon`/`secondary_info` under **Appearance**, and optional gestures under **Interactions**.
+- **How to use**: Drag the **Position** or **Tilt** slider to set an exact percentage, or use the **Open**, **Stop**, and **Close** buttons below. Icons update dynamically based on the cover's `device_class` and open/closed state.
+- **Tips**: Leave `show_tilt: false` for roller shades or garage doors; enable it for Venetian blinds that report `current_tilt_position`.
+
+```yaml
+type: custom:matte-cover-card
+entity: cover.living_room_blinds
+name: Living Room Blinds
+accent: blue                 # blue | cyan | amber | green | red
+show_position: true
+show_tilt: true
+```
+
+<details>
+<summary>Configuration options</summary>
+
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `entity` | string | Required | `cover` entity. |
+| `name` | string | Entity friendly name | Card title. |
+| `icon` | string | Auto by `device_class` | Icon override. |
+| `accent` | string | `blue` | `blue`, `cyan`, `amber`, `green`, or `red`. |
+| `show_position` | boolean | `true` | Show glowing position slider (`0–100%`) when supported. |
+| `show_tilt` | boolean | `false` | Show glowing tilt slider when `current_tilt_position` exists. |
+| `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions. |
+
+</details>
+
+---
+
+#### Matte Weather Card (`custom:matte-weather-card`)
+
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Weather Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/weather-sunny-daily-dark.png) | ![Matte Weather Card (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/weather-sunny-daily-light.png) |
+
+Weather card with a condition-tinted glowing header, hairline-divided metrics strip (humidity, wind, pressure/feels like), optional interactive **Daily | Day/Night | Hourly** switcher, precipitation readouts, and cached 15-minute forecasts via `weather.get_forecasts`.
+
+**Setup & Usage**
+- **Setup**: Select any `weather` entity and optional location `name`. Configure `show_details`, `show_forecast`, `forecast_type` (`daily`, `twice_daily`, or `hourly`), `forecast_count` (`3`–`7`), `show_forecast_toggle`, `show_precipitation`, and `precipitation_type` (`probability` or `amount`) inside **Forecast & Details**.
+- **How to use**: View current condition, temperature, atmospheric metrics, and upcoming daily highs/lows, day/night splits, or hourly temperatures with subtle precipitation drops when rain/snow is forecast. When `show_forecast_toggle` is enabled, switch between supported forecast modes right on the card.
+- **Tips**: Turn off both `show_details` and `show_forecast` for a compact current-conditions header card inside a sidebar or room dashboard.
+
+```yaml
+type: custom:matte-weather-card
+entity: weather.forecast_home
+name: Home Weather
+show_details: true
+show_forecast: true
+forecast_type: daily         # daily | twice_daily | hourly
+forecast_count: 5            # 3 to 7
+show_forecast_toggle: false  # Inline Daily | Day/Night | Hourly switcher
+show_precipitation: true     # Show drop readout when precip > 0
+precipitation_type: probability # probability | amount
+accent: cyan                 # cyan | blue | amber | green | red
+```
+
+<details>
+<summary>Configuration options</summary>
+
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `entity` | string | Required | `weather` entity. |
+| `name` | string | Entity friendly name | Location / card title. |
+| `show_details` | boolean | `true` | Show humidity, wind speed & pressure/apparent temp strip. |
+| `show_forecast` | boolean | `true` | Show forecast columns below details. |
+| `forecast_type` | string | `daily` | `daily`, `twice_daily` (Day/Night), or `hourly`. |
+| `forecast_count` | number | `5` | Number of forecast columns (`3`–`7`). |
+| `show_forecast_toggle` | boolean | `false` | Show inline segmented switcher filtered to entity-supported forecast types. |
+| `show_precipitation` | boolean | `true` | Show precipitation readout inside forecast columns when `> 0`. |
+| `precipitation_type` | string | `probability` | `probability` (`%`) or `amount` (`mm`/`in`), falling back to the other if absent. |
+| `accent` | string | `cyan` | `cyan`, `blue`, `amber`, `green`, or `red`. |
+| `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions. |
+
+</details>
+
+---
+
+### Media, Appliances & Robotics
+
+#### Matte Media Player Card (`custom:matte-media-player-card`)
+
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Media Player Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/media-player-playing-dark.png) | ![Matte Media Player Card (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/media-player-playing-light.png) |
+
+Media player card with rounded album artwork (or glowing fallback icon), live track/artist/app subtitle, optimistic power button, transport controls with optional Shuffle & Repeat, glowing volume slider with frosted drag pill, mute toggle, source pills, and sound mode pills.
+
+**Setup & Usage**
+- **Setup**: Select a `media_player` entity. Toggle `show_artwork`, `show_volume`, `show_sources`, `show_sound_modes`, and `show_shuffle_repeat` under **Controls**, adjust `accent`/`icon`/`secondary_info` under **Appearance**, and add optional header gestures under **Interactions**.
+- **How to use**: Tap the power button to turn the player on/off, use Shuffle / Previous / Play-Pause / Next / Repeat buttons for playback (Repeat cycles `off → all → one`), tap the speaker icon to mute, drag the volume slider for exact levels, and tap source or sound mode pills to switch inputs/EQ presets.
+- **Tips**: Shuffle and Repeat automatically appear only on players that advertise those capabilities and expose `shuffle`/`repeat` attributes, so TVs keep a clean 3-button transport row.
+
+```yaml
+type: custom:matte-media-player-card
+entity: media_player.living_room_tv
+name: Living Room TV
+icon: mdi:cast
+accent: blue                 # blue | cyan | amber | green | red
+show_artwork: true
+show_volume: true
+show_sources: true
+show_sound_modes: true
+show_shuffle_repeat: true
+```
+
+<details>
+<summary>Configuration options</summary>
+
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `entity` | string | Required | `media_player` entity. |
+| `name` | string | Entity friendly name | Card title. |
+| `icon` | string | `mdi:cast` | Icon shown when artwork is hidden or unavailable. |
+| `accent` | string | `blue` | `blue`, `cyan`, `amber`, `green`, or `red`. |
+| `show_artwork` | boolean | `true` | Display `entity_picture` artwork thumbnail when active. |
+| `show_volume` | boolean | `true` | Show mute button and glowing volume slider. |
+| `show_sources` | boolean | `true` | Show source selector pills when `source_list` is present. |
+| `show_sound_modes` | boolean | `true` | Show sound mode selector pills when `sound_mode_list` is present. |
+| `show_shuffle_repeat` | boolean | `true` | Show Shuffle and Repeat buttons flanking transport controls when supported. |
+| `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions. |
+
+</details>
+
+---
+
+#### Matte Appliance Card (`custom:matte-appliance-card`)
+
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Appliance Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/appliance-running-dark.png) | ![Matte Appliance Card (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/appliance-running-light.png) |
+
+Progress bar, cycle phase/remaining-time readout, and telemetry pill row designed for washers, dryers, dishwashers, and UPS battery backups.
+
+**Setup & Usage**
+- **Setup**: Set a `name`, `icon`, and numeric `progress_entity` (`0–100`). Add `running_entity`, `time_left_entity`, `phase_entity`, `idle_text_entity`/`idle_prefix`, and extra `pills` inside **Cycle Details & Pills**, configure `accent`, `auto_color`, and `secondary_info` under **Appearance**, and gestures under **Interactions**.
+- **How to use**: While running, the card lights up with a glowing progress bar, phase label, and remaining time. Extra `pills` below the bar display live telemetry or controllable switches (like **Extra Rinse**).
+- **Tips**: For always-on UPS or battery progress cards, omit `running_entity`, set `always_show_bar: true`, and enable `auto_color: true` so the bar shifts automatically from green to amber to red as battery drops.
 
 ```yaml
 type: custom:matte-appliance-card
@@ -367,68 +773,62 @@ phase_entity: sensor.washer_phase
 idle_text_entity: sensor.washer_status
 idle_prefix: "Status: "
 always_show_bar: false
-accent: blue # amber | blue | cyan | green | red
+accent: blue                 # amber | blue | cyan | green | red
+auto_color: false
 pills:
   - sensor.washer_power
+  - switch.washer_extra_rinse
 ```
+
+<details>
+<summary>Configuration options</summary>
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `name` | string | Required | Appliance name. |
-| `progress_entity` | string | Required | Numeric 0–100 progress sensor. |
-| `running_entity` | string | — | Binary/state entity indicating active cycle. |
+| `progress_entity` | string | Required | Numeric `0–100` progress sensor. |
+| `icon` | string | `mdi:washing-machine` | Icon override. |
+| `running_entity` | string | — | Binary/state entity indicating an active cycle. |
 | `time_left_entity` | string | — | Remaining time sensor. |
 | `phase_entity` | string | — | Current cycle phase sensor. |
 | `idle_text_entity` / `idle_prefix` | string | — | Subtitle shown when idle. |
-| `always_show_bar` | boolean | `false` | Keep progress bar visible when idle. |
+| `always_show_bar` | boolean | `false` | Keep progress bar visible when idle (useful for UPS/battery sensors). |
 | `accent` | string | `blue` | `amber`, `blue`, `cyan`, `green`, or `red`. |
-| `pills` | list | `[]` | Extra telemetry pills below the bar. |
+| `auto_color` | boolean | `false` | Automatically color the progress bar by `progress_entity`'s `device_class` thresholds. |
+| `thresholds` | list | — | Custom `[{ value, color }]` severity stops overriding `auto_color`. |
+| `pills` | list | `[]` | Extra telemetry/switch pills below the bar. |
+| `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions. |
 
-### Matte 24h Trend Card (`custom:matte-trend-card`)
-Smooth single- or dual-line SVG sparklines with interactive hover/drag scrub cursor (vertical hairline, glowing dots, exact timestamp & interpolated legend readouts), optional min/max summary, inline `6h | 24h | 72h | 7d` timeframe switcher, customizable line colors, and timestamp-preserving history resampling.
+</details>
 
-```yaml
-type: custom:matte-trend-card
-primary_entity: sensor.indoor_temperature
-primary_label: Indoor       # Optional; falls back to entity friendly_name
-primary_color: amber        # Optional accent name, hex, or [r, g, b]
-secondary_entity: sensor.outdoor_temperature
-secondary_label: Outdoor    # Optional; falls back to entity friendly_name
-secondary_color: blue       # Optional accent name, hex, or [r, g, b]
-hours: 24
-decimals: 1                 # Optional decimal precision override
-show_extrema: true          # Optional ↓ min · ↑ max range summary
-show_range_selector: true   # Optional inline 6h | 24h | 72h | 7d switcher
-```
+---
 
-| Option | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `primary_entity` | string | Required | Primary history sensor. |
-| `primary_label` | string | Entity friendly name | Legend label for primary line. |
-| `primary_color` | color | `#F59E0B` (amber) | Accent name, hex, or `[r, g, b]` for primary line. |
-| `secondary_entity` | string | — | Optional secondary history sensor. |
-| `secondary_label` | string | Entity friendly name | Legend label for secondary line. |
-| `secondary_color` | color | `#60A5FA` (blue) | Accent name, hex, or `[r, g, b]` for secondary line. |
-| `hours` | number | `24` | Default lookback window in hours (`1`–`168`). |
-| `decimals` | number | Auto | Optional fixed decimal places (`0`–`4`) for legend & extrema values. |
-| `show_extrema` | boolean | `false` | Show `↓ min · ↑ max` range summary below the chart. |
-| `show_range_selector` | boolean | `false` | Show inline `6h \| 24h \| 72h \| 7d` timeframe switcher. |
+#### Matte Vacuum Card (`custom:matte-vacuum-card`)
 
-### Matte Vacuum Card (`custom:matte-vacuum-card`)
-Full robot vacuum control card with pulsing status icon, battery badge, cleaned area/duration telemetry, Start/Pause/Stop/Dock/Spot/Locate controls, collapsible live auto-refreshing map preview, multi-room pick-and-clean chips, dock maintenance actions (Empty Bin / Wash Mop / Dry Mop), compact-when-docked option, suction/mop selectors, and room/zone shortcuts.
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Vacuum Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/vacuum-cleaning-map-dark.png) | ![Matte Vacuum Card (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/vacuum-cleaning-map-light.png) |
+
+Full robot vacuum control card featuring a pulsing status icon, battery badge, cleaned area/duration pills, Start/Pause/Stop/Dock/Spot/Locate controls, collapsible live auto-refreshing map preview, multi-room pick-and-clean chips, dock maintenance buttons, suction/mop selectors, and shortcuts.
+
+**Setup & Usage**
+- **Setup**: Select your `vacuum` entity. Add `battery_entity`, `area_entity`, `time_entity`, and `map_entity` (`camera`/`image`) plus map refresh settings under **Telemetry & Map**; wire `fan_speed_entity`, `mop_entity`, `dock_actions`, and `shortcuts` under **Modes, Dock & Shortcuts**; toggle Spot/Locate/Stop buttons, `compact_when_docked`, and `accent` under **Buttons & Appearance**. Define `rooms` (and custom `clean_rooms_service`/`clean_rooms_command` if needed) in YAML.
+- **How to use**: Toggle **Map** to expand or collapse the live cleaning map (auto-refreshes every `map_refresh_seconds` while cleaning or returning). Select one or more **Rooms** chips, then tap **Clean (N)** to send a multi-room segment-cleaning command. Tap dock pills to empty dustbin, wash mop, or dry mop.
+- **Tips**: Enable `compact_when_docked: true` so secondary pill rows fold cleanly behind an **Options** toggle while the robot is parked on the dock.
 
 ```yaml
 type: custom:matte-vacuum-card
 entity: vacuum.roborock_s8
 name: Roborock S8
 icon: mdi:robot-vacuum
-battery_entity: sensor.roborock_s8_battery # Optional; falls back to battery_level attr
+battery_entity: sensor.roborock_s8_battery
 area_entity: sensor.roborock_s8_cleaning_area
 time_entity: sensor.roborock_s8_cleaning_time
 map_entity: image.roborock_s8_map
 map_expanded: false
-map_refresh_seconds: 10     # Auto-refresh map while cleaning/returning (0 disables)
-fan_speed_entity: select.roborock_s8_fan_speed # Optional; falls back to fan_speed_list attr
+map_refresh_seconds: 10
+fan_speed_entity: select.roborock_s8_fan_speed
 mop_entity: select.roborock_s8_mop_intensity
 clean_rooms_service: vacuum.send_command # Or integration service e.g. dreame_vacuum.vacuum_clean_segment
 rooms:
@@ -445,12 +845,15 @@ dock_actions:
 shortcuts:
   - script.clean_kitchen
   - script.clean_living_room
-compact_when_docked: false  # Collapse pill sections behind an "Options" toggle while docked
-accent: cyan # cyan | blue | amber | green | red
+compact_when_docked: false
+accent: cyan                 # cyan | blue | amber | green | red
 show_spot: true
 show_locate: true
 show_stop: true
 ```
+
+<details>
+<summary>Configuration options</summary>
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -461,127 +864,55 @@ show_stop: true
 | `area_entity` / `time_entity` | string | — | Optional telemetry pills for area and duration. |
 | `map_entity` | string | — | `camera` or `image` entity for collapsible map preview. |
 | `map_expanded` | boolean | `false` | Expand the map preview by default. |
-| `map_refresh_seconds` | number | `10` | Live map cache-busting refresh interval in seconds while `cleaning` or `returning` when expanded (`0` disables). |
-| `rooms` | list | `[]` | Multi-room pick-and-clean definitions (`{ name, id, icon? }`). Select one or more chips, then tap **Clean (N)**. |
-| `clean_rooms_service` | string | `vacuum.send_command` | Service called when cleaning selected `rooms` (e.g. `vacuum.send_command`, `dreame_vacuum.vacuum_clean_segment`, `roborock.vacuum_clean_segment`, or a `script.*`). |
+| `map_refresh_seconds` | number | `10` | Live map cache-busting refresh interval (seconds) while `cleaning` or `returning` when expanded (`0` disables). |
+| `rooms` | list | `[]` | Multi-room pick-and-clean definitions (`{ name, id, icon? }`). Select chips, then tap **Clean (N)**. |
+| `clean_rooms_service` | string | `vacuum.send_command` | Service called for selected `rooms` (e.g., `dreame_vacuum.vacuum_clean_segment`, `roborock.vacuum_clean_segment`, or a `script.*`). |
 | `clean_rooms_command` | string | `app_segment_clean` | Command parameter sent when `clean_rooms_service` is `vacuum.send_command`. |
-| `dock_actions` | list | `[]` | Buttons, scripts, switches, or scenes for dock maintenance (Empty Bin, Wash Mop, Dry Mop) with smart icon defaults. |
+| `dock_actions` | list | `[]` | Buttons, scripts, switches, or scenes for dock maintenance with smart icon defaults. |
 | `fan_speed_entity` | string | — | `select` entity for suction speed (falls back to `fan_speed_list`). |
 | `mop_entity` | string | — | `select` entity for mop intensity/mode pills. |
 | `shortcuts` | list | `[]` | Scripts, buttons, scenes, or switches for room/zone shortcuts. |
-| `compact_when_docked` | boolean | `false` | Collapse secondary pill sections behind an inline **Options** toggle while docked. |
+| `compact_when_docked` | boolean | `false` | Collapse secondary pill sections behind an **Options** toggle while docked. |
 | `accent` | string | `cyan` | `cyan`, `blue`, `amber`, `green`, or `red`. |
-| `show_spot` / `show_locate` / `show_stop` | boolean | `true` | Show/hide Spot, Locate, and Stop action buttons. |
+| `show_spot` / `show_locate` / `show_stop` | boolean | `true` | Show/hide Spot, Locate, and Stop buttons. |
+| `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions. |
 
-### Matte Media Player Card (`custom:matte-media-player-card`)
-Media player card with rounded album artwork (or glowing icon), live title/artist/app subtitle, power toggle, Previous/Play-Pause/Next controls, glowing volume slider with inline volume percentage readout and drag-only bubble, mute toggle, and source pills.
+</details>
 
-```yaml
-type: custom:matte-media-player-card
-entity: media_player.living_room_tv
-name: Living Room TV
-icon: mdi:cast
-accent: blue # blue | cyan | amber | green | red
-show_artwork: true
-show_volume: true
-show_sources: true
-```
+---
 
-| Option | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `entity` | string | Required | `media_player` entity. |
-| `name` | string | Entity friendly name | Card title. |
-| `icon` | string | `mdi:cast` | Icon shown when artwork is hidden/unavailable. |
-| `accent` | string | `blue` | `blue`, `cyan`, `amber`, `green`, or `red`. |
-| `show_artwork` | boolean | `true` | Display `entity_picture` artwork thumbnail when active. |
-| `show_volume` | boolean | `true` | Show mute button and glowing volume slider. |
-| `show_sources` | boolean | `true` | Show source selector pills when `source_list` is present. |
+### Security, Monitoring & Trends
 
-### Matte Cover Card (`custom:matte-cover-card`)
-Cover card for blinds, shades, curtains, shutters, gates, windows, doors, awnings, and garage doors with device-class icons, glowing position & optional tilt sliders, and Open/Stop/Close controls.
+#### Matte Alarm Card (`custom:matte-alarm-card`)
 
-```yaml
-type: custom:matte-cover-card
-entity: cover.living_room_blinds
-name: Living Room Blinds
-accent: blue # blue | cyan | amber | green | red
-show_position: true
-show_tilt: false
-```
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Alarm Card armed with keypad (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/alarm-armed-keypad-dark.png) | ![Matte Alarm Card armed with keypad (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/alarm-armed-keypad-light.png) |
 
-| Option | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `entity` | string | Required | `cover` entity. |
-| `name` | string | Entity friendly name | Card title. |
-| `icon` | string | Auto by `device_class` | Icon override. |
-| `accent` | string | `blue` | `blue`, `cyan`, `amber`, `green`, or `red`. |
-| `show_position` | boolean | `true` | Show glowing position slider (0–100%) when supported. |
-| `show_tilt` | boolean | `false` | Show glowing tilt slider when `current_tilt_position` exists. |
+Alarm control panel card compatible with Alarmo, Ring, SimpliSafe, and HA Manual Alarm—featuring a glowing/pulsing status shield, live arming/pending countdown bar, open-sensor warning strip, auto-detected Arm buttons, smart collapsible PIN keypad with keyboard entry, and shake/`"Invalid PIN"` rejection feedback.
 
-### Matte Fan Card (`custom:matte-fan-card`)
-Fan & air purifier card with tap-to-toggle header, smoothly spinning glowing fan icon when running, glowing speed percentage slider, oscillate/direction toggles, and preset mode pills.
-
-```yaml
-type: custom:matte-fan-card
-entity: fan.bedroom_fan
-name: Bedroom Fan
-icon: mdi:fan
-accent: cyan # cyan | blue | amber | green | red
-show_percentage: true
-show_oscillate: true
-show_direction: true
-```
-
-| Option | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `entity` | string | Required | `fan` entity. |
-| `name` | string | Entity friendly name | Card title. |
-| `icon` | string | `mdi:fan` | Icon override (rotates smoothly when on). |
-| `accent` | string | `cyan` | `cyan`, `blue`, `amber`, `green`, or `red`. |
-| `show_percentage` | boolean | `true` | Show glowing speed percentage slider (0–100%). |
-| `show_oscillate` | boolean | `true` | Show Oscillate pill when supported. |
-| `show_direction` | boolean | `true` | Show Forward/Reverse direction pill when supported. |
-
-### Matte Weather Card (`custom:matte-weather-card`)
-Weather card with condition-mapped glowing icon circle, large temperature readout, hairline-divided metrics strip (humidity, wind, pressure/feels like), and cached 15-minute daily or hourly forecast columns via `weather.get_forecasts`.
-
-```yaml
-type: custom:matte-weather-card
-entity: weather.forecast_home
-name: Home Weather
-show_details: true
-show_forecast: true
-forecast_type: daily # daily | hourly
-forecast_count: 5    # 3 to 7
-accent: cyan         # cyan | blue | amber | green | red
-```
-
-| Option | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `entity` | string | Required | `weather` entity. |
-| `name` | string | Entity friendly name | Location / card title. |
-| `show_details` | boolean | `true` | Show humidity, wind speed & pressure/apparent temp strip. |
-| `show_forecast` | boolean | `true` | Show forecast columns below details. |
-| `forecast_type` | string | `daily` | `daily` or `hourly`. |
-| `forecast_count` | number | `5` | Number of forecast columns (`3`–`7`). |
-| `accent` | string | `cyan` | `cyan`, `blue`, `amber`, `green`, or `red`. |
-
-### Matte Alarm Card (`custom:matte-alarm-card`)
-Alarm control panel card compatible with Alarmo, Ring, SimpliSafe, and HA Manual Alarm—featuring a glowing/pulsing status shield, status badge, live arming/pending countdown bar, open-sensor warning strip, Disarm & auto-detected Arm mode buttons, smart collapsible PIN keypad (with keyboard `0–9`/`Backspace`/`Escape`/`Enter` entry and `code_format: text` support), and `"Invalid PIN"` rejection feedback.
+**Setup & Usage**
+- **Setup**: Select your `alarm_control_panel` entity. Configure `keypad_mode`, `states` (optional subset/order), and `monitored_sensors` inside **Security & Keypad**, `icon`/`secondary_info` under **Appearance**, and header gestures under **Interactions**.
+- **How to use**: Tap **Disarm**, **Home**, **Away**, **Night**, or any supported arm button. Enter digits via the on-screen keypad or physical keyboard (`0–9`, `Backspace`, `Escape`, `Enter`); `code_format: text` renders a text input field automatically.
+- **Tips**: Use `keypad_mode: auto` so the keypad stays neatly tucked away until you tap an action that requires a PIN. Open-sensor warnings automatically merge Alarmo's `attributes.open_sensors` with any `monitored_sensors` you list.
 
 ```yaml
 type: custom:matte-alarm-card
 entity: alarm_control_panel.home_alarm
 name: Home Alarm
-keypad_mode: auto # auto | always | never (backwards-compatible with show_keypad: false)
-monitored_sensors: # Optional; also reads Alarmo's open_sensors attribute automatically
+keypad_mode: auto            # auto | always | never
+monitored_sensors:           # Optional; also reads Alarmo open_sensors automatically
   - binary_sensor.front_door
   - binary_sensor.living_room_window
-states: # Optional; auto-detected from supported_features if omitted
+states:                      # Optional; auto-detected from supported_features
   - armed_home
   - armed_away
   - armed_night
 ```
+
+<details>
+<summary>Configuration options</summary>
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -590,36 +921,26 @@ states: # Optional; auto-detected from supported_features if omitted
 | `icon` | string | Auto by alarm state | Icon override. |
 | `states` | list | Auto from `supported_features` | Subset/order of `armed_home`, `armed_away`, `armed_night`, `armed_vacation`, `armed_custom_bypass`. |
 | `keypad_mode` | string | `auto` | `auto` (expands when a code-requiring action is tapped), `always` (always shown when code is supported), or `never` (opens HA more-info). Legacy `show_keypad: false` maps to `never`. |
-| `monitored_sensors` | list | `[]` | Entities checked for open/unlocked states and surfaced in an amber warning strip before arming (automatically merges Alarmo `attributes.open_sensors`). |
-
-### Matte Gauge Card (`custom:matte-gauge-card`)
-Hero sensor card with a glowing 200° SVG arc or horizontal bar gauge and automatic/custom severity thresholds.
-
-```yaml
-type: custom:matte-gauge-card
-entity: sensor.server_ups_battery
-name: Server UPS
-style: arc        # arc | bar
-min: 0
-max: 100
-auto_color: true
-accent: cyan      # cyan | blue | amber | green | red
-```
-
-| Option | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `entity` | string | Required | `sensor` entity. |
-| `name` | string | Entity friendly name | Card title. |
-| `icon` | string | Entity icon / `mdi:gauge` | Icon override. |
-| `style` | string | `arc` | `arc` (200° glowing SVG arc) or `bar` (glowing horizontal bar). |
-| `min` / `max` / `unit` | number / string | `0` / `100` / Entity unit | Scale bounds and display unit. |
-| `auto_color` | boolean | `true` | Automatic `device_class` threshold coloring. |
-| `thresholds` | list | — | Custom `[{ value, color }]` severity stops. |
-| `accent` | string | `cyan` | Fallback accent when no threshold applies. |
+| `monitored_sensors` | list | `[]` | Entities checked for open/unlocked states and surfaced in an amber warning strip before arming (merges Alarmo `attributes.open_sensors`). |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions. |
 
-### Matte Attention Card (`custom:matte-attention-card`)
-Dynamic alert grid that auto-surfaces only entities needing attention (low battery, high CO₂, unlocked locks, open doors/windows, active leaks/smoke, triggered alarms, vacuum errors, or unavailable entities).
+</details>
+
+---
+
+#### Matte Attention Card (`custom:matte-attention-card`)
+
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Attention Card 2-column (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/attention-multi-alert-2col-dark.png) | ![Matte Attention Card 2-column (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/attention-multi-alert-2col-light.png) |
+
+Dynamic alert grid that automatically surfaces only the entities currently needing attention—low batteries, high CO₂, unlocked locks, open doors/windows, active leaks/smoke, triggered alarms, vacuum errors, or offline entities.
+
+**Setup & Usage**
+- **Setup**: Add a `title` and the list of `entities` to watch. Adjust `battery_threshold`, `co2_threshold`, and `include_unavailable` under **Thresholds & Filtering**, pick `columns` (`1` or `2`) and `hide_when_empty` under **Appearance**, and configure tile gestures under **Interactions**.
+- **How to use**: Only active alerts appear in the grid alongside a live count badge in the header. When everything returns to normal, the card shows a calm **All clear** state (or disappears entirely when `hide_when_empty: true`).
+- **Tips**: Add YAML `rules` for custom checks beyond the built-in defaults—for example, flagging a server temperature above `70°C` or a specific sensor matching a text state.
 
 ```yaml
 type: custom:matte-attention-card
@@ -629,12 +950,21 @@ entities:
   - binary_sensor.balcony_door
   - sensor.living_room_co2
   - sensor.button_battery
+  - sensor.patio_sensor
 battery_threshold: 25
 co2_threshold: 1000
 include_unavailable: true
 hide_when_empty: false
 columns: 2
+rules:                       # Optional custom YAML alert rules
+  - entity: sensor.rack_temp
+    above: 70
+    label: Rack Hot
+    color: red
 ```
+
+<details>
+<summary>Configuration options</summary>
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -646,6 +976,122 @@ columns: 2
 | `include_unavailable` | boolean | `true` | Surface entities whose state is `unavailable`. |
 | `hide_when_empty` | boolean | `false` | Hide the entire card when there are no alerts (otherwise shows "All clear"). |
 | `columns` | number | `2` | Grid columns (`1` or `2`). |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional gesture actions dispatched for the tapped alert's entity. |
+
+</details>
+
+---
+
+#### Matte Gauge Card (`custom:matte-gauge-card`)
+
+| Dark | Light |
+| :---: | :---: |
+| ![Matte Gauge Card arc (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/gauge-arc-normal-dark.png) | ![Matte Gauge Card arc (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/gauge-arc-normal-light.png) |
+| ![Matte Gauge Card bar (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/gauge-bar-warning-dark.png) | ![Matte Gauge Card bar (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/gauge-bar-warning-light.png) |
+
+Hero sensor gauge rendered as either a glowing 200° SVG arc or a sleek horizontal bar, with automatic `device_class` coloring and optional custom severity thresholds.
+
+**Setup & Usage**
+- **Setup**: Choose a numeric `sensor` entity and pick `style` (`arc` or `bar`). Set `min`, `max`, and optional `unit` override inside **Scale & Unit**, adjust `accent`, `auto_color`, and `secondary_info` inside **Appearance**, and configure gestures under **Interactions**.
+- **How to use**: Read key metrics like CO₂, battery, power, or humidity from across the room with `tabular-nums` alignment and glowing threshold feedback. Pair two `arc` gauges side by side (`columns: 6` each in HA sections view) for a balanced row.
+- **Tips**: Set `min: 400` and `max: 2000` for CO₂ sensors so normal indoor air quality maps meaningfully along the arc instead of hugging the bottom corner.
+
+```yaml
+type: custom:matte-gauge-card
+entity: sensor.living_room_co2
+name: CO₂
+style: arc                   # arc | bar
+min: 400
+max: 2000
+auto_color: true
+accent: cyan                 # cyan | blue | amber | green | red
+```
+
+<details>
+<summary>Configuration options</summary>
+
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `entity` | string | Required | Numeric `sensor` entity. |
+| `name` | string | Entity friendly name | Card title. |
+| `icon` | string | Entity icon / `mdi:gauge` | Icon override. |
+| `style` | string | `arc` | `arc` (200° glowing SVG arc) or `bar` (glowing horizontal bar). |
+| `min` / `max` / `unit` | number / string | `0` / `100` / Entity unit | Scale bounds and display unit. |
+| `auto_color` | boolean | `true` | Automatic `device_class` threshold coloring. |
+| `thresholds` | list | — | Custom `[{ value, color }]` severity stops. |
+| `accent` | string | `cyan` | Fallback accent when no threshold applies. |
+| `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional card gesture actions. |
+
+</details>
+
+---
+
+#### Matte 24h Trend Card (`custom:matte-trend-card`)
+
+| Dark | Light |
+| :---: | :---: |
+| ![Matte 24h Trend Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/trend-dual-line-dark.png) | ![Matte 24h Trend Card (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/trend-dual-line-light.png) |
+
+Interactive single- or dual-line glowing SVG history sparkline with a hover/drag scrub cursor, exact timestamp interpolation, min/max extrema summary, and an inline `6h | 24h | 72h | 7d` timeframe switcher.
+
+**Setup & Usage**
+- **Setup**: Choose `primary_entity` (with optional `primary_label` and `primary_color`) and an optional `secondary_entity` to compare two series on the same chart. Configure `hours`, `decimals`, `show_extrema`, and `show_range_selector` inside **Chart Options**, and gestures under **Interactions**.
+- **How to use**: Hover or drag horizontally across the chart to reveal the vertical hairline scrub cursor, glowing point markers, exact timestamp badge, and interpolated legend values. Tap **`6h`**, **`24h`**, **`72h`**, or **`7d`** pills to switch timeframes live.
+- **Tips**: Compare indoor vs. outdoor temperature or temperature vs. humidity in a single card; history is cached for 5 minutes and automatically refetched when you change timeframe.
+
+```yaml
+type: custom:matte-trend-card
+primary_entity: sensor.indoor_temperature
+primary_label: Temperature
+primary_color: amber         # Accent name, hex, or [r, g, b]
+secondary_entity: sensor.indoor_humidity
+secondary_label: Humidity
+secondary_color: cyan
+hours: 24
+decimals: 1
+show_extrema: true
+show_range_selector: true
+```
+
+<details>
+<summary>Configuration options</summary>
+
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `primary_entity` | string | Required | Primary history sensor. |
+| `primary_label` | string | Entity friendly name | Legend label for primary line. |
+| `primary_color` | color | `#F59E0B` (amber) | Accent name, hex, or `[r, g, b]` for primary line. |
+| `secondary_entity` | string | — | Optional secondary history sensor. |
+| `secondary_label` | string | Entity friendly name | Legend label for secondary line. |
+| `secondary_color` | color | `#60A5FA` (blue) | Accent name, hex, or `[r, g, b]` for secondary line. |
+| `hours` | number | `24` | Default lookback window in hours (`1`–`168`). |
+| `decimals` | number | Auto | Optional fixed decimal places (`0`–`4`) for legend & extrema values. |
+| `show_extrema` | boolean | `false` | Show `↓ min · ↑ max` range summary below the chart. |
+| `show_range_selector` | boolean | `false` | Show inline `6h \| 24h \| 72h \| 7d` timeframe switcher. |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional card gesture actions. |
+
+</details>
+
+---
+
+## Theme Compatibility
+
+All 17 cards and the native badge automatically adapt to any Home Assistant theme (**light**, **dark**, or custom) using standard Home Assistant CSS variables (`--ha-card-background`, `--card-background-color`, `--ha-card-border-color`, `--secondary-background-color`, `--primary-text-color`, `--secondary-text-color`, `--divider-color`) with safe fallbacks.
+
+For custom Matte themes, optional `--matte-*` overrides take precedence when defined:
+
+- `--matte-card-bg`
+- `--matte-card-inner-bg`
+- `--matte-border-color`
+- `--matte-text-primary`
+- `--matte-text-secondary`
+- `--matte-text-subtle`
+- `--matte-icon-bg`
+- `--matte-icon-color`
+- `--matte-track-bg`
+
+All components share unified concentric radius and typography tokens (`--mm-radius-*`, `--mm-focus-ring`) and automatically tint active card surfaces and accent text via `color-mix` with `--mm-bg` / `--mm-text` so contrast stays crisp on both light and dark themes. Continuous animations (fan spin, vacuum/cover/alarm pulse) respect `prefers-reduced-motion: reduce`.
 
 ## Development
 
@@ -654,13 +1100,16 @@ npm install
 npm run build         # Local Home Assistant build -> ../../www/matte-minimal-cards.js
 npm run watch         # Watch mode for local Home Assistant dev
 npm run build:release # Release build -> dist/matte-minimal-cards.js
+npm test              # Typecheck + Vitest unit tests + Playwright UI/visual tests
 ```
 
-To preview all cards standalone without Home Assistant, run `npm run build:release`, serve the repo root (e.g. `python3 -m http.server 8080`), and open `/index.html`.
+To regenerate Playwright visual regression baselines after intentional UI changes, run `npx playwright test --update-snapshots=all`.
+
+To preview cards standalone without Home Assistant, run `npm run build:release`, serve the repo root (e.g. `python3 -m http.server 8080`), and open `/index.html`.
 
 ## Support
 
-Found a bug or have a request? [Open an issue](https://github.com/TehFlatch/matte-minimal-cards/issues).
+Found a bug or have a feature request? [Open an issue](https://github.com/TehFlatch/matte-minimal-cards/issues).
 
 ## License
 
