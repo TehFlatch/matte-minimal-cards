@@ -41,6 +41,7 @@ export interface MatteClimateCardConfig {
   hvac_modes?: string[];
   show_steppers?: boolean;
   show_swing_modes?: boolean;
+  show_power?: boolean;
   min_temp?: number;
   max_temp?: number;
   step?: number;
@@ -58,6 +59,9 @@ const DEFAULT_HOT_RGB: [number, number, number] = [245, 158, 11];
 const AUTO_RGB: [number, number, number] = [52, 211, 153];
 const FAN_RGB: [number, number, number] = [96, 165, 250];
 const DRY_RGB: [number, number, number] = [56, 189, 248];
+
+const CLIMATE_FEATURE_TURN_OFF = 128;
+const CLIMATE_FEATURE_TURN_ON = 256;
 
 const MODE_ORDER = ["heat", "cool", "heat_cool", "auto", "dry", "fan_only", "off"];
 
@@ -194,12 +198,53 @@ export class MatteClimateCard extends LitElement {
         color: var(--mm-muted);
         transition: color var(--mm-dur) var(--mm-ease);
       }
+      .header-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+      }
       .big-metrics {
         display: flex;
         flex-direction: column;
         align-items: flex-end;
         gap: 3px;
         flex-shrink: 0;
+      }
+      .power-btn {
+        appearance: none;
+        font-family: inherit;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-icon-color);
+        --mdc-icon-size: 18px;
+        cursor: pointer;
+        user-select: none;
+        transition:
+          background var(--mm-dur-glow) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur) var(--mm-ease);
+      }
+      .power-btn:not(:disabled):hover {
+        color: var(--mm-text);
+      }
+      .power-btn:not(:disabled):active {
+        transform: scale(0.92);
+      }
+      .power-btn:disabled {
+        opacity: 0.4;
+        cursor: default;
       }
       .big-temp {
         font-size: 24px;
@@ -513,13 +558,15 @@ export class MatteClimateCard extends LitElement {
       .card.read-only input[type="range"],
       .card.read-only .mode-btn,
       .card.read-only .fan-pill,
-      .card.read-only .stepper-btn {
+      .card.read-only .stepper-btn,
+      .card.read-only .power-btn {
         cursor: default;
         pointer-events: none;
       }
       .card.read-only .mode-btn:disabled,
       .card.read-only .fan-pill:disabled,
-      .card.read-only .stepper-btn:disabled {
+      .card.read-only .stepper-btn:disabled,
+      .card.read-only .power-btn:disabled {
         opacity: 1;
       }
     `,
@@ -629,7 +676,10 @@ export class MatteClimateCard extends LitElement {
             name: "humidity_entity",
             selector: { entity: { domain: "sensor", device_class: "humidity" } },
           },
-          { name: "read_only", selector: { boolean: {} } },
+          gridRow(
+            { name: "show_power", selector: { boolean: {} } },
+            { name: "read_only", selector: { boolean: {} } },
+          ),
         ]),
         expandableSection("Temperature Range & Colors", "mdi:thermometer-lines", [
           gridRow(
@@ -670,6 +720,7 @@ export class MatteClimateCard extends LitElement {
         hvac_modes: "HVAC Modes Override",
         show_steppers: "Show − / + Steppers",
         show_swing_modes: "Show Swing Modes",
+        show_power: "Show Header Power Toggle",
         min_temp: "Minimum Temperature",
         max_temp: "Maximum Temperature",
         step: "Temperature Step",
@@ -772,6 +823,49 @@ export class MatteClimateCard extends LitElement {
         preset_mode: presetMode,
       }),
     );
+  }
+
+  private _togglePower(
+    isOff: boolean,
+    sf: number,
+    hasSf: boolean,
+    entityModes: string[],
+    fallbackOnMode?: string,
+  ) {
+    if (this._config?.read_only) return;
+    fireHaptic(this, "medium");
+    this._feedback.run(() => {
+      if (isOff) {
+        if (!hasSf || (sf & CLIMATE_FEATURE_TURN_ON) !== 0) {
+          return this.hass.callService("climate", "turn_on", {
+            entity_id: this._config.entity,
+          });
+        }
+        if (fallbackOnMode) {
+          return this.hass.callService("climate", "set_hvac_mode", {
+            entity_id: this._config.entity,
+            hvac_mode: fallbackOnMode,
+          });
+        }
+        return this.hass.callService("climate", "turn_on", {
+          entity_id: this._config.entity,
+        });
+      }
+      if (!hasSf || (sf & CLIMATE_FEATURE_TURN_OFF) !== 0) {
+        return this.hass.callService("climate", "turn_off", {
+          entity_id: this._config.entity,
+        });
+      }
+      if (entityModes.includes("off")) {
+        return this.hass.callService("climate", "set_hvac_mode", {
+          entity_id: this._config.entity,
+          hvac_mode: "off",
+        });
+      }
+      return this.hass.callService("climate", "turn_off", {
+        entity_id: this._config.entity,
+      });
+    });
   }
 
   private _formatOptionLabel(mode: string): string {
@@ -1067,6 +1161,23 @@ export class MatteClimateCard extends LitElement {
             ? AUTO_RGB
             : hotRgb;
     const modeHex = rgbToHex(modeRgb);
+    const rawSf = entity.attributes.supported_features;
+    const hasSf =
+      rawSf !== undefined &&
+      rawSf !== null &&
+      rawSf !== "" &&
+      !Number.isNaN(Number(rawSf));
+    const sf = hasSf ? Number(rawSf) : 0;
+    const canPowerToggle =
+      !hasSf ||
+      (sf & (CLIMATE_FEATURE_TURN_OFF | CLIMATE_FEATURE_TURN_ON)) !== 0 ||
+      entityModes.includes("off");
+    const showPower =
+      this._config.show_power === true ||
+      (this._config.show_power !== false && canPowerToggle);
+    const fallbackOnMode =
+      resolvedModeIds.find((m) => m !== "off") ??
+      entityModes.find((m) => m !== "off");
     const showSteppers = Boolean(this._config.show_steppers) && showTempSetting;
 
     const secMode = this._config.secondary_info;
@@ -1125,20 +1236,53 @@ export class MatteClimateCard extends LitElement {
                   `
               : ""}
           </div>
-          ${curr !== null || humidity !== null
+          ${curr !== null || humidity !== null || showPower
             ? html`
-                <div class="big-metrics">
-                  ${curr !== null
-                    ? html`<div class="big-temp">${curr.toFixed(1)}${tempUnit}</div>`
-                    : ""}
-                  ${humidity !== null
+                <div class="header-right">
+                  ${curr !== null || humidity !== null
                     ? html`
-                        <div class="big-humidity" title=${`Humidity: ${humidity}%`}>
-                          <ha-icon icon="mdi:water"></ha-icon>
-                          <span>${humidity}%</span>
+                        <div class="big-metrics">
+                          ${curr !== null
+                            ? html`<div class="big-temp">${curr.toFixed(1)}${tempUnit}</div>`
+                            : ""}
+                          ${humidity !== null
+                            ? html`
+                                <div class="big-humidity" title=${`Humidity: ${humidity}%`}>
+                                  <ha-icon icon="mdi:water"></ha-icon>
+                                  <span>${humidity}%</span>
+                                </div>
+                              `
+                            : ""}
                         </div>
                       `
                     : ""}
+                  ${showPower
+                    ? html`
+                        <button
+                          type="button"
+                          class="power-btn"
+                          ?disabled=${readOnly || isUnavailable}
+                          tabindex=${readOnly ? "-1" : nothing}
+                          aria-label=${isOff ? "Turn on" : "Turn off"}
+                          aria-pressed=${isOff ? "false" : "true"}
+                          style=${!isOff
+                            ? `background:${rgba(modeRgb, 0.18)};border-color:${rgba(modeRgb, 0.45)};color:${accentTextColor(modeHex)};box-shadow:0 0 10px ${rgba(modeRgb, 0.25)};`
+                            : ""}
+                          @pointerdown=${(e: Event) => e.stopPropagation()}
+                          @pointerup=${(e: Event) => e.stopPropagation()}
+                          @contextmenu=${(e: Event) => e.stopPropagation()}
+                          @keydown=${(e: Event) => e.stopPropagation()}
+                          @click=${(e: Event) => {
+                            e.stopPropagation();
+                            if (!readOnly && !isUnavailable) {
+                              this._togglePower(isOff, sf, hasSf, entityModes, fallbackOnMode);
+                            }
+                          }}
+                        >
+                          <ha-icon .icon=${"mdi:power"}></ha-icon>
+                        </button>
+                      `
+                    : nothing}
                 </div>
               `
             : ""}

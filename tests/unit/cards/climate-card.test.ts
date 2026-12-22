@@ -99,4 +99,79 @@ describe('matte-climate-card', () => {
     );
     expect(unavailEl.shadowRoot!.querySelector('.card')?.classList.contains('unavailable')).toBe(true);
   });
+
+  it('toggles power from the header button, supports fallback, show_power: false, and read_only', async () => {
+    const hass = createMockHass({
+      states: {
+        'climate.living': {
+          entity_id: 'climate.living',
+          state: 'cool',
+          attributes: {
+            friendly_name: 'Living AC',
+            current_temperature: 23,
+            temperature: 21,
+            hvac_modes: ['off', 'cool', 'heat'],
+            supported_features: 1 | 128 | 256,
+          },
+        },
+        'climate.mode_only': {
+          entity_id: 'climate.mode_only',
+          state: 'off',
+          attributes: {
+            friendly_name: 'Mode Only',
+            current_temperature: 20,
+            hvac_modes: ['off', 'heat'],
+            supported_features: 1,
+          },
+        },
+      },
+    });
+
+    const el = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.living' },
+      hass,
+    );
+    const powerBtn = el.shadowRoot!.querySelector('.power-btn') as HTMLButtonElement;
+    expect(powerBtn).not.toBeNull();
+    expect(powerBtn.getAttribute('aria-pressed')).toBe('true');
+    powerBtn.click();
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'climate',
+      service: 'turn_off',
+      data: { entity_id: 'climate.living' },
+      target: undefined,
+    });
+
+    const fallbackEl = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.mode_only' },
+      hass,
+    );
+    const fallbackBtn = fallbackEl.shadowRoot!.querySelector('.power-btn') as HTMLButtonElement;
+    expect(fallbackBtn.getAttribute('aria-pressed')).toBe('false');
+    fallbackBtn.click();
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'climate',
+      service: 'set_hvac_mode',
+      data: { entity_id: 'climate.mode_only', hvac_mode: 'heat' },
+      target: undefined,
+    });
+
+    const hiddenEl = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.living', show_power: false },
+      hass,
+    );
+    expect(hiddenEl.shadowRoot!.querySelector('.power-btn')).toBeNull();
+
+    const roEl = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.living', read_only: true },
+      hass,
+    );
+    const roPowerBtn = roEl.shadowRoot!.querySelector('.power-btn') as HTMLButtonElement;
+    expect(roPowerBtn).not.toBeNull();
+    expect(roPowerBtn.disabled).toBe(true);
+  });
 });

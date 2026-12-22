@@ -248,7 +248,7 @@ entities:
 | `entities` | list | Required | Sensor or state entities rendered in equal columns. |
 
 ### Matte Climate Card (`custom:matte-climate-card`)
-Dedicated `climate` card with a large header current-temperature & optional humidity readout, live current-temperature track marker, optional `−` / `+` steppers, automatic °C/°F unit & entity-derived bounds, customizable gradient colors, auto-filtered HVAC mode buttons (including `dry`), and fan/swing/preset mode pills.
+Dedicated `climate` card with a header power toggle, large current-temperature & optional humidity readout, live current-temperature track marker, optional `−` / `+` steppers, automatic °C/°F unit & entity-derived bounds, customizable gradient colors, auto-filtered HVAC mode buttons (including `dry`), and fan/swing/preset mode pills.
 
 ```yaml
 type: custom:matte-climate-card
@@ -256,6 +256,7 @@ entity: climate.living_room_ac
 name: Living Room AC
 icon: mdi:thermostat # Optional override
 humidity_entity: sensor.living_room_humidity # Optional; falls back to current_humidity attr
+show_power: true             # Optional top-right power toggle (auto-detected by default)
 show_steppers: true          # Optional − / + temperature buttons
 show_swing_modes: true       # Optional swing mode pills when swing_modes exists
 hvac_modes:                  # Optional override; auto-filtered from entity hvac_modes if omitted
@@ -278,6 +279,7 @@ read_only: false             # Optional display-only mode
 | `icon` | string | Auto by HVAC mode | Icon override. |
 | `humidity_entity` | string | — | Optional humidity sensor shown in header (falls back to `attributes.current_humidity`). |
 | `hvac_modes` | list | Auto from `attributes.hvac_modes` | Optional subset/order of HVAC modes (`heat`, `cool`, `heat_cool`, `auto`, `dry`, `fan_only`, `off`). |
+| `show_power` | boolean | Auto from supported features | Show/hide the top-right header power toggle (`turn_on`/`turn_off`, falling back to `set_hvac_mode`). |
 | `show_steppers` | boolean | `false` | Show `−` / `+` temperature stepper buttons flanking the slider (respects `step` and `read_only`). |
 | `show_swing_modes` | boolean | `true` | Show swing mode pills when `attributes.swing_modes` is available and the unit is on. |
 | `min_temp` / `max_temp` / `step` | number | Entity attrs or `16`–`30` / `0.5` (`60`–`86` / `1` °F) | Slider bounds and step (auto-detects °C/°F from Home Assistant unit system). |
