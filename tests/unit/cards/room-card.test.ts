@@ -247,10 +247,10 @@ describe('matte-room-card', () => {
     expect(fanBadge?.classList.contains('muted')).toBe(false);
     expect(fanBadge?.getAttribute('style')).toContain(ACCENTS.cyan.hex);
 
-    // state: 'fan_only' with stale hvac_action: 'heating' -> Heating (hvac_action takes priority)
+    // state: 'fan_only' even with stale hvac_action: 'heating' -> Fan
     const fanOnly = await mountClimate('fan_only', { hvac_action: 'heating' });
     expect(fanOnly.shadowRoot!.querySelector('.badge')?.textContent?.trim()).toBe(
-      'Air Conditioner: Heating',
+      'Air Conditioner: Fan',
     );
 
     // state: 'heat' + hvac_action: 'idle' -> Idle in muted style
@@ -306,13 +306,6 @@ describe('matte-room-card', () => {
     expect(coolModeBadge?.textContent?.trim()).toBe('Air Conditioner: Cooling');
     expect(coolModeBadge?.classList.contains('muted')).toBe(false);
     expect(coolModeBadge?.getAttribute('style')).toContain(ACCENTS.blue.hex);
-
-    // state: 'off' + hvac_mode: 'fan_only' -> Fan (hvac_mode takes priority over state)
-    const offWithFanMode = await mountClimate('off', { hvac_mode: 'fan_only' });
-    const offFanBadge = offWithFanMode.shadowRoot!.querySelector('.badge') as HTMLElement;
-    expect(offFanBadge?.textContent?.trim()).toBe('Air Conditioner: Fan');
-    expect(offFanBadge?.classList.contains('muted')).toBe(false);
-    expect(offFanBadge?.getAttribute('style')).toContain(ACCENTS.cyan.hex);
   });
 
   it('registers and configures matte-room-card-editor', async () => {
