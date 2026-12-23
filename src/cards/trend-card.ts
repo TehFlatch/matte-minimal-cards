@@ -10,6 +10,8 @@ import {
 } from '../types';
 import { ActionGestureController, executeAction, fireHaptic, hasAction } from '../utils/actions';
 import { renderMissingEntity, ServiceFeedbackController } from '../utils/feedback';
+import { defineCustomElement } from '../utils/entities';
+import { fetchEntityHistory } from '../utils/history';
 import {
   expandableSection,
   gridRow,
@@ -596,27 +598,7 @@ export class MatteTrendCard extends LitElement {
     const ids = [this._config.primary_entity, this._config.secondary_entity].filter(Boolean) as string[];
 
     try {
-      const res = await this.hass.callWS<
-        Record<
-          string,
-          Array<{
-            s?: string;
-            state?: string;
-            lu?: number;
-            lc?: number;
-            last_updated?: string;
-            last_changed?: string;
-          }>
-        >
-      >({
-        type: 'history/history_during_period',
-        start_time: start.toISOString(),
-        end_time: end.toISOString(),
-        entity_ids: ids,
-        minimal_response: true,
-        no_attributes: true,
-        significant_changes_only: false,
-      });
+      const res = await fetchEntityHistory(this.hass, ids, start, end);
 
       if (fetchId !== this._fetchId) return;
 
@@ -1075,6 +1057,4 @@ export class MatteTrendCard extends LitElement {
   }
 }
 
-if (!customElements.get('matte-trend-card')) {
-  customElements.define('matte-trend-card', MatteTrendCard);
-}
+defineCustomElement('matte-trend-card', MatteTrendCard);

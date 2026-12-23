@@ -63,3 +63,13 @@ export function makeHelperComputer(overrides?: Record<string, string>) {
   return (s: { name: string }) =>
     overrides?.[s.name] ?? SHARED_HELPERS[s.name];
 }
+
+export function emitConfigChanged<T>(host: EventTarget, config: T): void {
+  host.dispatchEvent(
+    new CustomEvent('config-changed', {
+      detail: { config },
+      bubbles: true,
+      composed: true,
+    }),
+  );
+}

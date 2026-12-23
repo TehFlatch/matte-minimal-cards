@@ -20,6 +20,7 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
+import { defineCustomElement } from '../utils/entities';
 import {
   ACCENT_OPTIONS,
   expandableSection,
@@ -1011,6 +1012,4 @@ export class MatteWeatherCard extends LitElement {
   }
 }
 
-if (!customElements.get('matte-weather-card')) {
-  customElements.define('matte-weather-card', MatteWeatherCard);
-}
+defineCustomElement('matte-weather-card', MatteWeatherCard);

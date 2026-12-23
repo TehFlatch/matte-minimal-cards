@@ -22,9 +22,12 @@ import {
 } from "../utils/thresholds";
 import {
   OptimisticToggleController,
+  RelativeTimeTicker,
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
+import { defineCustomElement, isEntityUnavailable } from "../utils/entities";
+import { SparklineController } from "../utils/history";
 import {
   ACCENT_OPTIONS,
   expandableSection,
@@ -88,29 +91,18 @@ export class MatteControlTile extends LitElement {
   static properties = {
     hass: { attribute: false },
     _config: { state: true },
-    _sparkPoints: { state: true },
-    _sparkLoading: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare private _config: MatteControlTileConfig;
-  declare private _sparkPoints: number[];
-  declare private _sparkLoading: boolean;
 
-  private _relativeTimer: number | null = null;
-  private _lastSparkFetch = 0;
+  private _ticker = new RelativeTimeTicker(this);
+  private _sparkline = new SparklineController(this);
   private _feedback = new ServiceFeedbackController(this);
   private _optimistic = new OptimisticToggleController(this);
 
-  constructor() {
-    super();
-    this._sparkPoints = [];
-    this._sparkLoading = false;
-  }
-
   private _isEntityUnavailable(): boolean {
-    const state = this.hass?.states?.[this._config?.entity ?? ""]?.state;
-    return state === "unavailable" || state === "unknown";
+    return isEntityUnavailable(this.hass?.states?.[this._config?.entity ?? ""]);
   }
 
   private _effectiveTapAction(): ActionConfig | undefined {
@@ -400,7 +392,7 @@ export class MatteControlTile extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this._syncRelativeTimer();
+    this._ticker.sync(this._config?.secondary_info);
   }
 
   disconnectedCallback() {
@@ -408,26 +400,7 @@ export class MatteControlTile extends LitElement {
     this._gesture.clear();
     this._feedback.clear();
     this._optimistic.clear();
-    if (this._relativeTimer !== null) {
-      window.clearInterval(this._relativeTimer);
-      this._relativeTimer = null;
-    }
-  }
-
-  private _syncRelativeTimer() {
-    const mode = this._config?.secondary_info;
-    const needsTicker = mode === "last-changed" || mode === "last-updated";
-    if (needsTicker && this.isConnected) {
-      if (this._relativeTimer === null) {
-        this._relativeTimer = window.setInterval(
-          () => this.requestUpdate(),
-          30_000,
-        );
-      }
-    } else if (this._relativeTimer !== null) {
-      window.clearInterval(this._relativeTimer);
-      this._relativeTimer = null;
-    }
+    this._ticker.clear();
   }
 
   setConfig(config: MatteControlTileConfig) {
@@ -441,9 +414,8 @@ export class MatteControlTile extends LitElement {
       sparkline_hours: 12,
       ...config,
     };
-    this._lastSparkFetch = 0;
-    this._sparkPoints = [];
-    this._syncRelativeTimer();
+    this._sparkline.reset();
+    this._ticker.sync(this._config.secondary_info);
   }
 
   protected willUpdate(changed: Map<string, unknown>) {
@@ -454,56 +426,11 @@ export class MatteControlTile extends LitElement {
 
   updated() {
     if (!this.hass || !this._config || !this._config.show_sparkline) return;
-    const entity = this.hass.states[this._config.entity];
-    const isUnavailable =
-      !entity || entity.state === "unavailable" || entity.state === "unknown";
-    if (!isUnavailable && Date.now() - this._lastSparkFetch > 300_000) {
-      this._fetchSparkline();
-    }
-  }
-
-  private async _fetchSparkline() {
-    this._lastSparkFetch = Date.now();
-    this._sparkLoading = this._sparkPoints.length === 0;
-    const hours = this._config.sparkline_hours || 12;
-    const end = new Date();
-    const start = new Date(end.getTime() - hours * 3600 * 1000);
-    const id = this._config.entity;
-
-    try {
-      const res = await this.hass.callWS<
-        Record<string, Array<{ s?: string; state?: string }>>
-      >({
-        type: "history/history_during_period",
-        start_time: start.toISOString(),
-        end_time: end.toISOString(),
-        entity_ids: [id],
-        minimal_response: true,
-        no_attributes: true,
-        significant_changes_only: false,
-      });
-      const raw = res?.[id];
-      if (!raw) {
-        this._sparkPoints = [];
-        return;
-      }
-      const nums = raw
-        .map((p) => Number(p.s ?? p.state))
-        .filter((n) => !Number.isNaN(n));
-      if (nums.length <= 24) {
-        this._sparkPoints = nums;
-      } else {
-        const step = nums.length / 24;
-        this._sparkPoints = Array.from(
-          { length: 24 },
-          (_, i) => nums[Math.floor(i * step)],
-        );
-      }
-    } catch {
-      // Keep previous points if WS call fails transiently
-    } finally {
-      this._sparkLoading = false;
-    }
+    void this._sparkline.maybeFetch(
+      this.hass,
+      this._config.entity,
+      this._config.sparkline_hours || 12,
+    );
   }
 
   getGridOptions() {
@@ -635,8 +562,7 @@ export class MatteControlTile extends LitElement {
     if (!entity) return renderMissingEntity(this._config.entity);
 
     const domain = this._config.entity.split(".")[0];
-    const isUnavailable =
-      entity.state === "unavailable" || entity.state === "unknown";
+    const isUnavailable = isEntityUnavailable(entity);
     const rawIsOn =
       !isUnavailable &&
       ["on", "playing", "unlocked", "open"].includes(entity.state);
@@ -691,11 +617,11 @@ export class MatteControlTile extends LitElement {
     const isBgSpark = showSpark && layout === "background";
     const isRightSpark = showSpark && layout === "right";
     const sparkPath =
-      showSpark && !isUnavailable && this._sparkPoints?.length >= 2
-        ? buildSmoothSvgPath(this._sparkPoints, 200, 40, 5)
+      showSpark && !isUnavailable && this._sparkline.points.length >= 2
+        ? buildSmoothSvgPath(this._sparkline.points, 200, 40, 5)
         : "";
     const sparkColor = severity ? severity.hex : accent.hex;
-    const showSkeleton = showSpark && this._sparkLoading && !isUnavailable && !sparkPath;
+    const showSkeleton = showSpark && this._sparkline.loading && !isUnavailable && !sparkPath;
 
     const unit = entity.attributes.unit_of_measurement || "";
     const stateLabel = isUnavailable
@@ -794,6 +720,4 @@ export class MatteControlTile extends LitElement {
   }
 }
 
-if (!customElements.get("matte-control-tile")) {
-  customElements.define("matte-control-tile", MatteControlTile);
-}
+defineCustomElement("matte-control-tile", MatteControlTile);

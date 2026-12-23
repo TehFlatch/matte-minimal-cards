@@ -9,6 +9,7 @@ import {
 } from '../types';
 import { ActionGestureController, executeAction, hasAction } from '../utils/actions';
 import { ServiceFeedbackController } from '../utils/feedback';
+import { defineCustomElement } from '../utils/entities';
 import {
   ACCENT_OPTIONS,
   expandableSection,
@@ -475,6 +476,4 @@ export class MattePillBadge extends LitElement {
   }
 }
 
-if (!customElements.get('matte-pill-badge')) {
-  customElements.define('matte-pill-badge', MattePillBadge);
-}
+defineCustomElement('matte-pill-badge', MattePillBadge);

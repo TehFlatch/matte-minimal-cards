@@ -20,6 +20,12 @@ import {
 } from '../utils/actions';
 import { ServiceFeedbackController } from '../utils/feedback';
 import {
+  defineCustomElement,
+  HAZARD_BINARY_CLASSES,
+  MOTION_BINARY_CLASSES,
+  OPENING_BINARY_CLASSES,
+} from '../utils/entities';
+import {
   expandableSection,
   gridRow,
   interactionsSection,
@@ -108,30 +114,6 @@ const TURN_OFF_DOMAINS = new Set([
   'humidifier',
 ]);
 
-const HAZARD_BINARY_CLASSES = new Set([
-  'moisture',
-  'smoke',
-  'gas',
-  'safety',
-  'problem',
-  'tamper',
-  'battery',
-]);
-
-const OPENING_BINARY_CLASSES = new Set([
-  'door',
-  'window',
-  'garage_door',
-  'opening',
-]);
-
-const MOTION_BINARY_CLASSES = new Set([
-  'motion',
-  'occupancy',
-  'presence',
-  'running',
-]);
-
 const ACTIVE_SENSOR_STATES = new Set([
   'on',
   'running',
@@ -214,7 +196,7 @@ export function resolvePillAccent(e: HassEntity): string {
   if (domain === 'lock' && (s === 'unlocked' || s === 'jammed' || s === 'unlocking')) {
     return ACCENTS.red.hex;
   }
-  if (domain === 'binary_sensor' && HAZARD_BINARY_CLASSES.has(dc)) {
+  if (domain === 'binary_sensor' && (HAZARD_BINARY_CLASSES.has(dc) || dc === 'battery')) {
     return ACCENTS.red.hex;
   }
   if (domain === 'alarm_control_panel' && s === 'triggered') {
@@ -243,7 +225,7 @@ export function resolvePillAccent(e: HassEntity): string {
   ) {
     return ACCENTS.cyan.hex;
   }
-  if (domain === 'binary_sensor' && MOTION_BINARY_CLASSES.has(dc)) {
+  if (domain === 'binary_sensor' && (MOTION_BINARY_CLASSES.has(dc) || dc === 'running')) {
     return ACCENTS.cyan.hex;
   }
 
@@ -1147,10 +1129,7 @@ export class MattePillBar extends LitElement {
         return {
           label: 'Lock all',
           icon: 'mdi:lock',
-          run: () =>
-            this._feedback.run(() =>
-              this.hass.callService('lock', 'lock', { entity_id: ids }),
-            ),
+          run: () => this._feedback.callService(this.hass, 'lock', 'lock', { entity_id: ids }),
         };
       }
       if (only === 'cover') {
@@ -1161,9 +1140,7 @@ export class MattePillBar extends LitElement {
           label: 'Close all',
           icon: 'mdi:blinds',
           run: () =>
-            this._feedback.run(() =>
-              this.hass.callService('cover', 'close_cover', { entity_id: ids }),
-            ),
+            this._feedback.callService(this.hass, 'cover', 'close_cover', { entity_id: ids }),
         };
       }
       if (only === 'valve') {
@@ -1174,9 +1151,7 @@ export class MattePillBar extends LitElement {
           label: 'Close all',
           icon: 'mdi:valve-closed',
           run: () =>
-            this._feedback.run(() =>
-              this.hass.callService('valve', 'close_valve', { entity_id: ids }),
-            ),
+            this._feedback.callService(this.hass, 'valve', 'close_valve', { entity_id: ids }),
         };
       }
       if (only === 'vacuum') {
@@ -1187,9 +1162,7 @@ export class MattePillBar extends LitElement {
           label: 'Dock all',
           icon: 'mdi:home',
           run: () =>
-            this._feedback.run(() =>
-              this.hass.callService('vacuum', 'return_to_base', { entity_id: ids }),
-            ),
+            this._feedback.callService(this.hass, 'vacuum', 'return_to_base', { entity_id: ids }),
         };
       }
       if (TURN_OFF_DOMAINS.has(only)) {
@@ -1199,10 +1172,7 @@ export class MattePillBar extends LitElement {
         return {
           label: 'Turn all off',
           icon: only === 'light' ? 'mdi:lightbulb-off-outline' : 'mdi:power',
-          run: () =>
-            this._feedback.run(() =>
-              this.hass.callService(only, 'turn_off', { entity_id: ids }),
-            ),
+          run: () => this._feedback.callService(this.hass, only, 'turn_off', { entity_id: ids }),
         };
       }
     }
@@ -1220,9 +1190,7 @@ export class MattePillBar extends LitElement {
         label: 'Turn all off',
         icon: 'mdi:power',
         run: () =>
-          this._feedback.run(() =>
-            this.hass.callService('homeassistant', 'turn_off', { entity_id: offIds }),
-          ),
+          this._feedback.callService(this.hass, 'homeassistant', 'turn_off', { entity_id: offIds }),
       };
     }
 
@@ -1501,6 +1469,4 @@ export class MattePillBar extends LitElement {
   }
 }
 
-if (!customElements.get('matte-pill-bar')) {
-  customElements.define('matte-pill-bar', MattePillBar);
-}
+defineCustomElement('matte-pill-bar', MattePillBar);

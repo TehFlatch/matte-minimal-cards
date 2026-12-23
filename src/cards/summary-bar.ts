@@ -4,6 +4,7 @@ import { accentTextColor, ActionConfig, HassEntity, HomeAssistant } from "../typ
 import { ActionGestureController, executeAction, hasAction } from "../utils/actions";
 import { resolveSensorSeverity, ThresholdStop } from "../utils/thresholds";
 import { ServiceFeedbackController } from "../utils/feedback";
+import { defineCustomElement } from "../utils/entities";
 import {
   expandableSection,
   interactionsSection,
@@ -321,6 +322,4 @@ export class MatteSummaryBar extends LitElement {
   }
 }
 
-if (!customElements.get("matte-summary-bar")) {
-  customElements.define("matte-summary-bar", MatteSummaryBar);
-}
+defineCustomElement("matte-summary-bar", MatteSummaryBar);

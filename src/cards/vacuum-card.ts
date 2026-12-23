@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from "lit";
 import { matteTokens } from "../styles/tokens";
+import { labeledPillSectionStyles } from "../styles/shared";
 import {
   accentTextColor,
   ACCENTS,
@@ -19,9 +20,11 @@ import {
   hasAction,
 } from "../utils/actions";
 import {
+  RelativeTimeTicker,
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
+import { defineCustomElement } from "../utils/entities";
 import {
   ACCENT_OPTIONS,
   expandableSection,
@@ -136,6 +139,10 @@ function getDockActionIcon(entityId: string, label: string, attrIcon?: string): 
   return "mdi:home-cog-outline";
 }
 
+const MAP_MIN_ZOOM = 1;
+const MAP_MAX_ZOOM = 4;
+const MAP_ZOOM_STEP = 0.5;
+
 export class MatteVacuumCard extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -144,6 +151,10 @@ export class MatteVacuumCard extends LitElement {
     _mapRefreshTick: { state: true },
     _selectedRooms: { state: true },
     _dockedExpanded: { state: true },
+    _mapZoom: { state: true },
+    _mapPanX: { state: true },
+    _mapPanY: { state: true },
+    _mapDragging: { state: true },
   };
 
   declare hass: HomeAssistant;
@@ -152,11 +163,27 @@ export class MatteVacuumCard extends LitElement {
   declare private _mapRefreshTick: number;
   declare private _selectedRooms: Array<string | number>;
   declare private _dockedExpanded: boolean;
+  declare private _mapZoom: number;
+  declare private _mapPanX: number;
+  declare private _mapPanY: number;
+  declare private _mapDragging: boolean;
 
-  private _ticker: number | null = null;
+  private _ticker = new RelativeTimeTicker(this);
   private _mapTimer: number | null = null;
   private _mapTimerIntervalMs = 0;
   private _feedback = new ServiceFeedbackController(this);
+  private _activePointers = new Map<number, { x: number; y: number }>();
+  private _pinchStartDist = 0;
+  private _pinchStartZoom = 1;
+  private _pinchStartMidX = 0;
+  private _pinchStartMidY = 0;
+  private _pinchStartPanX = 0;
+  private _pinchStartPanY = 0;
+  private _panStartX = 0;
+  private _panStartY = 0;
+  private _panOriginX = 0;
+  private _panOriginY = 0;
+  private _suppressMapClick = false;
 
   private _isEntityUnavailable(): boolean {
     const state = this.hass?.states?.[this._config?.entity ?? ""]?.state;
@@ -212,11 +239,15 @@ export class MatteVacuumCard extends LitElement {
     this._mapRefreshTick = 0;
     this._selectedRooms = [];
     this._dockedExpanded = false;
+    this._mapZoom = 1;
+    this._mapPanX = 0;
+    this._mapPanY = 0;
+    this._mapDragging = false;
   }
 
   connectedCallback() {
     super.connectedCallback();
-    this._syncSecondaryTicker();
+    this._ticker.sync(this._config?.secondary_info);
     this._syncMapRefreshTimer();
   }
 
@@ -224,15 +255,167 @@ export class MatteVacuumCard extends LitElement {
     super.disconnectedCallback();
     this._gestures.clear();
     this._feedback.clear();
-    if (this._ticker !== null) {
-      window.clearInterval(this._ticker);
-      this._ticker = null;
-    }
+    this._ticker.clear();
+    this._activePointers.clear();
     if (this._mapTimer !== null) {
       window.clearInterval(this._mapTimer);
       this._mapTimer = null;
       this._mapTimerIntervalMs = 0;
     }
+  }
+
+  private _clampMapPan(
+    x: number,
+    y: number,
+    zoom: number,
+    box?: HTMLElement | null,
+  ): { x: number; y: number } {
+    if (zoom <= MAP_MIN_ZOOM) return { x: 0, y: 0 };
+    const rect = box?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) {
+      return { x: 0, y: 0 };
+    }
+    const maxX = ((zoom - 1) * rect.width) / 2;
+    const maxY = ((zoom - 1) * rect.height) / 2;
+    return {
+      x: Math.min(maxX, Math.max(-maxX, x)),
+      y: Math.min(maxY, Math.max(-maxY, y)),
+    };
+  }
+
+  private _setMapZoom(nextZoom: number, box?: HTMLElement | null) {
+    const clamped = Math.min(
+      MAP_MAX_ZOOM,
+      Math.max(MAP_MIN_ZOOM, Math.round(nextZoom * 100) / 100),
+    );
+    const pan = this._clampMapPan(this._mapPanX, this._mapPanY, clamped, box);
+    this._mapZoom = clamped;
+    this._mapPanX = pan.x;
+    this._mapPanY = pan.y;
+  }
+
+  private _resetMapZoom() {
+    this._mapZoom = 1;
+    this._mapPanX = 0;
+    this._mapPanY = 0;
+    this._mapDragging = false;
+    this._activePointers.clear();
+  }
+
+  private _zoomMapBy(delta: number, e: Event) {
+    e.stopPropagation();
+    fireHaptic(this, "selection");
+    const box = this.shadowRoot?.querySelector(".map-box") as HTMLElement | null;
+    this._setMapZoom(this._mapZoom + delta, box);
+  }
+
+  private _onMapPointerDown(e: PointerEvent) {
+    const box = e.currentTarget as HTMLElement;
+    this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try {
+      box.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Synthetic pointer events in unit tests may throw on setPointerCapture
+    }
+    if (this._activePointers.size === 2) {
+      const [p1, p2] = Array.from(this._activePointers.values());
+      this._pinchStartDist = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+      this._pinchStartZoom = this._mapZoom;
+      this._pinchStartMidX = (p1.x + p2.x) / 2;
+      this._pinchStartMidY = (p1.y + p2.y) / 2;
+      this._pinchStartPanX = this._mapPanX;
+      this._pinchStartPanY = this._mapPanY;
+      this._mapDragging = true;
+      this._suppressMapClick = true;
+    } else if (this._activePointers.size === 1 && this._mapZoom > MAP_MIN_ZOOM) {
+      this._panStartX = e.clientX;
+      this._panStartY = e.clientY;
+      this._panOriginX = this._mapPanX;
+      this._panOriginY = this._mapPanY;
+      this._suppressMapClick = false;
+    }
+  }
+
+  private _onMapPointerMove(e: PointerEvent) {
+    if (!this._activePointers.has(e.pointerId)) return;
+    this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const box = e.currentTarget as HTMLElement;
+
+    if (this._activePointers.size === 2) {
+      const [p1, p2] = Array.from(this._activePointers.values());
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const ratio = dist / (this._pinchStartDist || 1);
+      const nextZoom = Math.min(
+        MAP_MAX_ZOOM,
+        Math.max(MAP_MIN_ZOOM, Math.round(this._pinchStartZoom * ratio * 100) / 100),
+      );
+      const midX = (p1.x + p2.x) / 2;
+      const midY = (p1.y + p2.y) / 2;
+      const pan = this._clampMapPan(
+        this._pinchStartPanX + (midX - this._pinchStartMidX),
+        this._pinchStartPanY + (midY - this._pinchStartMidY),
+        nextZoom,
+        box,
+      );
+      this._mapZoom = nextZoom;
+      this._mapPanX = pan.x;
+      this._mapPanY = pan.y;
+      this._mapDragging = true;
+      this._suppressMapClick = true;
+      return;
+    }
+
+    if (this._activePointers.size === 1 && this._mapZoom > MAP_MIN_ZOOM) {
+      const dx = e.clientX - this._panStartX;
+      const dy = e.clientY - this._panStartY;
+      if (!this._mapDragging && Math.hypot(dx, dy) <= 4) return;
+      this._mapDragging = true;
+      this._suppressMapClick = true;
+      const pan = this._clampMapPan(
+        this._panOriginX + dx,
+        this._panOriginY + dy,
+        this._mapZoom,
+        box,
+      );
+      this._mapPanX = pan.x;
+      this._mapPanY = pan.y;
+    }
+  }
+
+  private _onMapPointerUp(e: PointerEvent) {
+    this._activePointers.delete(e.pointerId);
+    if (this._activePointers.size === 1 && this._mapZoom > MAP_MIN_ZOOM) {
+      const [remaining] = Array.from(this._activePointers.values());
+      this._panStartX = remaining.x;
+      this._panStartY = remaining.y;
+      this._panOriginX = this._mapPanX;
+      this._panOriginY = this._mapPanY;
+      return;
+    }
+    if (this._activePointers.size === 0) {
+      this._mapDragging = false;
+    }
+  }
+
+  private _onMapTouchMove(e: TouchEvent) {
+    if (e.touches.length === 2 || this._mapZoom > MAP_MIN_ZOOM) {
+      e.preventDefault();
+    }
+  }
+
+  private _onMapWheel(e: WheelEvent) {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    const box = e.currentTarget as HTMLElement;
+    this._setMapZoom(this._mapZoom - e.deltaY * 0.01, box);
+  }
+
+  private _onMapClick() {
+    if (this._suppressMapClick) {
+      this._suppressMapClick = false;
+      return;
+    }
+    fireMoreInfo(this, this._config.map_entity!);
   }
 
   updated() {
@@ -270,21 +453,9 @@ export class MatteVacuumCard extends LitElement {
     }
   }
 
-  private _syncSecondaryTicker() {
-    const mode = this._config?.secondary_info;
-    const needsTick = mode === "last-changed" || mode === "last-updated";
-    if (needsTick && this.isConnected) {
-      if (this._ticker === null) {
-        this._ticker = window.setInterval(() => this.requestUpdate(), 30000);
-      }
-    } else if (this._ticker !== null) {
-      window.clearInterval(this._ticker);
-      this._ticker = null;
-    }
-  }
-
   static styles = [
     matteTokens,
+    labeledPillSectionStyles,
     css`
       .card {
         height: 100%;
@@ -502,12 +673,22 @@ export class MatteVacuumCard extends LitElement {
         overflow: hidden;
       }
       .map-box {
+        position: relative;
         border-radius: 12px;
         overflow: hidden;
         background: var(--mm-bg-inner);
         border: 1px solid var(--mm-border);
         cursor: pointer;
+        user-select: none;
+        touch-action: pan-x pan-y;
         transition: border-color var(--mm-dur) var(--mm-ease);
+      }
+      .map-box.zoomed {
+        touch-action: none;
+        cursor: grab;
+      }
+      .map-box.zoomed.dragging {
+        cursor: grabbing;
       }
       .map-img {
         display: block;
@@ -515,6 +696,62 @@ export class MatteVacuumCard extends LitElement {
         max-height: 280px;
         object-fit: contain;
         background: var(--mm-bg-inner);
+        transform-origin: center center;
+        transition: transform var(--mm-dur-fast) var(--mm-ease);
+        user-select: none;
+        -webkit-user-drag: none;
+        pointer-events: none;
+      }
+      .map-box.dragging .map-img {
+        transition: none;
+      }
+      .map-zoom-controls {
+        position: absolute;
+        right: 8px;
+        bottom: 8px;
+        z-index: 2;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .map-zoom-btn {
+        appearance: none;
+        font-family: inherit;
+        min-width: 30px;
+        height: 30px;
+        padding: 0;
+        border-radius: 999px;
+        border: 1px solid var(--mm-border);
+        background: color-mix(in srgb, var(--mm-bg) 84%, transparent);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        color: var(--mm-text);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        --mdc-icon-size: 16px;
+        transition:
+          background var(--mm-dur-fast) var(--mm-ease),
+          border-color var(--mm-dur-fast) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease),
+          opacity var(--mm-dur-fast) var(--mm-ease);
+      }
+      .map-zoom-btn.reset {
+        padding: 0 9px;
+        font-size: 11px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .map-zoom-btn:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--mm-bg) 94%, var(--mm-text));
+      }
+      .map-zoom-btn:active:not(:disabled) {
+        transform: scale(0.92);
+      }
+      .map-zoom-btn:disabled {
+        opacity: 0.38;
+        cursor: default;
       }
       .map-empty {
         display: flex;
@@ -525,31 +762,6 @@ export class MatteVacuumCard extends LitElement {
         color: var(--mm-muted);
         font-size: 12.5px;
         --mdc-icon-size: 18px;
-      }
-      .pill-section {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-      .section-label {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        font-size: 11.5px;
-        font-weight: 600;
-        color: var(--mm-muted);
-        white-space: nowrap;
-        min-width: 62px;
-        --mdc-icon-size: 14px;
-      }
-      .pills {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-        flex: 1;
-        min-width: 0;
       }
       .pill {
         appearance: none;
@@ -638,7 +850,7 @@ export class MatteVacuumCard extends LitElement {
       this._mapExpanded = Boolean(config.map_expanded);
     }
     this._selectedRooms = [];
-    this._syncSecondaryTicker();
+    this._ticker.sync(this._config.secondary_info);
     this._syncMapRefreshTimer();
   }
 
@@ -1243,6 +1455,9 @@ export class MatteVacuumCard extends LitElement {
                   @click=${() => {
                     fireHaptic(this, "light");
                     this._mapExpanded = !this._mapExpanded;
+                    if (!this._mapExpanded) {
+                      this._resetMapZoom();
+                    }
                   }}
                 >
                   <ha-icon icon="mdi:map-outline"></ha-icon>
@@ -1260,17 +1475,23 @@ export class MatteVacuumCard extends LitElement {
               >
                 <div class="map-collapse-inner">
                   <div
-                    class="map-box"
+                    class="map-box ${this._mapZoom > MAP_MIN_ZOOM ? "zoomed" : ""} ${this._mapDragging ? "dragging" : ""}"
                     role="button"
                     tabindex=${this._mapExpanded ? "0" : "-1"}
                     aria-label=${`${name} map. Open details`}
+                    @pointerdown=${this._onMapPointerDown}
+                    @pointermove=${this._onMapPointerMove}
+                    @pointerup=${this._onMapPointerUp}
+                    @pointercancel=${this._onMapPointerUp}
+                    @touchmove=${this._onMapTouchMove}
+                    @wheel=${this._onMapWheel}
                     @keydown=${(e: KeyboardEvent) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
                         fireMoreInfo(this, this._config.map_entity!);
                       }
                     }}
-                    @click=${() => fireMoreInfo(this, this._config.map_entity!)}
+                    @click=${() => this._onMapClick()}
                   >
                     ${mapUrl
                       ? html`
@@ -1278,7 +1499,50 @@ export class MatteVacuumCard extends LitElement {
                             class="map-img"
                             src=${mapUrl}
                             alt=${`${name} map`}
+                            draggable="false"
+                            style=${`transform:translate3d(${this._mapPanX.toFixed(1)}px, ${this._mapPanY.toFixed(1)}px, 0) scale(${this._mapZoom})`}
                           />
+                          <div
+                            class="map-zoom-controls"
+                            @pointerdown=${(e: Event) => e.stopPropagation()}
+                            @touchstart=${(e: Event) => e.stopPropagation()}
+                            @click=${(e: Event) => e.stopPropagation()}
+                            @keydown=${(e: Event) => e.stopPropagation()}
+                          >
+                            ${this._mapZoom > MAP_MIN_ZOOM
+                              ? html`
+                                  <button
+                                    type="button"
+                                    class="map-zoom-btn reset"
+                                    aria-label="Reset map zoom"
+                                    @click=${() => {
+                                      fireHaptic(this, "selection");
+                                      this._resetMapZoom();
+                                    }}
+                                  >
+                                    ${Number(this._mapZoom.toFixed(1))}×
+                                  </button>
+                                `
+                              : nothing}
+                            <button
+                              type="button"
+                              class="map-zoom-btn"
+                              aria-label="Zoom out map"
+                              ?disabled=${this._mapZoom <= MAP_MIN_ZOOM}
+                              @click=${(e: Event) => this._zoomMapBy(-MAP_ZOOM_STEP, e)}
+                            >
+                              <ha-icon .icon=${"mdi:minus"}></ha-icon>
+                            </button>
+                            <button
+                              type="button"
+                              class="map-zoom-btn"
+                              aria-label="Zoom in map"
+                              ?disabled=${this._mapZoom >= MAP_MAX_ZOOM}
+                              @click=${(e: Event) => this._zoomMapBy(MAP_ZOOM_STEP, e)}
+                            >
+                              <ha-icon .icon=${"mdi:plus"}></ha-icon>
+                            </button>
+                          </div>
                         `
                       : html`
                           <div class="map-empty">
@@ -1313,12 +1577,12 @@ export class MatteVacuumCard extends LitElement {
 
         ${showOptions && rooms.length > 0
           ? html`
-              <div class="pill-section" role="group" aria-label="Clean rooms">
-                <span class="section-label">
+              <div class="pill-section mm-pill-section" role="group" aria-label="Clean rooms">
+                <span class="section-label mm-pill-label">
                   <ha-icon icon="mdi:floor-plan"></ha-icon>
                   <span>Rooms</span>
                 </span>
-                <div class="pills">
+                <div class="pills mm-pill-list">
                   ${rooms.map((room) => {
                     const selected = this._selectedRooms.includes(room.id);
                     return html`
@@ -1360,12 +1624,12 @@ export class MatteVacuumCard extends LitElement {
 
         ${showOptions && dockEntities.length > 0
           ? html`
-              <div class="pill-section" role="group" aria-label="Dock actions">
-                <span class="section-label">
+              <div class="pill-section mm-pill-section" role="group" aria-label="Dock actions">
+                <span class="section-label mm-pill-label">
                   <ha-icon icon="mdi:home-cog-outline"></ha-icon>
                   <span>Dock</span>
                 </span>
-                <div class="pills">
+                <div class="pills mm-pill-list">
                   ${dockEntities.map((e) => {
                     const active = e.state === "on";
                     const itemUnavail = isUnavailable || e.state === "unavailable";
@@ -1395,12 +1659,12 @@ export class MatteVacuumCard extends LitElement {
 
         ${showOptions && fanOptions.length > 0
           ? html`
-              <div class="pill-section" role="group" aria-label="Suction speed">
-                <span class="section-label">
+              <div class="pill-section mm-pill-section" role="group" aria-label="Suction speed">
+                <span class="section-label mm-pill-label">
                   <ha-icon icon="mdi:fan"></ha-icon>
                   <span>Suction</span>
                 </span>
-                <div class="pills">
+                <div class="pills mm-pill-list">
                   ${fanOptions.map((opt) => {
                     const active = currentFan === opt;
                     return html`
@@ -1441,12 +1705,12 @@ export class MatteVacuumCard extends LitElement {
 
         ${showOptions && mopOptions.length > 0
           ? html`
-              <div class="pill-section" role="group" aria-label="Mop intensity">
-                <span class="section-label">
+              <div class="pill-section mm-pill-section" role="group" aria-label="Mop intensity">
+                <span class="section-label mm-pill-label">
                   <ha-icon icon="mdi:water-outline"></ha-icon>
                   <span>Mop</span>
                 </span>
-                <div class="pills">
+                <div class="pills mm-pill-list">
                   ${mopOptions.map((opt) => {
                     const active = currentMop === opt;
                     return html`
@@ -1479,12 +1743,12 @@ export class MatteVacuumCard extends LitElement {
 
         ${showOptions && shortcutEntities.length > 0
           ? html`
-              <div class="pill-section" role="group" aria-label="Shortcuts">
-                <span class="section-label">
+              <div class="pill-section mm-pill-section" role="group" aria-label="Shortcuts">
+                <span class="section-label mm-pill-label">
                   <ha-icon icon="mdi:lightning-bolt-outline"></ha-icon>
                   <span>Shortcuts</span>
                 </span>
-                <div class="pills">
+                <div class="pills mm-pill-list">
                   ${shortcutEntities.map((e) => {
                     const active = e.state === "on";
                     const itemUnavail = isUnavailable || e.state === "unavailable";
@@ -1517,6 +1781,4 @@ export class MatteVacuumCard extends LitElement {
   }
 }
 
-if (!customElements.get("matte-vacuum-card")) {
-  customElements.define("matte-vacuum-card", MatteVacuumCard);
-}
+defineCustomElement("matte-vacuum-card", MatteVacuumCard);

@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing, PropertyValues } from 'lit';
 import { matteTokens } from '../styles/tokens';
+import { labeledPillSectionStyles, powerButtonStyles } from '../styles/shared';
 import {
   accentTextColor,
   ACCENTS,
@@ -22,9 +23,11 @@ import {
 } from '../utils/actions';
 import {
   OptimisticToggleController,
+  RelativeTimeTicker,
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
+import { defineCustomElement, isEntityUnavailable } from '../utils/entities';
 import {
   ACCENT_OPTIONS,
   expandableSection,
@@ -89,13 +92,12 @@ export class MatteMediaPlayerCard extends LitElement {
   private _isDragging = false;
   private _lastEntityRef: unknown = null;
   private _clearDraftTimer: number | null = null;
-  private _ticker: number | null = null;
+  private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
   private _optimistic = new OptimisticToggleController(this);
 
   private _isEntityUnavailable(): boolean {
-    const state = this.hass?.states?.[this._config?.entity ?? '']?.state;
-    return state === 'unavailable' || state === 'unknown';
+    return isEntityUnavailable(this.hass?.states?.[this._config?.entity ?? '']);
   }
 
   private _gestures = new ActionGestureController({
@@ -149,6 +151,8 @@ export class MatteMediaPlayerCard extends LitElement {
 
   static styles = [
     matteTokens,
+    powerButtonStyles,
+    labeledPillSectionStyles,
     css`
       .card {
         height: 100%;
@@ -237,39 +241,8 @@ export class MatteMediaPlayerCard extends LitElement {
         transition: color var(--mm-dur) var(--mm-ease);
       }
       .power-btn {
-        appearance: none;
-        font-family: inherit;
-        width: 36px;
-        height: 36px;
-        border-radius: 50%;
-        padding: 0;
+        --mm-power-btn-size: 36px;
         display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        background: var(--mm-bg-inner);
-        border: 1px solid var(--mm-border);
-        color: var(--mm-icon-color);
-        --mdc-icon-size: 18px;
-        cursor: pointer;
-        user-select: none;
-        transition:
-          background var(--mm-dur-glow) var(--mm-ease),
-          border-color var(--mm-dur) var(--mm-ease),
-          color var(--mm-dur) var(--mm-ease),
-          box-shadow var(--mm-dur-glow) var(--mm-ease),
-          transform var(--mm-dur-fast) var(--mm-ease),
-          opacity var(--mm-dur) var(--mm-ease);
-      }
-      .power-btn:not(:disabled):hover {
-        color: var(--mm-text);
-      }
-      .power-btn:not(:disabled):active {
-        transform: scale(0.92);
-      }
-      .power-btn:disabled {
-        opacity: 0.4;
-        cursor: default;
       }
       .controls-row {
         display: grid;
@@ -468,30 +441,6 @@ export class MatteMediaPlayerCard extends LitElement {
         transform: scale(0.5);
         box-shadow: none;
       }
-      .sources-row {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-      .sources-label {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        font-size: 11.5px;
-        font-weight: 600;
-        color: var(--mm-muted);
-        white-space: nowrap;
-        --mdc-icon-size: 14px;
-      }
-      .source-pills {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-        flex: 1;
-        min-width: 0;
-      }
       .source-pill {
         appearance: none;
         font-family: inherit;
@@ -524,7 +473,7 @@ export class MatteMediaPlayerCard extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this._syncSecondaryTicker();
+    this._ticker.sync(this._config?.secondary_info);
   }
 
   disconnectedCallback() {
@@ -532,26 +481,10 @@ export class MatteMediaPlayerCard extends LitElement {
     this._gestures.clear();
     this._feedback.clear();
     this._optimistic.clear();
-    if (this._ticker !== null) {
-      window.clearInterval(this._ticker);
-      this._ticker = null;
-    }
+    this._ticker.clear();
     if (this._clearDraftTimer !== null) {
       window.clearTimeout(this._clearDraftTimer);
       this._clearDraftTimer = null;
-    }
-  }
-
-  private _syncSecondaryTicker() {
-    const mode = this._config?.secondary_info;
-    const needsTick = mode === 'last-changed' || mode === 'last-updated';
-    if (needsTick && this.isConnected) {
-      if (this._ticker === null) {
-        this._ticker = window.setInterval(() => this.requestUpdate(), 30000);
-      }
-    } else if (this._ticker !== null) {
-      window.clearInterval(this._ticker);
-      this._ticker = null;
     }
   }
 
@@ -582,7 +515,7 @@ export class MatteMediaPlayerCard extends LitElement {
       show_sound_modes: config.show_sound_modes ?? true,
       show_shuffle_repeat: config.show_shuffle_repeat ?? true,
     };
-    this._syncSecondaryTicker();
+    this._ticker.sync(this._config.secondary_info);
   }
 
   getGridOptions() {
@@ -668,11 +601,15 @@ export class MatteMediaPlayerCard extends LitElement {
     const entity = this.hass?.states[this._config.entity];
     const rawIsOff = !entity || entity.state === 'off' || entity.state === 'standby';
     const currentIsOn = this._optimistic.value ?? !rawIsOff;
-    fireHaptic(this, 'light');
-    this._optimistic.run(!currentIsOn, entity, this._feedback, () =>
-      this.hass.callService('media_player', 'toggle', {
-        entity_id: this._config.entity,
-      }),
+    this._optimistic.callService(
+      !currentIsOn,
+      entity,
+      this._feedback,
+      this.hass,
+      'media_player',
+      'toggle',
+      { entity_id: this._config.entity },
+      'light',
     );
   }
 
@@ -1098,12 +1035,12 @@ export class MatteMediaPlayerCard extends LitElement {
           : ''}
         ${showSources && isOn && canSelectSource && sourceList.length > 0
           ? html`
-              <div class="sources-row">
-                <span class="sources-label">
+              <div class="sources-row mm-pill-section">
+                <span class="sources-label mm-pill-label">
                   <ha-icon icon="mdi:import"></ha-icon>
                   Source
                 </span>
-                <div class="source-pills">
+                <div class="source-pills mm-pill-list">
                   ${sourceList.map((source) => {
                     const selected = source === currentSource;
                     const pillStyle = selected
@@ -1132,12 +1069,12 @@ export class MatteMediaPlayerCard extends LitElement {
           : ''}
         ${showSoundModes && isOn && canSelectSoundMode && soundModeList.length > 0
           ? html`
-              <div class="sources-row" role="group" aria-label="Sound mode">
-                <span class="sources-label">
+              <div class="sources-row mm-pill-section" role="group" aria-label="Sound mode">
+                <span class="sources-label mm-pill-label">
                   <ha-icon .icon=${'mdi:equalizer'}></ha-icon>
                   Sound
                 </span>
-                <div class="source-pills">
+                <div class="source-pills mm-pill-list">
                   ${soundModeList.map((mode) => {
                     const selected = mode === currentSoundMode;
                     return html`
@@ -1166,6 +1103,4 @@ export class MatteMediaPlayerCard extends LitElement {
   }
 }
 
-if (!customElements.get('matte-media-player-card')) {
-  customElements.define('matte-media-player-card', MatteMediaPlayerCard);
-}
+defineCustomElement('matte-media-player-card', MatteMediaPlayerCard);

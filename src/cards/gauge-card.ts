@@ -14,7 +14,12 @@ import {
   hasAction,
 } from '../utils/actions';
 import { resolveSensorSeverity, ThresholdStop } from '../utils/thresholds';
-import { renderMissingEntity, ServiceFeedbackController } from '../utils/feedback';
+import {
+  RelativeTimeTicker,
+  renderMissingEntity,
+  ServiceFeedbackController,
+} from '../utils/feedback';
+import { defineCustomElement } from '../utils/entities';
 import {
   ACCENT_OPTIONS,
   expandableSection,
@@ -72,7 +77,7 @@ export class MatteGaugeCard extends LitElement {
   declare hass: HomeAssistant;
   declare private _config: MatteGaugeCardConfig;
 
-  private _ticker: number | null = null;
+  private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
 
   private _isEntityUnavailable(): boolean {
@@ -125,30 +130,14 @@ export class MatteGaugeCard extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this._syncSecondaryTicker();
+    this._ticker.sync(this._config?.secondary_info);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gestures.clear();
     this._feedback.clear();
-    if (this._ticker !== null) {
-      window.clearInterval(this._ticker);
-      this._ticker = null;
-    }
-  }
-
-  private _syncSecondaryTicker() {
-    const mode = this._config?.secondary_info;
-    const needsTick = mode === 'last-changed' || mode === 'last-updated';
-    if (needsTick && this.isConnected) {
-      if (this._ticker === null) {
-        this._ticker = window.setInterval(() => this.requestUpdate(), 30000);
-      }
-    } else if (this._ticker !== null) {
-      window.clearInterval(this._ticker);
-      this._ticker = null;
-    }
+    this._ticker.clear();
   }
 
   static styles = [
@@ -358,7 +347,7 @@ export class MatteGaugeCard extends LitElement {
       accent: 'cyan',
       ...config,
     };
-    this._syncSecondaryTicker();
+    this._ticker.sync(this._config.secondary_info);
   }
 
   getGridOptions() {
@@ -640,6 +629,4 @@ export class MatteGaugeCard extends LitElement {
   }
 }
 
-if (!customElements.get('matte-gauge-card')) {
-  customElements.define('matte-gauge-card', MatteGaugeCard);
-}
+defineCustomElement('matte-gauge-card', MatteGaugeCard);

@@ -17,9 +17,11 @@ import {
 } from "../utils/actions";
 import { resolveSensorSeverity, ThresholdStop } from "../utils/thresholds";
 import {
+  RelativeTimeTicker,
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
+import { defineCustomElement } from "../utils/entities";
 import {
   ACCENT_OPTIONS,
   expandableSection,
@@ -60,7 +62,7 @@ export class MatteApplianceCard extends LitElement {
   declare hass: HomeAssistant;
   declare private _config: MatteApplianceCardConfig;
 
-  private _ticker: number | null = null;
+  private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
 
   private _isEntityUnavailable(): boolean {
@@ -116,30 +118,14 @@ export class MatteApplianceCard extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this._syncSecondaryTicker();
+    this._ticker.sync(this._config?.secondary_info);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._gestures.clear();
     this._feedback.clear();
-    if (this._ticker !== null) {
-      window.clearInterval(this._ticker);
-      this._ticker = null;
-    }
-  }
-
-  private _syncSecondaryTicker() {
-    const mode = this._config?.secondary_info;
-    const needsTick = mode === "last-changed" || mode === "last-updated";
-    if (needsTick && this.isConnected) {
-      if (this._ticker === null) {
-        this._ticker = window.setInterval(() => this.requestUpdate(), 30000);
-      }
-    } else if (this._ticker !== null) {
-      window.clearInterval(this._ticker);
-      this._ticker = null;
-    }
+    this._ticker.clear();
   }
 
   static styles = [
@@ -283,7 +269,7 @@ export class MatteApplianceCard extends LitElement {
   setConfig(config: MatteApplianceCardConfig) {
     if (!config.progress_entity) throw new Error("Progress entity is required");
     this._config = { accent: "blue", auto_color: false, ...config };
-    this._syncSecondaryTicker();
+    this._ticker.sync(this._config.secondary_info);
   }
 
   getGridOptions() {
@@ -570,6 +556,4 @@ export class MatteApplianceCard extends LitElement {
   }
 }
 
-if (!customElements.get("matte-appliance-card")) {
-  customElements.define("matte-appliance-card", MatteApplianceCard);
-}
+defineCustomElement("matte-appliance-card", MatteApplianceCard);

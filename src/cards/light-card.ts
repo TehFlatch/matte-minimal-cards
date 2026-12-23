@@ -1,5 +1,6 @@
 import { LitElement, html, css, PropertyValues, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
+import { labeledPillSectionStyles, powerButtonStyles } from '../styles/shared';
 import {
   accentTextColor,
   ACCENTS,
@@ -23,11 +24,14 @@ import {
 } from '../utils/actions';
 import {
   OptimisticToggleController,
+  RelativeTimeTicker,
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
+import { defineCustomElement } from '../utils/entities';
 import {
   ACCENT_OPTIONS,
+  emitConfigChanged,
   expandableSection,
   gridRow,
   interactionsSection,
@@ -206,7 +210,7 @@ export class MatteLightCard extends LitElement {
   private _clearRgbDraftTimer: number | null = null;
   private _clearKelvinDraftTimer: number | null = null;
   private _clearSceneTimer: number | null = null;
-  private _relativeTimer: number | null = null;
+  private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
   private _optimistic = new OptimisticToggleController(this);
 
@@ -273,6 +277,8 @@ export class MatteLightCard extends LitElement {
 
   static styles = [
     matteTokens,
+    powerButtonStyles,
+    labeledPillSectionStyles,
     css`
       .card {
         height: 100%;
@@ -374,41 +380,6 @@ export class MatteLightCard extends LitElement {
         transition:
           color var(--mm-dur) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
-      }
-      .power-btn {
-        appearance: none;
-        font-family: inherit;
-        width: 34px;
-        height: 34px;
-        border-radius: 50%;
-        padding: 0;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        background: var(--mm-bg-inner);
-        border: 1px solid var(--mm-border);
-        color: var(--mm-icon-color);
-        --mdc-icon-size: 18px;
-        cursor: pointer;
-        user-select: none;
-        transition:
-          background var(--mm-dur-glow) var(--mm-ease),
-          border-color var(--mm-dur) var(--mm-ease),
-          color var(--mm-dur) var(--mm-ease),
-          box-shadow var(--mm-dur-glow) var(--mm-ease),
-          transform var(--mm-dur-fast) var(--mm-ease),
-          opacity var(--mm-dur) var(--mm-ease);
-      }
-      .power-btn:not(:disabled):hover {
-        color: var(--mm-text);
-      }
-      .power-btn:not(:disabled):active {
-        transform: scale(0.92);
-      }
-      .power-btn:disabled {
-        opacity: 0.4;
-        cursor: default;
       }
       .slider-wrap {
         position: relative;
@@ -631,33 +602,6 @@ export class MatteLightCard extends LitElement {
         gap: 6px;
         flex-wrap: wrap;
       }
-      .presets-row,
-      .effects-row {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-      .presets-label,
-      .effects-label {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        font-size: 11.5px;
-        font-weight: 600;
-        color: var(--mm-muted);
-        white-space: nowrap;
-        --mdc-icon-size: 14px;
-      }
-      .presets-pills,
-      .effects-pills {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-        flex: 1;
-        min-width: 0;
-      }
       .preset-pill {
         display: inline-flex;
         align-items: center;
@@ -712,7 +656,7 @@ export class MatteLightCard extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this._syncRelativeTimer();
+    this._ticker.sync(this._config?.secondary_info);
   }
 
   disconnectedCallback() {
@@ -736,23 +680,7 @@ export class MatteLightCard extends LitElement {
       window.clearTimeout(this._clearSceneTimer);
       this._clearSceneTimer = null;
     }
-    if (this._relativeTimer !== null) {
-      window.clearInterval(this._relativeTimer);
-      this._relativeTimer = null;
-    }
-  }
-
-  private _syncRelativeTimer() {
-    const mode = this._config?.secondary_info;
-    const needsTicker = mode === 'last-changed' || mode === 'last-updated';
-    if (needsTicker && this.isConnected) {
-      if (this._relativeTimer === null) {
-        this._relativeTimer = window.setInterval(() => this.requestUpdate(), 30_000);
-      }
-    } else if (this._relativeTimer !== null) {
-      window.clearInterval(this._relativeTimer);
-      this._relativeTimer = null;
-    }
+    this._ticker.clear();
   }
 
   protected willUpdate(changedProps: PropertyValues) {
@@ -786,7 +714,7 @@ export class MatteLightCard extends LitElement {
       secondary_info: config.secondary_info || 'state',
       accent: config.accent || 'amber',
     };
-    this._syncRelativeTimer();
+    this._ticker.sync(this._config.secondary_info);
   }
 
   getGridOptions() {
@@ -820,12 +748,16 @@ export class MatteLightCard extends LitElement {
   }
 
   private _togglePower(currentlyOn: boolean) {
-    fireHaptic(this, 'light');
     const entity = this.hass?.states[this._config.entity];
-    this._optimistic.run(!currentlyOn, entity, this._feedback, () =>
-      this.hass.callService('light', 'toggle', {
-        entity_id: this._config.entity,
-      }),
+    this._optimistic.callService(
+      !currentlyOn,
+      entity,
+      this._feedback,
+      this.hass,
+      'light',
+      'toggle',
+      { entity_id: this._config.entity },
+      'light',
     );
   }
 
@@ -989,12 +921,12 @@ export class MatteLightCard extends LitElement {
   }
 
   private _setEffect(effect: string) {
-    fireHaptic(this, 'selection');
-    this._feedback.run(() =>
-      this.hass.callService('light', 'turn_on', {
-        entity_id: this._config.entity,
-        effect,
-      }),
+    this._feedback.callService(
+      this.hass,
+      'light',
+      'turn_on',
+      { entity_id: this._config.entity, effect },
+      'selection',
     );
   }
 
@@ -1018,12 +950,12 @@ export class MatteLightCard extends LitElement {
 
   private _setRgbColor(rgb: [number, number, number]) {
     this._draftRgb = null;
-    fireHaptic(this, 'selection');
-    this._feedback.run(() =>
-      this.hass.callService('light', 'turn_on', {
-        entity_id: this._config.entity,
-        rgb_color: rgb,
-      }),
+    this._feedback.callService(
+      this.hass,
+      'light',
+      'turn_on',
+      { entity_id: this._config.entity, rgb_color: rgb },
+      'selection',
     );
   }
 
@@ -1446,12 +1378,12 @@ export class MatteLightCard extends LitElement {
           : ''}
         ${showPresets
           ? html`
-              <div class="presets-row" role="group" aria-label="Presets and scenes">
-                <span class="presets-label">
+              <div class="presets-row mm-pill-section" role="group" aria-label="Presets and scenes">
+                <span class="presets-label mm-pill-label">
                   <ha-icon .icon=${'mdi:palette-outline'}></ha-icon>
                   <span>Presets</span>
                 </span>
-                <div class="presets-pills">
+                <div class="presets-pills mm-pill-list">
                   ${pinnedScenes.map((opt) => {
                     const active = isOn && currentSceneOption === opt;
                     return html`
@@ -1569,12 +1501,12 @@ export class MatteLightCard extends LitElement {
           : nothing}
         ${showEffects
           ? html`
-              <div class="effects-row" role="group" aria-label="Light effects">
-                <span class="effects-label">
+              <div class="effects-row mm-pill-section" role="group" aria-label="Light effects">
+                <span class="effects-label mm-pill-label">
                   <ha-icon icon="mdi:auto-fix"></ha-icon>
                   <span>Effect</span>
                 </span>
-                <div class="effects-pills">
+                <div class="effects-pills mm-pill-list">
                   ${effectList.map((eff) => {
                     const active = isOn && currentEffect === eff;
                     return html`
@@ -1960,13 +1892,7 @@ export class MatteLightCardEditor extends LitElement {
 
   private _emitConfig(next: MatteLightCardConfig) {
     this._config = next;
-    this.dispatchEvent(
-      new CustomEvent('config-changed', {
-        detail: { config: next },
-        bubbles: true,
-        composed: true,
-      }),
-    );
+    emitConfigChanged(this, next);
   }
 
   private _getSavedPresets(): MatteLightPresetConfig[] {
@@ -2423,10 +2349,5 @@ export class MatteLightCardEditor extends LitElement {
   }
 }
 
-if (!customElements.get('matte-light-card-editor')) {
-  customElements.define('matte-light-card-editor', MatteLightCardEditor);
-}
-
-if (!customElements.get('matte-light-card')) {
-  customElements.define('matte-light-card', MatteLightCard);
-}
+defineCustomElement('matte-light-card-editor', MatteLightCardEditor);
+defineCustomElement('matte-light-card', MatteLightCard);

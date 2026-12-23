@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import '../../../src/cards/room-card';
+import { ACCENTS } from '../../../src/types';
 import { createMockHass } from '../../helpers/mock-hass';
 import { mountCard } from '../../setup';
 
@@ -216,6 +217,58 @@ describe('matte-room-card', () => {
     expect(el.shadowRoot!.querySelector('.name')?.textContent).toBe('Chef Kitchen');
     expect((el.shadowRoot!.querySelector('.icon-circle ha-icon') as any)?.icon).toBe(
       'mdi:chef-hat',
+    );
+  });
+
+  it('reflects climate hvac_action and fan_only/dry modes in status pill', async () => {
+    const mountClimate = (state: string, attrs: Record<string, any> = {}) =>
+      mountCard(
+        'matte-room-card',
+        {
+          type: 'custom:matte-room-card',
+          name: 'Bedroom',
+          status_entity: 'climate.ac',
+        },
+        createMockHass({
+          states: {
+            'climate.ac': {
+              entity_id: 'climate.ac',
+              state,
+              attributes: { friendly_name: 'Air Conditioner', ...attrs },
+            },
+          },
+        }),
+      );
+
+    // state: 'heat' + hvac_action: 'fan' -> Fan with cyan accent
+    const fanAction = await mountClimate('heat', { hvac_action: 'fan' });
+    const fanBadge = fanAction.shadowRoot!.querySelector('.badge') as HTMLElement;
+    expect(fanBadge?.textContent?.trim()).toBe('Air Conditioner: Fan');
+    expect(fanBadge?.classList.contains('muted')).toBe(false);
+    expect(fanBadge?.getAttribute('style')).toContain(ACCENTS.cyan.hex);
+
+    // state: 'fan_only' even with stale hvac_action: 'heating' -> Fan
+    const fanOnly = await mountClimate('fan_only', { hvac_action: 'heating' });
+    expect(fanOnly.shadowRoot!.querySelector('.badge')?.textContent?.trim()).toBe(
+      'Air Conditioner: Fan',
+    );
+
+    // state: 'heat' + hvac_action: 'idle' -> Idle in muted style
+    const idleAction = await mountClimate('heat', { hvac_action: 'idle' });
+    const idleBadge = idleAction.shadowRoot!.querySelector('.badge') as HTMLElement;
+    expect(idleBadge?.textContent?.trim()).toBe('Air Conditioner: Idle');
+    expect(idleBadge?.classList.contains('muted')).toBe(true);
+
+    // state: 'heat' with no hvac_action -> Heating
+    const heatNoAction = await mountClimate('heat');
+    expect(heatNoAction.shadowRoot!.querySelector('.badge')?.textContent?.trim()).toBe(
+      'Air Conditioner: Heating',
+    );
+
+    // state: 'auto' + hvac_action: 'cooling' -> Cooling
+    const autoCool = await mountClimate('auto', { hvac_action: 'cooling' });
+    expect(autoCool.shadowRoot!.querySelector('.badge')?.textContent?.trim()).toBe(
+      'Air Conditioner: Cooling',
     );
   });
 

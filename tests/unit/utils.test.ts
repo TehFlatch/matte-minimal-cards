@@ -1,0 +1,181 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  capitalizeState,
+  defineCustomElement,
+  isEntityUnavailable,
+  isNumericState,
+} from '../../src/utils/entities';
+import {
+  downsamplePoints,
+  fetchEntityHistory,
+  SparklineController,
+} from '../../src/utils/history';
+import {
+  OptimisticToggleController,
+  RelativeTimeTicker,
+  ServiceFeedbackController,
+} from '../../src/utils/feedback';
+import { emitConfigChanged } from '../../src/utils/editor';
+import { createMockHass } from '../helpers/mock-hass';
+
+function makeHost(isConnected = true) {
+  return {
+    isConnected,
+    requestUpdate: vi.fn(),
+    dispatchEvent: vi.fn(),
+  } as any;
+}
+
+describe('shared entities utils', () => {
+  it('checks entity availability and numeric states accurately', () => {
+    expect(isEntityUnavailable(undefined)).toBe(true);
+    expect(isEntityUnavailable({ entity_id: 'a.b', state: 'unavailable', attributes: {} })).toBe(true);
+    expect(isEntityUnavailable({ entity_id: 'a.b', state: 'unknown', attributes: {} })).toBe(true);
+    expect(isEntityUnavailable({ entity_id: 'a.b', state: '21.5', attributes: {} })).toBe(false);
+
+    expect(isNumericState(undefined)).toBe(false);
+    expect(isNumericState({ entity_id: 'a.b', state: '', attributes: {} })).toBe(false);
+    expect(isNumericState({ entity_id: 'a.b', state: 'unavailable', attributes: {} })).toBe(false);
+    expect(isNumericState({ entity_id: 'a.b', state: 'heat', attributes: {} })).toBe(false);
+    expect(isNumericState({ entity_id: 'a.b', state: '22.4', attributes: {} })).toBe(true);
+  });
+
+  it('capitalizes snake_case state labels', () => {
+    expect(capitalizeState('fan_only')).toBe('Fan only');
+    expect(capitalizeState('heating')).toBe('Heating');
+  });
+
+  it('safely registers custom elements only once', () => {
+    const tag = 'matte-test-unique-el';
+    class DummyEl extends HTMLElement {}
+    defineCustomElement(tag, DummyEl);
+    expect(customElements.get(tag)).toBe(DummyEl);
+    expect(() => defineCustomElement(tag, DummyEl)).not.toThrow();
+  });
+});
+
+describe('shared history utils', () => {
+  it('downsamples point arrays to maxPoints while keeping short arrays intact', () => {
+    const short = [1, 2, 3];
+    expect(downsamplePoints(short, 24)).toEqual([1, 2, 3]);
+
+    const long = Array.from({ length: 100 }, (_, i) => i);
+    const sampled = downsamplePoints(long, 10);
+    expect(sampled).toHaveLength(10);
+    expect(sampled[0]).toBe(0);
+    expect(sampled[sampled.length - 1]).toBe(99);
+  });
+
+  it('calls history/history_during_period via fetchEntityHistory', async () => {
+    const hass = createMockHass();
+    const start = new Date('2026-01-01T00:00:00Z');
+    const end = new Date('2026-01-01T12:00:00Z');
+    await fetchEntityHistory(hass, ['sensor.temp'], start, end);
+    expect(hass.wsCalls[0]).toEqual({
+      type: 'history/history_during_period',
+      start_time: start.toISOString(),
+      end_time: end.toISOString(),
+      entity_ids: ['sensor.temp'],
+      minimal_response: true,
+      no_attributes: true,
+      significant_changes_only: false,
+    });
+  });
+
+  it('SparklineController fetches, caches, respects requireNumeric, and resets cleanly', async () => {
+    const host = makeHost();
+    const ctrl = new SparklineController(host);
+    const hass = createMockHass({
+      states: {
+        'sensor.temp': { entity_id: 'sensor.temp', state: '20.5', attributes: {} },
+        'sensor.text': { entity_id: 'sensor.text', state: 'ok', attributes: {} },
+      },
+      wsOverrides: {
+        historySeries: {
+          'sensor.temp': [{ s: '20' }, { s: '21' }, { s: '22' }],
+        },
+      },
+    });
+
+    await ctrl.maybeFetch(hass, 'sensor.text', 12, { requireNumeric: true });
+    expect(hass.wsCalls).toHaveLength(0);
+
+    await ctrl.maybeFetch(hass, 'sensor.temp', 12, { requireNumeric: true });
+    expect(ctrl.points).toEqual([20, 21, 22]);
+    expect(ctrl.loading).toBe(false);
+    expect(hass.wsCalls).toHaveLength(1);
+
+    // Cached within TTL
+    await ctrl.maybeFetch(hass, 'sensor.temp', 12, { requireNumeric: true });
+    expect(hass.wsCalls).toHaveLength(1);
+
+    ctrl.reset();
+    expect(ctrl.points).toEqual([]);
+    await ctrl.maybeFetch(hass, 'sensor.temp', 12, { requireNumeric: true });
+    expect(hass.wsCalls).toHaveLength(2);
+  });
+});
+
+describe('shared feedback & editor helpers', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('RelativeTimeTicker ticks only while connected and mode requires relative time', () => {
+    vi.useFakeTimers();
+    const host = makeHost(true);
+    const ticker = new RelativeTimeTicker(host, 1000);
+
+    ticker.sync('state');
+    vi.advanceTimersByTime(3000);
+    expect(host.requestUpdate).not.toHaveBeenCalled();
+
+    ticker.sync('last-changed');
+    vi.advanceTimersByTime(2500);
+    expect(host.requestUpdate).toHaveBeenCalledTimes(2);
+
+    ticker.clear();
+    vi.advanceTimersByTime(3000);
+    expect(host.requestUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it('ServiceFeedbackController.callService & OptimisticToggleController.callService fire haptic and call hass', () => {
+    const host = makeHost();
+    const feedback = new ServiceFeedbackController(host);
+    const optimistic = new OptimisticToggleController(host);
+    const hass = createMockHass();
+    const entity = { entity_id: 'light.test', state: 'off', attributes: {} };
+
+    feedback.callService(hass, 'climate', 'set_hvac_mode', { entity_id: 'climate.ac', hvac_mode: 'cool' }, 'selection');
+    expect(hass.serviceCalls[0]).toEqual({
+      domain: 'climate',
+      service: 'set_hvac_mode',
+      data: { entity_id: 'climate.ac', hvac_mode: 'cool' },
+      target: undefined,
+    });
+    expect(host.dispatchEvent).toHaveBeenCalledTimes(1);
+
+    optimistic.callService(true, entity, feedback, hass, 'light', 'toggle', { entity_id: 'light.test' }, 'light');
+    expect(optimistic.value).toBe(true);
+    expect(hass.serviceCalls[1]).toEqual({
+      domain: 'light',
+      service: 'toggle',
+      data: { entity_id: 'light.test' },
+      target: undefined,
+    });
+    optimistic.clear();
+    feedback.clear();
+  });
+
+  it('emitConfigChanged dispatches bubbling composed config-changed event', () => {
+    const el = document.createElement('div');
+    const listener = vi.fn();
+    el.addEventListener('config-changed', listener);
+    emitConfigChanged(el, { type: 'custom:matte-room-card', name: 'Test' });
+    expect(listener).toHaveBeenCalledTimes(1);
+    const ev = listener.mock.calls[0][0] as CustomEvent;
+    expect(ev.bubbles).toBe(true);
+    expect(ev.composed).toBe(true);
+    expect(ev.detail).toEqual({ config: { type: 'custom:matte-room-card', name: 'Test' } });
+  });
+});

@@ -1,4 +1,5 @@
 import { LitElement, html } from 'lit';
+import type { HapticType, HomeAssistant, SecondaryInfoMode } from '../types';
 import { fireHaptic } from './actions';
 
 export interface ConfirmPrompt {
@@ -107,6 +108,17 @@ export class ServiceFeedbackController {
     } catch {
       this.triggerError();
     }
+  }
+
+  callService(
+    hass: HomeAssistant,
+    domain: string,
+    service: string,
+    data?: Record<string, any>,
+    haptic?: HapticType,
+  ) {
+    if (haptic) fireHaptic(this._host, haptic);
+    this.run(() => hass.callService(domain, service, data));
   }
 
   triggerError() {
@@ -243,6 +255,59 @@ export class OptimisticToggleController {
     } catch {
       this.rollback();
       feedback.triggerError();
+    }
+  }
+
+  callService(
+    nextValue: boolean,
+    entityRef: unknown,
+    feedback: ServiceFeedbackController,
+    hass: HomeAssistant,
+    domain: string,
+    service: string,
+    data?: Record<string, any>,
+    haptic?: HapticType,
+  ) {
+    if (haptic) fireHaptic(this._host, haptic);
+    this.run(nextValue, entityRef, feedback, () =>
+      hass.callService(domain, service, data),
+    );
+  }
+}
+
+/**
+ * Shared 30s ticker for keeping relative secondary_info labels
+ * (`last-changed` / `last-updated`) fresh while connected.
+ */
+export class RelativeTimeTicker {
+  private _timer: number | null = null;
+
+  constructor(
+    private _host: LitElement,
+    private _intervalMs = 30_000,
+  ) {}
+
+  sync(modeOrActive: SecondaryInfoMode | boolean | undefined): void {
+    const needsTicker =
+      modeOrActive === true ||
+      modeOrActive === 'last-changed' ||
+      modeOrActive === 'last-updated';
+    if (needsTicker && this._host.isConnected) {
+      if (this._timer === null) {
+        this._timer = window.setInterval(
+          () => this._host.requestUpdate(),
+          this._intervalMs,
+        );
+      }
+    } else {
+      this.clear();
+    }
+  }
+
+  clear(): void {
+    if (this._timer !== null) {
+      window.clearInterval(this._timer);
+      this._timer = null;
     }
   }
 }

@@ -20,9 +20,11 @@ import {
   hasAction,
 } from '../utils/actions';
 import {
+  RelativeTimeTicker,
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
+import { defineCustomElement } from '../utils/entities';
 import {
   ACCENT_OPTIONS,
   expandableSection,
@@ -104,7 +106,7 @@ export class MatteCoverCard extends LitElement {
   private _lastEntityRefTilt: unknown = null;
   private _clearPosTimer: number | null = null;
   private _clearTiltTimer: number | null = null;
-  private _secTimer: number | null = null;
+  private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
 
   private _isEntityUnavailable(): boolean {
@@ -419,7 +421,7 @@ export class MatteCoverCard extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this._syncSecondaryTicker();
+    this._ticker.sync(this._config?.secondary_info);
   }
 
   disconnectedCallback() {
@@ -427,23 +429,7 @@ export class MatteCoverCard extends LitElement {
     this._gesture.clear();
     this._feedback.clear();
     this._clearTimers();
-    if (this._secTimer !== null) {
-      window.clearInterval(this._secTimer);
-      this._secTimer = null;
-    }
-  }
-
-  private _syncSecondaryTicker() {
-    const mode = this._config?.secondary_info;
-    const needsTicker = mode === 'last-changed' || mode === 'last-updated';
-    if (needsTicker && this.isConnected) {
-      if (this._secTimer === null) {
-        this._secTimer = window.setInterval(() => this.requestUpdate(), 30_000);
-      }
-    } else if (this._secTimer !== null) {
-      window.clearInterval(this._secTimer);
-      this._secTimer = null;
-    }
+    this._ticker.clear();
   }
 
   private _clearTimers() {
@@ -477,7 +463,7 @@ export class MatteCoverCard extends LitElement {
       show_position: config.show_position ?? true,
       show_tilt: config.show_tilt ?? false,
     };
-    this._syncSecondaryTicker();
+    this._ticker.sync(this._config.secondary_info);
   }
 
   getGridOptions() {
@@ -549,11 +535,12 @@ export class MatteCoverCard extends LitElement {
   }
 
   private _callCoverAction(service: 'open_cover' | 'stop_cover' | 'close_cover') {
-    fireHaptic(this, 'light');
-    this._feedback.run(() =>
-      this.hass.callService('cover', service, {
-        entity_id: this._config.entity,
-      }),
+    this._feedback.callService(
+      this.hass,
+      'cover',
+      service,
+      { entity_id: this._config.entity },
+      'light',
     );
   }
 
@@ -941,6 +928,4 @@ export class MatteCoverCard extends LitElement {
   }
 }
 
-if (!customElements.get('matte-cover-card')) {
-  customElements.define('matte-cover-card', MatteCoverCard);
-}
+defineCustomElement('matte-cover-card', MatteCoverCard);

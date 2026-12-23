@@ -16,9 +16,11 @@ import {
   hasAction,
 } from '../utils/actions';
 import {
+  RelativeTimeTicker,
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
+import { defineCustomElement } from '../utils/entities';
 import {
   expandableSection,
   gridRow,
@@ -248,7 +250,7 @@ export class MatteAlarmCard extends LitElement {
   private _countdownTimer: number | null = null;
   private _countdownStateKey = '';
   private _countdownStartMs = 0;
-  private _ticker: number | null = null;
+  private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
 
   private _isEntityUnavailable(): boolean {
@@ -803,7 +805,7 @@ export class MatteAlarmCard extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this._syncSecondaryTicker();
+    this._ticker.sync(this._config?.secondary_info);
     this._syncCountdownTimer();
   }
 
@@ -811,10 +813,7 @@ export class MatteAlarmCard extends LitElement {
     super.disconnectedCallback();
     this._gestures.clear();
     this._feedback.clear();
-    if (this._ticker !== null) {
-      window.clearInterval(this._ticker);
-      this._ticker = null;
-    }
+    this._ticker.clear();
     if (this._highlightTimer !== null) {
       window.clearTimeout(this._highlightTimer);
       this._highlightTimer = null;
@@ -905,19 +904,6 @@ export class MatteAlarmCard extends LitElement {
     return 'auto';
   }
 
-  private _syncSecondaryTicker() {
-    const mode = this._config?.secondary_info;
-    const needsTick = mode === 'last-changed' || mode === 'last-updated';
-    if (needsTick && this.isConnected) {
-      if (this._ticker === null) {
-        this._ticker = window.setInterval(() => this.requestUpdate(), 30000);
-      }
-    } else if (this._ticker !== null) {
-      window.clearInterval(this._ticker);
-      this._ticker = null;
-    }
-  }
-
   setConfig(config: MatteAlarmCardConfig) {
     if (!config.entity) throw new Error('Alarm entity is required');
     this._config = { ...config };
@@ -925,7 +911,7 @@ export class MatteAlarmCard extends LitElement {
     this._keypadOpen = false;
     this._pendingAction = null;
     this._pinError = null;
-    this._syncSecondaryTicker();
+    this._ticker.sync(this._config.secondary_info);
     this._syncCountdownTimer();
   }
 
@@ -1689,6 +1675,4 @@ export class MatteAlarmCard extends LitElement {
   }
 }
 
-if (!customElements.get('matte-alarm-card')) {
-  customElements.define('matte-alarm-card', MatteAlarmCard);
-}
+defineCustomElement('matte-alarm-card', MatteAlarmCard);

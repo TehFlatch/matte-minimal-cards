@@ -13,6 +13,7 @@ import {
 import { ActionGestureController, executeAction, hasAction } from "../utils/actions";
 import { resolveColorRgb } from "../utils/thresholds";
 import { ServiceFeedbackController } from "../utils/feedback";
+import { defineCustomElement } from "../utils/entities";
 import {
   expandableSection,
   gridRow,
@@ -734,6 +735,4 @@ export class MatteAttentionCard extends LitElement {
   }
 }
 
-if (!customElements.get("matte-attention-card")) {
-  customElements.define("matte-attention-card", MatteAttentionCard);
-}
+defineCustomElement("matte-attention-card", MatteAttentionCard);

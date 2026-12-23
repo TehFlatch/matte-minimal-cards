@@ -1,6 +1,11 @@
 import { LitElement, html, css, nothing } from "lit";
 import { matteTokens } from "../styles/tokens";
 import {
+  labeledPillSectionStyles,
+  powerButtonStyles,
+  temperatureSliderStyles,
+} from "../styles/shared";
+import {
   accentTextColor,
   ActionConfig,
   ColorValue,
@@ -21,9 +26,15 @@ import {
 } from "../utils/actions";
 import {
   OptimisticToggleController,
+  RelativeTimeTicker,
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
+import {
+  capitalizeState,
+  defineCustomElement,
+  isEntityUnavailable,
+} from "../utils/entities";
 import {
   expandableSection,
   gridRow,
@@ -77,7 +88,7 @@ export class MatteClimateCard extends LitElement {
   declare private _config: MatteClimateCardConfig;
   declare private _draftTemp: number | null;
 
-  private _secTimer: number | null = null;
+  private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
   private _optimistic = new OptimisticToggleController(this);
   private _lastEntityRef: any = null;
@@ -127,8 +138,7 @@ export class MatteClimateCard extends LitElement {
   });
 
   private _isEntityUnavailable(): boolean {
-    const st = this.hass?.states[this._config?.entity ?? ""]?.state;
-    return st === "unavailable" || st === "unknown";
+    return isEntityUnavailable(this.hass?.states[this._config?.entity ?? ""]);
   }
 
   constructor() {
@@ -138,6 +148,9 @@ export class MatteClimateCard extends LitElement {
 
   static styles = [
     matteTokens,
+    powerButtonStyles,
+    temperatureSliderStyles,
+    labeledPillSectionStyles,
     css`
       .card {
         height: 100%;
@@ -213,40 +226,9 @@ export class MatteClimateCard extends LitElement {
         gap: 3px;
         flex-shrink: 0;
       }
-      .power-btn {
-        appearance: none;
-        font-family: inherit;
-        width: 34px;
-        height: 34px;
-        border-radius: 50%;
-        padding: 0;
-        display: inline-flex;
+      .range-labels {
         align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        background: var(--mm-bg-inner);
-        border: 1px solid var(--mm-border);
-        color: var(--mm-icon-color);
-        --mdc-icon-size: 18px;
-        cursor: pointer;
-        user-select: none;
-        transition:
-          background var(--mm-dur-glow) var(--mm-ease),
-          border-color var(--mm-dur) var(--mm-ease),
-          color var(--mm-dur) var(--mm-ease),
-          box-shadow var(--mm-dur-glow) var(--mm-ease),
-          transform var(--mm-dur-fast) var(--mm-ease),
-          opacity var(--mm-dur) var(--mm-ease);
-      }
-      .power-btn:not(:disabled):hover {
-        color: var(--mm-text);
-      }
-      .power-btn:not(:disabled):active {
-        transform: scale(0.92);
-      }
-      .power-btn:disabled {
-        opacity: 0.4;
-        cursor: default;
+        gap: 8px;
       }
       .big-temp {
         font-size: 24px;
@@ -269,200 +251,6 @@ export class MatteClimateCard extends LitElement {
         font-variant-numeric: tabular-nums;
         line-height: 1;
         --mdc-icon-size: 13px;
-      }
-      .slider-wrap {
-        position: relative;
-        padding-top: 22px;
-        transition: padding-top var(--mm-dur) var(--mm-ease);
-      }
-      .slider-wrap.collapsed {
-        padding-top: 2px;
-      }
-      .slider-row {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-      .slider-main {
-        position: relative;
-        flex: 1;
-        min-width: 0;
-      }
-      .stepper-btn {
-        appearance: none;
-        font-family: inherit;
-        width: 32px;
-        height: 32px;
-        border-radius: 50%;
-        padding: 0;
-        flex-shrink: 0;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        background: var(--mm-bg-inner);
-        border: 1px solid var(--mm-border);
-        color: var(--mm-text);
-        cursor: pointer;
-        user-select: none;
-        --mdc-icon-size: 16px;
-        transition:
-          background var(--mm-dur-fast) var(--mm-ease),
-          border-color var(--mm-dur-fast) var(--mm-ease),
-          color var(--mm-dur-fast) var(--mm-ease),
-          transform var(--mm-dur-fast) var(--mm-ease),
-          opacity var(--mm-dur) var(--mm-ease);
-      }
-      .stepper-btn:not(:disabled):active {
-        transform: scale(0.92);
-      }
-      .stepper-btn:disabled {
-        opacity: 0.35;
-        cursor: default;
-      }
-      .bubble {
-        position: absolute;
-        top: -22px;
-        transform: translateX(-50%);
-        font-size: 13px;
-        font-weight: 600;
-        white-space: nowrap;
-        font-variant-numeric: tabular-nums;
-        pointer-events: none;
-        transition:
-          left var(--mm-dur) var(--mm-ease),
-          color var(--mm-dur-glow) ease,
-          opacity var(--mm-dur) var(--mm-ease),
-          transform var(--mm-dur) var(--mm-ease),
-          text-shadow var(--mm-dur-glow) ease;
-      }
-      .bubble.hidden {
-        opacity: 0;
-        transform: translateX(-50%) translateY(4px) scale(0.85);
-      }
-      .slider-track-wrap {
-        position: relative;
-        height: 36px;
-        margin: -8px 0;
-        display: flex;
-        align-items: center;
-      }
-      .slider-track {
-        position: relative;
-        width: 100%;
-        height: 6px;
-        border-radius: 999px;
-        background: var(--mm-track);
-        transition: background var(--mm-dur) var(--mm-ease);
-      }
-      .slider-fill {
-        position: absolute;
-        inset: 0 auto 0 0;
-        border-radius: 999px;
-        pointer-events: none;
-        transition:
-          width var(--mm-dur) var(--mm-ease),
-          background var(--mm-dur-glow) ease,
-          box-shadow var(--mm-dur-glow) ease,
-          opacity var(--mm-dur) var(--mm-ease);
-      }
-      .curr-marker {
-        position: absolute;
-        top: 50%;
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        transform: translate(-50%, -50%);
-        border: 2px solid var(--mm-bg);
-        box-sizing: border-box;
-        pointer-events: none;
-        z-index: 2;
-        transition:
-          left var(--mm-dur) var(--mm-ease),
-          background var(--mm-dur-glow) ease,
-          border-color var(--mm-dur) var(--mm-ease),
-          box-shadow var(--mm-dur-glow) ease,
-          opacity var(--mm-dur) var(--mm-ease);
-      }
-      .slider-wrap.dragging .bubble,
-      .slider-wrap.dragging .slider-fill {
-        transition:
-          color var(--mm-dur-fast) ease,
-          background var(--mm-dur-fast) ease,
-          box-shadow var(--mm-dur-fast) ease,
-          opacity var(--mm-dur) var(--mm-ease);
-      }
-      input[type="range"] {
-        -webkit-appearance: none;
-        appearance: none;
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        background: transparent;
-        outline: none;
-        margin: 0;
-        cursor: pointer;
-        z-index: 3;
-      }
-      input[type="range"]:disabled {
-        cursor: default;
-      }
-      input[type="range"]::-webkit-slider-thumb {
-        -webkit-appearance: none;
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-        background: var(--thumb-color, #f59e0b);
-        box-shadow:
-          0 0 10px var(--thumb-color, #f59e0b),
-          0 0 20px var(--thumb-glow, rgba(245, 158, 11, 0.55));
-        border: none;
-        transition:
-          background var(--mm-dur-glow) ease,
-          box-shadow var(--mm-dur-glow) ease,
-          transform var(--mm-dur-fast) var(--mm-ease),
-          opacity var(--mm-dur) var(--mm-ease);
-      }
-      input[type="range"]:not(:disabled):hover::-webkit-slider-thumb {
-        transform: scale(1.12);
-      }
-      input[type="range"]:not(:disabled):active::-webkit-slider-thumb {
-        transform: scale(1.2);
-      }
-      input[type="range"].hidden-thumb::-webkit-slider-thumb {
-        opacity: 0;
-        transform: scale(0.5);
-        box-shadow: none;
-      }
-      input[type="range"]::-moz-range-thumb {
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-        background: var(--thumb-color, #f59e0b);
-        box-shadow:
-          0 0 10px var(--thumb-color, #f59e0b),
-          0 0 20px var(--thumb-glow, rgba(245, 158, 11, 0.55));
-        border: none;
-        transition:
-          background var(--mm-dur-glow) ease,
-          box-shadow var(--mm-dur-glow) ease,
-          transform var(--mm-dur-fast) var(--mm-ease),
-          opacity var(--mm-dur) var(--mm-ease);
-      }
-      input[type="range"].hidden-thumb::-moz-range-thumb {
-        opacity: 0;
-        transform: scale(0.5);
-        box-shadow: none;
-      }
-      .range-labels {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px;
-        margin-top: 4px;
-        font-size: 12px;
-        color: var(--mm-muted);
-        font-variant-numeric: tabular-nums;
       }
       .modes {
         display: grid;
@@ -508,30 +296,6 @@ export class MatteClimateCard extends LitElement {
       .mode-btn:active {
         transform: scale(0.96);
       }
-      .fan-row {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-      .fan-label {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        font-size: 11.5px;
-        font-weight: 600;
-        color: var(--mm-muted);
-        white-space: nowrap;
-        --mdc-icon-size: 14px;
-      }
-      .fan-pills {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-        flex: 1;
-        min-width: 0;
-      }
       .fan-pill {
         appearance: none;
         font-family: inherit;
@@ -576,7 +340,7 @@ export class MatteClimateCard extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this._syncSecondaryTicker();
+    this._ticker.sync(this._config?.secondary_info);
   }
 
   disconnectedCallback() {
@@ -588,10 +352,7 @@ export class MatteClimateCard extends LitElement {
       window.clearTimeout(this._clearDraftTimer);
       this._clearDraftTimer = null;
     }
-    if (this._secTimer !== null) {
-      window.clearInterval(this._secTimer);
-      this._secTimer = null;
-    }
+    this._ticker.clear();
   }
 
   protected willUpdate(changed: Map<string, unknown>) {
@@ -613,25 +374,12 @@ export class MatteClimateCard extends LitElement {
     }
   }
 
-  private _syncSecondaryTicker() {
-    const mode = this._config?.secondary_info;
-    const needsTicker = mode === "last-changed" || mode === "last-updated";
-    if (needsTicker && this.isConnected) {
-      if (this._secTimer === null) {
-        this._secTimer = window.setInterval(() => this.requestUpdate(), 30_000);
-      }
-    } else if (this._secTimer !== null) {
-      window.clearInterval(this._secTimer);
-      this._secTimer = null;
-    }
-  }
-
   setConfig(config: MatteClimateCardConfig) {
     if (!config.entity) {
       throw new Error("Climate entity is required");
     }
     this._config = { ...config };
-    this._syncSecondaryTicker();
+    this._ticker.sync(this._config.secondary_info);
   }
 
   getGridOptions() {
@@ -792,56 +540,59 @@ export class MatteClimateCard extends LitElement {
 
   private _setSwingMode(swingMode: string) {
     if (this._config?.read_only) return;
-    fireHaptic(this, "selection");
-    this._feedback.run(() =>
-      this.hass.callService("climate", "set_swing_mode", {
-        entity_id: this._config.entity,
-        swing_mode: swingMode,
-      }),
+    this._feedback.callService(
+      this.hass,
+      "climate",
+      "set_swing_mode",
+      { entity_id: this._config.entity, swing_mode: swingMode },
+      "selection",
     );
   }
 
   private _setSwingHorizontalMode(swingHorizontalMode: string) {
     if (this._config?.read_only) return;
-    fireHaptic(this, "selection");
-    this._feedback.run(() =>
-      this.hass.callService("climate", "set_swing_horizontal_mode", {
+    this._feedback.callService(
+      this.hass,
+      "climate",
+      "set_swing_horizontal_mode",
+      {
         entity_id: this._config.entity,
         swing_horizontal_mode: swingHorizontalMode,
-      }),
+      },
+      "selection",
     );
   }
 
   private _setMode(mode: string) {
     if (this._config?.read_only) return;
-    fireHaptic(this, "selection");
-    this._feedback.run(() =>
-      this.hass.callService("climate", "set_hvac_mode", {
-        entity_id: this._config.entity,
-        hvac_mode: mode,
-      }),
+    this._feedback.callService(
+      this.hass,
+      "climate",
+      "set_hvac_mode",
+      { entity_id: this._config.entity, hvac_mode: mode },
+      "selection",
     );
   }
 
   private _setFanMode(fanMode: string) {
     if (this._config?.read_only) return;
-    fireHaptic(this, "selection");
-    this._feedback.run(() =>
-      this.hass.callService("climate", "set_fan_mode", {
-        entity_id: this._config.entity,
-        fan_mode: fanMode,
-      }),
+    this._feedback.callService(
+      this.hass,
+      "climate",
+      "set_fan_mode",
+      { entity_id: this._config.entity, fan_mode: fanMode },
+      "selection",
     );
   }
 
   private _setPresetMode(presetMode: string) {
     if (this._config?.read_only) return;
-    fireHaptic(this, "selection");
-    this._feedback.run(() =>
-      this.hass.callService("climate", "set_preset_mode", {
-        entity_id: this._config.entity,
-        preset_mode: presetMode,
-      }),
+    this._feedback.callService(
+      this.hass,
+      "climate",
+      "set_preset_mode",
+      { entity_id: this._config.entity, preset_mode: presetMode },
+      "selection",
     );
   }
 
@@ -1047,16 +798,12 @@ export class MatteClimateCard extends LitElement {
               : "mdi:fire";
 
     const fillStyle = showTempSetting
-      ? `width:${sliderThumbPos(pct)};opacity:1;background:linear-gradient(to right, ${coldHex} 0%, ${activeHex} 100%);box-shadow:0 0 12px ${rgba(activeRgb, 0.6)}, 0 0 24px ${rgba(activeRgb, 0.3)};`
-      : "width:0%;opacity:0;box-shadow:none;";
+      ? `width:${sliderThumbPos(pct)};opacity:1;background:linear-gradient(to right, ${coldHex} 0%, ${activeHex} 100%);`
+      : "width:0%;opacity:0;";
 
-    const actionLabel = (
-      entity.attributes.hvac_action ||
-      entity.state ||
-      "off"
-    )
-      .replace(/_/g, " ")
-      .replace(/^\w/, (c: string) => c.toUpperCase());
+    const actionLabel = capitalizeState(
+      entity.attributes.hvac_action || entity.state || "off",
+    );
 
     const catalog: Record<
       string,
@@ -1445,12 +1192,12 @@ export class MatteClimateCard extends LitElement {
 
         ${showFanModes
           ? html`
-              <div class="fan-row" role="group" aria-label="Fan mode">
-                <span class="fan-label">
+              <div class="fan-row mm-pill-section" role="group" aria-label="Fan mode">
+                <span class="fan-label mm-pill-label">
                   <ha-icon icon="mdi:fan"></ha-icon>
                   <span>Fan</span>
                 </span>
-                <div class="fan-pills">
+                <div class="fan-pills mm-pill-list">
                   ${fanModes.map((fm) => {
                     const active = currentFanMode === fm;
                     return html`
@@ -1476,12 +1223,12 @@ export class MatteClimateCard extends LitElement {
 
         ${showSwingModes
           ? html`
-              <div class="fan-row" role="group" aria-label="Swing mode">
-                <span class="fan-label">
+              <div class="fan-row mm-pill-section" role="group" aria-label="Swing mode">
+                <span class="fan-label mm-pill-label">
                   <ha-icon icon="mdi:arrow-oscillating"></ha-icon>
                   <span>Swing</span>
                 </span>
-                <div class="fan-pills">
+                <div class="fan-pills mm-pill-list">
                   ${swingModes.map((sm) => {
                     const active = currentSwingMode === sm;
                     return html`
@@ -1507,12 +1254,12 @@ export class MatteClimateCard extends LitElement {
 
         ${showSwingHorizontalModes
           ? html`
-              <div class="fan-row" role="group" aria-label="Horizontal swing mode">
-                <span class="fan-label">
+              <div class="fan-row mm-pill-section" role="group" aria-label="Horizontal swing mode">
+                <span class="fan-label mm-pill-label">
                   <ha-icon .icon=${"mdi:arrow-left-right"}></ha-icon>
                   <span>H-Swing</span>
                 </span>
-                <div class="fan-pills">
+                <div class="fan-pills mm-pill-list">
                   ${swingHorizontalModes.map((shm) => {
                     const active = currentSwingHorizontalMode === shm;
                     return html`
@@ -1538,12 +1285,12 @@ export class MatteClimateCard extends LitElement {
 
         ${showPresetModes
           ? html`
-              <div class="fan-row" role="group" aria-label="Preset mode">
-                <span class="fan-label">
+              <div class="fan-row mm-pill-section" role="group" aria-label="Preset mode">
+                <span class="fan-label mm-pill-label">
                   <ha-icon icon="mdi:tune-variant"></ha-icon>
                   <span>Preset</span>
                 </span>
-                <div class="fan-pills">
+                <div class="fan-pills mm-pill-list">
                   ${presetModes.map((pm) => {
                     const active = currentPresetMode === pm;
                     return html`
@@ -1571,6 +1318,4 @@ export class MatteClimateCard extends LitElement {
   }
 }
 
-if (!customElements.get("matte-climate-card")) {
-  customElements.define("matte-climate-card", MatteClimateCard);
-}
+defineCustomElement("matte-climate-card", MatteClimateCard);

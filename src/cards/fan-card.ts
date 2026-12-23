@@ -1,5 +1,6 @@
 import { LitElement, html, css, PropertyValues, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
+import { labeledPillSectionStyles, powerButtonStyles } from '../styles/shared';
 import {
   accentTextColor,
   ACCENTS,
@@ -21,9 +22,11 @@ import {
 } from '../utils/actions';
 import {
   OptimisticToggleController,
+  RelativeTimeTicker,
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
+import { defineCustomElement, isEntityUnavailable } from '../utils/entities';
 import {
   ACCENT_OPTIONS,
   expandableSection,
@@ -74,13 +77,12 @@ export class MatteFanCard extends LitElement {
   private _isDragging = false;
   private _lastEntityRef: unknown = null;
   private _clearDraftTimer: number | null = null;
-  private _secTimer: number | null = null;
+  private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
   private _optimistic = new OptimisticToggleController(this);
 
   private _isEntityUnavailable(): boolean {
-    const state = this.hass?.states?.[this._config?.entity ?? '']?.state;
-    return state === 'unavailable' || state === 'unknown';
+    return isEntityUnavailable(this.hass?.states?.[this._config?.entity ?? '']);
   }
 
   private _effectiveTapAction(): ActionConfig | undefined {
@@ -137,6 +139,8 @@ export class MatteFanCard extends LitElement {
 
   static styles = [
     matteTokens,
+    powerButtonStyles,
+    labeledPillSectionStyles,
     css`
       .card {
         height: 100%;
@@ -255,41 +259,6 @@ export class MatteFanCard extends LitElement {
           color var(--mm-dur) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
-      .power-btn {
-        appearance: none;
-        font-family: inherit;
-        width: 34px;
-        height: 34px;
-        border-radius: 50%;
-        padding: 0;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        background: var(--mm-bg-inner);
-        border: 1px solid var(--mm-border);
-        color: var(--mm-icon-color);
-        --mdc-icon-size: 18px;
-        cursor: pointer;
-        user-select: none;
-        transition:
-          background var(--mm-dur-glow) var(--mm-ease),
-          border-color var(--mm-dur) var(--mm-ease),
-          color var(--mm-dur) var(--mm-ease),
-          box-shadow var(--mm-dur-glow) var(--mm-ease),
-          transform var(--mm-dur-fast) var(--mm-ease),
-          opacity var(--mm-dur) var(--mm-ease);
-      }
-      .power-btn:not(:disabled):hover {
-        color: var(--mm-text);
-      }
-      .power-btn:not(:disabled):active {
-        transform: scale(0.92);
-      }
-      .power-btn:disabled {
-        opacity: 0.4;
-        cursor: default;
-      }
       .slider-wrap {
         position: relative;
         padding-top: 2px;
@@ -390,10 +359,6 @@ export class MatteFanCard extends LitElement {
         box-shadow: none;
       }
       .pills-row {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 6px;
         padding-top: 2px;
       }
       .pill {
@@ -432,7 +397,7 @@ export class MatteFanCard extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this._syncSecondaryTicker();
+    this._ticker.sync(this._config?.secondary_info);
   }
 
   disconnectedCallback() {
@@ -444,23 +409,7 @@ export class MatteFanCard extends LitElement {
       window.clearTimeout(this._clearDraftTimer);
       this._clearDraftTimer = null;
     }
-    if (this._secTimer !== null) {
-      window.clearInterval(this._secTimer);
-      this._secTimer = null;
-    }
-  }
-
-  private _syncSecondaryTicker() {
-    const mode = this._config?.secondary_info;
-    const needsTicker = mode === 'last-changed' || mode === 'last-updated';
-    if (needsTicker && this.isConnected) {
-      if (this._secTimer === null) {
-        this._secTimer = window.setInterval(() => this.requestUpdate(), 30_000);
-      }
-    } else if (this._secTimer !== null) {
-      window.clearInterval(this._secTimer);
-      this._secTimer = null;
-    }
+    this._ticker.clear();
   }
 
   protected willUpdate(changedProps: PropertyValues) {
@@ -482,7 +431,7 @@ export class MatteFanCard extends LitElement {
       show_oscillate: config.show_oscillate ?? true,
       show_direction: config.show_direction ?? true,
     };
-    this._syncSecondaryTicker();
+    this._ticker.sync(this._config.secondary_info);
   }
 
   getGridOptions() {
@@ -568,12 +517,16 @@ export class MatteFanCard extends LitElement {
   }
 
   private _togglePower(currentlyOn: boolean) {
-    fireHaptic(this, 'light');
     const entity = this.hass?.states[this._config.entity];
-    this._optimistic.run(!currentlyOn, entity, this._feedback, () =>
-      this.hass.callService('fan', 'toggle', {
-        entity_id: this._config.entity,
-      }),
+    this._optimistic.callService(
+      !currentlyOn,
+      entity,
+      this._feedback,
+      this.hass,
+      'fan',
+      'toggle',
+      { entity_id: this._config.entity },
+      'light',
     );
   }
 
@@ -610,33 +563,33 @@ export class MatteFanCard extends LitElement {
   }
 
   private _toggleOscillate(current: boolean) {
-    fireHaptic(this, 'selection');
-    this._feedback.run(() =>
-      this.hass.callService('fan', 'oscillate', {
-        entity_id: this._config.entity,
-        oscillating: !current,
-      }),
+    this._feedback.callService(
+      this.hass,
+      'fan',
+      'oscillate',
+      { entity_id: this._config.entity, oscillating: !current },
+      'selection',
     );
   }
 
   private _toggleDirection(current: string) {
-    fireHaptic(this, 'selection');
     const nextDirection = current === 'reverse' ? 'forward' : 'reverse';
-    this._feedback.run(() =>
-      this.hass.callService('fan', 'set_direction', {
-        entity_id: this._config.entity,
-        direction: nextDirection,
-      }),
+    this._feedback.callService(
+      this.hass,
+      'fan',
+      'set_direction',
+      { entity_id: this._config.entity, direction: nextDirection },
+      'selection',
     );
   }
 
   private _setPresetMode(mode: string) {
-    fireHaptic(this, 'selection');
-    this._feedback.run(() =>
-      this.hass.callService('fan', 'set_preset_mode', {
-        entity_id: this._config.entity,
-        preset_mode: mode,
-      }),
+    this._feedback.callService(
+      this.hass,
+      'fan',
+      'set_preset_mode',
+      { entity_id: this._config.entity, preset_mode: mode },
+      'selection',
     );
   }
 
@@ -847,7 +800,7 @@ export class MatteFanCard extends LitElement {
           : ''}
         ${showPills
           ? html`
-              <div class="pills-row">
+              <div class="pills-row mm-pill-list">
                 ${hasOscillate
                   ? html`
                       <button
@@ -902,6 +855,4 @@ export class MatteFanCard extends LitElement {
   }
 }
 
-if (!customElements.get('matte-fan-card')) {
-  customElements.define('matte-fan-card', MatteFanCard);
-}
+defineCustomElement('matte-fan-card', MatteFanCard);
