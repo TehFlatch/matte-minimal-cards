@@ -270,6 +270,42 @@ describe('matte-room-card', () => {
     expect(autoCool.shadowRoot!.querySelector('.badge')?.textContent?.trim()).toBe(
       'Air Conditioner: Cooling',
     );
+
+    // hvac_mode fallback when hvac_action is missing
+    // hvac_mode: 'fan_only' -> Fan with cyan accent
+    const fanMode = await mountClimate('heat', { hvac_mode: 'fan_only' });
+    const fanModeBadge = fanMode.shadowRoot!.querySelector('.badge') as HTMLElement;
+    expect(fanModeBadge?.textContent?.trim()).toBe('Air Conditioner: Fan');
+    expect(fanModeBadge?.classList.contains('muted')).toBe(false);
+    expect(fanModeBadge?.getAttribute('style')).toContain(ACCENTS.cyan.hex);
+
+    // hvac_mode: 'dry' -> Drying with cyan accent
+    const dryMode = await mountClimate('heat', { hvac_mode: 'dry' });
+    const dryModeBadge = dryMode.shadowRoot!.querySelector('.badge') as HTMLElement;
+    expect(dryModeBadge?.textContent?.trim()).toBe('Air Conditioner: Drying');
+    expect(dryModeBadge?.classList.contains('muted')).toBe(false);
+    expect(dryModeBadge?.getAttribute('style')).toContain(ACCENTS.cyan.hex);
+
+    // hvac_mode: 'auto' -> Auto with cyan accent
+    const autoMode = await mountClimate('heat', { hvac_mode: 'auto' });
+    const autoModeBadge = autoMode.shadowRoot!.querySelector('.badge') as HTMLElement;
+    expect(autoModeBadge?.textContent?.trim()).toBe('Air Conditioner: Auto');
+    expect(autoModeBadge?.classList.contains('muted')).toBe(false);
+    expect(autoModeBadge?.getAttribute('style')).toContain(ACCENTS.cyan.hex);
+
+    // hvac_mode: 'heat_cool' -> Auto with cyan accent
+    const heatCoolMode = await mountClimate('heat', { hvac_mode: 'heat_cool' });
+    const heatCoolModeBadge = heatCoolMode.shadowRoot!.querySelector('.badge') as HTMLElement;
+    expect(heatCoolModeBadge?.textContent?.trim()).toBe('Air Conditioner: Auto');
+    expect(heatCoolModeBadge?.classList.contains('muted')).toBe(false);
+    expect(heatCoolModeBadge?.getAttribute('style')).toContain(ACCENTS.cyan.hex);
+
+    // hvac_mode: 'cool' -> Cooling with blue accent
+    const coolMode = await mountClimate('heat', { hvac_mode: 'cool' });
+    const coolModeBadge = coolMode.shadowRoot!.querySelector('.badge') as HTMLElement;
+    expect(coolModeBadge?.textContent?.trim()).toBe('Air Conditioner: Cooling');
+    expect(coolModeBadge?.classList.contains('muted')).toBe(false);
+    expect(coolModeBadge?.getAttribute('style')).toContain(ACCENTS.blue.hex);
   });
 
   it('registers and configures matte-room-card-editor', async () => {

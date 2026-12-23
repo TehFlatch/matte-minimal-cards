@@ -911,6 +911,15 @@ export class MatteRoomCard extends LitElement {
       if (hvacAction === 'idle') return idle(fmt('Idle'));
       if (hvacAction === 'off') return idle(fmt('Off'));
 
+      // Fallback to hvac_mode when hvac_action is missing or unhelpful
+      const hvacMode = String(entity.attributes?.hvac_mode ?? '').toLowerCase();
+      if (hvacMode === 'heat') return active(fmt('Heating'), ACCENTS.amber);
+      if (hvacMode === 'cool') return active(fmt('Cooling'), ACCENTS.blue);
+      if (hvacMode === 'dry') return active(fmt('Drying'), ACCENTS.cyan);
+      if (hvacMode === 'fan_only') return active(fmt('Fan'), ACCENTS.cyan);
+      if (hvacMode === 'auto') return active(fmt('Auto'), ACCENTS.cyan);
+      if (hvacMode === 'heat_cool') return active(fmt('Auto'), ACCENTS.cyan);
+
       if (s === 'heat') return active(fmt('Heating'), ACCENTS.amber);
       if (s === 'cool') return active(fmt('Cooling'), ACCENTS.blue);
       if (s === 'heat_cool' || s === 'auto') return active(fmt('Auto'), ACCENTS.cyan);
