@@ -897,10 +897,7 @@ export class MatteRoomCard extends LitElement {
     const cap = capitalizeState(s);
 
     if (domain === 'climate') {
-      if (s === 'off') return idle(fmt('Off'));
-      if (s === 'fan_only') return active(fmt('Fan'), ACCENTS.cyan);
-      if (s === 'dry') return active(fmt('Drying'), ACCENTS.cyan);
-
+      // First check hvac_action (what's happening NOW) - highest priority
       const hvacAction = String(entity.attributes?.hvac_action ?? '').toLowerCase();
       if (hvacAction === 'heating') return active(fmt('Heating'), ACCENTS.amber);
       if (hvacAction === 'preheating') return active(fmt('Preheating'), ACCENTS.amber);
@@ -911,7 +908,7 @@ export class MatteRoomCard extends LitElement {
       if (hvacAction === 'idle') return idle(fmt('Idle'));
       if (hvacAction === 'off') return idle(fmt('Off'));
 
-      // Fallback to hvac_mode when hvac_action is missing or unhelpful
+      // Then check hvac_mode (configured mode) - before generic state
       const hvacMode = String(entity.attributes?.hvac_mode ?? '').toLowerCase();
       if (hvacMode === 'heat') return active(fmt('Heating'), ACCENTS.amber);
       if (hvacMode === 'cool') return active(fmt('Cooling'), ACCENTS.blue);
@@ -920,6 +917,10 @@ export class MatteRoomCard extends LitElement {
       if (hvacMode === 'auto') return active(fmt('Auto'), ACCENTS.cyan);
       if (hvacMode === 'heat_cool') return active(fmt('Auto'), ACCENTS.cyan);
 
+      // Finally check generic state values
+      if (s === 'off') return idle(fmt('Off'));
+      if (s === 'fan_only') return active(fmt('Fan'), ACCENTS.cyan);
+      if (s === 'dry') return active(fmt('Drying'), ACCENTS.cyan);
       if (s === 'heat') return active(fmt('Heating'), ACCENTS.amber);
       if (s === 'cool') return active(fmt('Cooling'), ACCENTS.blue);
       if (s === 'heat_cool' || s === 'auto') return active(fmt('Auto'), ACCENTS.cyan);

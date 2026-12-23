@@ -1775,9 +1775,6 @@ const ci = class ci extends lt {
       return c(a("Unavailable"), !0);
     const l = xo(n);
     if (i === "climate") {
-      if (n === "off") return c(a("Off"));
-      if (n === "fan_only") return s(a("Fan"), x.cyan);
-      if (n === "dry") return s(a("Drying"), x.cyan);
       const p = String(((m = e.attributes) == null ? void 0 : m.hvac_action) ?? "").toLowerCase();
       if (p === "heating") return s(a("Heating"), x.amber);
       if (p === "preheating") return s(a("Preheating"), x.amber);
@@ -1788,7 +1785,7 @@ const ci = class ci extends lt {
       if (p === "idle") return c(a("Idle"));
       if (p === "off") return c(a("Off"));
       const g = String(((h = e.attributes) == null ? void 0 : h.hvac_mode) ?? "").toLowerCase();
-      return g === "heat" ? s(a("Heating"), x.amber) : g === "cool" ? s(a("Cooling"), x.blue) : g === "dry" ? s(a("Drying"), x.cyan) : g === "fan_only" ? s(a("Fan"), x.cyan) : g === "auto" || g === "heat_cool" ? s(a("Auto"), x.cyan) : n === "heat" ? s(a("Heating"), x.amber) : n === "cool" ? s(a("Cooling"), x.blue) : s(a(n === "heat_cool" || n === "auto" ? "Auto" : l), x.cyan);
+      return g === "heat" ? s(a("Heating"), x.amber) : g === "cool" ? s(a("Cooling"), x.blue) : g === "dry" ? s(a("Drying"), x.cyan) : g === "fan_only" ? s(a("Fan"), x.cyan) : g === "auto" || g === "heat_cool" ? s(a("Auto"), x.cyan) : n === "off" ? c(a("Off")) : n === "fan_only" ? s(a("Fan"), x.cyan) : n === "dry" ? s(a("Drying"), x.cyan) : n === "heat" ? s(a("Heating"), x.amber) : n === "cool" ? s(a("Cooling"), x.blue) : s(a(n === "heat_cool" || n === "auto" ? "Auto" : l), x.cyan);
     }
     if (i === "lock")
       return n === "locked" ? c(a("Locked")) : s(a(n === "unlocked" ? "Unlocked" : l), x.red, !0);
