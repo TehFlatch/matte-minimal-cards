@@ -3,6 +3,7 @@ import './cards/control-tile';
 import './cards/pill-bar';
 import './cards/pill-badge';
 import './cards/summary-bar';
+import './cards/timer-card';
 import './cards/climate-card';
 import './cards/water-heater-card';
 import './cards/light-card';
@@ -38,6 +39,7 @@ window.customCards = window.customCards || [];
 window.customCards.push(
   { type: 'matte-room-card', name: 'Matte Room Card', description: 'Minimalist room tile with sensors, badge & navigation.', preview: true },
   { type: 'matte-control-tile', name: 'Matte Control Tile', description: 'Compact toggle tile for lights, media, switches & locks.', preview: true },
+  { type: 'matte-timer-card', name: 'Matte Timer Card', description: 'Dialog card for scheduling HVAC actions with delay, mode, temperature & fan settings.', preview: true },
   { type: 'matte-pill-bar', name: 'Matte Pill Bar', description: 'Horizontal status, sensor & scene pills.', preview: true },
   { type: 'matte-summary-bar', name: 'Matte Summary Bar', description: '4-column hairline-divided home metrics bar.', preview: true },
   { type: 'matte-climate-card', name: 'Matte Climate Card', description: 'Glowing temp slider with current temp marker, HVAC modes, preset & fan speed pills.', preview: true },
