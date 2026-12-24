@@ -3,6 +3,7 @@ import { customElement, property, state } from "lit/decorators.js";
 import { HomeAssistant } from "../types";
 import { defineCustomElement } from "../utils/entities";
 import { ServiceFeedbackController } from "../utils/feedback";
+import { emitConfigChanged } from "../utils/editor";
 
 /**
  * Timer settings card - provides a dialog/modal for scheduling HVAC actions
@@ -454,13 +455,55 @@ export class MatteTimerCard extends LitElement {
       }
     }
   }
+
+  static getConfigElement() {
+    return document.createElement('matte-timer-card-editor');
+  }
 }
 
 export interface MatteTimerCardConfig {
   type: string;
-  entity?: string;
+  entity: string;
   name?: string;
 }
+
+// Editor element for configuration
+class MatteTimerCardEditor extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+  };
+
+  declare hass: HomeAssistant;
+  declare private _config: MatteTimerCardConfig;
+
+  constructor() {
+    super();
+    this._config = { type: 'matte-timer-card', entity: '' };
+  }
+
+  setConfig(config: MatteTimerCardConfig) {
+    this._config = config;
+  }
+
+  render() {
+    return html`
+      <ha-form-group>
+        <ha-textfield
+          label="Entity"
+          .value=${this._config.entity || ''}
+          @input=${(e: Event) => {
+            const target = e.target as HTMLInputElement;
+            this._config = { ...this._config, entity: target.value };
+            emitConfigChanged(this, this._config);
+          }}
+        ></ha-textfield>
+      </ha-form-group>
+    `;
+  }
+}
+
+defineCustomElement('matte-timer-card-editor', MatteTimerCardEditor);
 
 // Register the custom element
 defineCustomElement("matte-timer-card", MatteTimerCard);
