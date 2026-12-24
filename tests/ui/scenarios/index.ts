@@ -1500,7 +1500,7 @@ export const VISUAL_SCENARIOS: CardVisualScenario[] = [
     id: 'person-avatar',
     label: 'Person with avatar and home dot',
     tag: 'matte-pill-badge',
-    width: 'auto',
+    width: 161,
     now: FIXED_NOW,
     config: {
       type: 'custom:matte-pill-badge',
@@ -1520,7 +1520,7 @@ export const VISUAL_SCENARIOS: CardVisualScenario[] = [
     id: 'lock-unlocked',
     label: 'Unlocked door with active highlight',
     tag: 'matte-pill-badge',
-    width: 'auto',
+    width: 145,
     now: FIXED_NOW,
     config: {
       type: 'custom:matte-pill-badge',
@@ -1540,7 +1540,7 @@ export const VISUAL_SCENARIOS: CardVisualScenario[] = [
     id: 'sensor-temp',
     label: 'Temperature sensor pill badge',
     tag: 'matte-pill-badge',
-    width: 'auto',
+    width: 131,
     now: FIXED_NOW,
     config: {
       type: 'custom:matte-pill-badge',
@@ -1559,7 +1559,7 @@ export const VISUAL_SCENARIOS: CardVisualScenario[] = [
     id: 'unavailable',
     label: 'Unavailable entity pill badge',
     tag: 'matte-pill-badge',
-    width: 'auto',
+    width: 165,
     now: FIXED_NOW,
     config: {
       type: 'custom:matte-pill-badge',
