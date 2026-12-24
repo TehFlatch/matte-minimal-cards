@@ -4406,7 +4406,7 @@ const ui = class ui extends st {
     if (!t)
       return d`
         <div class="pill missing" title=${`Entity not found: ${this._config.entity}`}>
-          <ha-icon icon="mdi:alert-circle-outline" style="color:var(--mm-subtle);"></ha-icon>
+          <ha-icon .icon=${"mdi:alert-circle-outline"} style="color:var(--mm-subtle);"></ha-icon>
           <span class="pill-text">${this._config.entity}</span>
         </div>
       `;
