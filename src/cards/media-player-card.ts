@@ -551,7 +551,7 @@ export class MatteMediaPlayerCard extends LitElement {
 
   updated() {
     this._schedule.syncSelects(this.shadowRoot);
-    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity);
+    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity, this._config?.entity);
   }
 
   static getConfigForm() {
@@ -934,6 +934,7 @@ export class MatteMediaPlayerCard extends LitElement {
                 title: 'Sleep timer / schedule',
                 hass: this.hass,
                 timerEntity: this._config.timer_entity,
+                targetEntityId: this._config.entity,
                 feedback: this._feedback,
                 onOpen: () =>
                   this._schedule.openDialog({
@@ -1149,6 +1150,7 @@ export class MatteMediaPlayerCard extends LitElement {
             entity,
             feedback: this._feedback,
             timerEntity: this._config.timer_entity,
+            targetEntityId: this._config.entity,
             title: `Schedule ${name}`,
             actions: [
               { value: 'turn_off', label: 'Turn Off' },
@@ -1170,14 +1172,20 @@ export class MatteMediaPlayerCard extends LitElement {
                     : action === 'turn_on'
                       ? 'Turn on'
                       : 'Turn off';
-              this._schedule.scheduleDelayed(minutes, label, this._feedback, () =>
-                this.hass.callService(
-                  'media_player',
-                  action,
-                  {},
-                  { entity_id: this._config.entity },
-                ),
-              );
+              this._schedule.scheduleWithBackend({
+                hass: this.hass,
+                targetEntityId: this._config.entity,
+                aliasName: name,
+                minutes,
+                label,
+                feedback: this._feedback,
+                steps: [
+                  {
+                    action: `media_player.${action}`,
+                    target: { entity_id: this._config.entity },
+                  },
+                ],
+              });
             },
           })
         : nothing}

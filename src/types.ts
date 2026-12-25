@@ -71,9 +71,13 @@ export interface HomeAssistant {
   devices?: Record<string, HassDeviceRegistryEntry>;
   areas?: Record<string, HassAreaRegistryEntry>;
   config?: {
+    version?: string;
     unit_system?: {
       temperature?: string;
     };
+  };
+  user?: {
+    is_admin?: boolean;
   };
   callService: (
     domain: string,
@@ -82,6 +86,11 @@ export interface HomeAssistant {
     target?: Record<string, any>,
   ) => Promise<void>;
   callWS: <T = any>(msg: Record<string, any>) => Promise<T>;
+  callApi?: <T = any>(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    path: string,
+    parameters?: Record<string, any>,
+  ) => Promise<T>;
 }
 
 export function fireMoreInfo(node: HTMLElement, entityId: string) {

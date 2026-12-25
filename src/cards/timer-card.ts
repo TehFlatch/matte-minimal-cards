@@ -1,13 +1,15 @@
 import { LitElement, html, css, nothing } from 'lit';
+import { scheduleDialogStyles } from '../styles/shared';
 import { matteTokens } from '../styles/tokens';
 import type { HomeAssistant } from '../types';
 import { defineCustomElement } from '../utils/entities';
 import { ServiceFeedbackController } from '../utils/feedback';
 import {
   formatTimerDuration,
-  getHaTimerRemaining,
   hasExplicitHvacHelpers,
   resolveHvacHelpers,
+  ScheduleTimerController,
+  type BackendActionStep,
   type ScheduleHelperConfig,
 } from '../utils/schedule';
 import { expandableSection, gridRow, makeHelperComputer, makeLabelComputer } from '../utils/editor';
@@ -36,42 +38,28 @@ export class MatteTimerCard extends LitElement {
   static properties = {
     hass: { attribute: false },
     _config: { state: true },
-    _dialogOpen: { state: true },
-    _minutes: { state: true },
-    _hvacMode: { state: true },
-    _temperature: { state: true },
-    _fanMode: { state: true },
     _zone: { state: true },
     _scheduleError: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare private _config: MatteTimerCardConfig;
-  declare private _dialogOpen: boolean;
-  declare private _minutes: number;
-  declare private _hvacMode: string;
-  declare private _temperature: number;
-  declare private _fanMode: string;
   declare private _zone: string;
   declare private _scheduleError: string | null;
 
   private _feedback = new ServiceFeedbackController(this);
-  private _tickId: number | null = null;
+  private _schedule = new ScheduleTimerController(this);
   private _openedInLegacyMode = false;
 
   constructor() {
     super();
-    this._dialogOpen = false;
-    this._minutes = 30;
-    this._hvacMode = 'off';
-    this._temperature = 21;
-    this._fanMode = 'auto';
     this._zone = '';
     this._scheduleError = null;
   }
 
   static styles = [
     matteTokens,
+    scheduleDialogStyles,
     css`
       :host {
         display: block;
@@ -136,166 +124,6 @@ export class MatteTimerCard extends LitElement {
         --mdc-icon-size: 20px;
       }
 
-      .dialog-container {
-        position: fixed;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.55);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 1000;
-        padding: 16px;
-        box-sizing: border-box;
-      }
-
-      .dialog {
-        background: var(--mm-bg);
-        border: 1px solid var(--mm-border);
-        border-radius: var(--mm-radius-card);
-        padding: 20px;
-        width: 100%;
-        max-width: 400px;
-        max-height: 90vh;
-        overflow-y: auto;
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-      }
-
-      .dialog-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 18px;
-        padding-bottom: 12px;
-        border-bottom: 1px solid var(--mm-border);
-      }
-
-      .dialog-title {
-        font-size: 17px;
-        font-weight: 600;
-        color: var(--mm-text);
-        margin: 0;
-      }
-
-      .close-btn {
-        appearance: none;
-        background: transparent;
-        border: none;
-        width: 32px;
-        height: 32px;
-        border-radius: 50%;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        color: var(--mm-muted);
-        cursor: pointer;
-        --mdc-icon-size: 18px;
-        transition: background var(--mm-dur-fast) var(--mm-ease), color var(--mm-dur-fast) var(--mm-ease);
-      }
-
-      .close-btn:hover {
-        background: var(--mm-bg-inner);
-        color: var(--mm-text);
-      }
-
-      .form-group {
-        margin-bottom: 16px;
-      }
-
-      .form-label {
-        display: block;
-        font-size: 12px;
-        font-weight: 500;
-        color: var(--mm-muted);
-        margin-bottom: 6px;
-      }
-
-      .form-input,
-      .form-select {
-        width: 100%;
-        box-sizing: border-box;
-        padding: 10px 12px;
-        border: 1px solid var(--mm-border);
-        border-radius: var(--mm-radius-inner, 10px);
-        font-size: 14px;
-        font-family: inherit;
-        background: var(--mm-bg-inner);
-        color: var(--mm-text);
-        transition: border-color var(--mm-dur-fast) var(--mm-ease);
-      }
-
-      .form-input:focus,
-      .form-select:focus {
-        outline: none;
-        border-color: var(--mm-accent, var(--accent-color));
-      }
-
-      .form-hint {
-        font-size: 11px;
-        color: var(--mm-subtle, var(--mm-muted));
-        margin-top: 4px;
-      }
-
-      .action-buttons {
-        display: flex;
-        gap: 10px;
-        margin-top: 20px;
-      }
-
-      .btn {
-        flex: 1;
-        appearance: none;
-        font-family: inherit;
-        padding: 11px 16px;
-        border: none;
-        border-radius: var(--mm-radius-pill);
-        font-size: 14px;
-        font-weight: 500;
-        cursor: pointer;
-        transition:
-          opacity var(--mm-dur-fast) var(--mm-ease),
-          background var(--mm-dur-fast) var(--mm-ease),
-          transform var(--mm-dur-fast) var(--mm-ease);
-      }
-
-      .btn:active:not(:disabled) {
-        transform: scale(0.97);
-      }
-
-      .btn:disabled {
-        opacity: 0.6;
-        cursor: default;
-      }
-
-      .btn-primary {
-        background: var(--mm-accent, var(--accent-color, #38bdf8));
-        color: #fff;
-      }
-
-      .btn-primary:hover:not(:disabled) {
-        opacity: 0.92;
-      }
-
-      .btn-primary.loading {
-        opacity: 0.6;
-        pointer-events: none;
-      }
-
-      .btn-secondary {
-        background: var(--mm-bg-inner);
-        color: var(--mm-text);
-        border: 1px solid var(--mm-border);
-      }
-
-      .btn-secondary:hover:not(:disabled) {
-        border-color: var(--mm-muted);
-      }
-
-      .error {
-        color: #ef4444;
-        font-size: 12px;
-        margin-top: 10px;
-      }
-
       .timer-icon.active {
         color: var(--mm-accent, #38bdf8);
         border-color: color-mix(in srgb, var(--mm-accent, #38bdf8) 45%, transparent);
@@ -328,31 +156,13 @@ export class MatteTimerCard extends LitElement {
         background: rgba(239, 68, 68, 0.22);
         border-color: rgba(239, 68, 68, 0.55);
       }
-
-      .active-banner {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        padding: 10px 12px;
-        margin-bottom: 16px;
-        border-radius: var(--mm-radius-inner, 10px);
-        background: color-mix(in srgb, var(--mm-accent, #38bdf8) 12%, var(--mm-bg-inner));
-        border: 1px solid color-mix(in srgb, var(--mm-accent, #38bdf8) 35%, transparent);
-        color: var(--mm-text);
-        font-size: 13px;
-        font-variant-numeric: tabular-nums;
-      }
     `,
   ];
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._feedback.clear();
-    if (this._tickId !== null) {
-      window.clearInterval(this._tickId);
-      this._tickId = null;
-    }
+    this._schedule.clear();
   }
 
   private _resolveHelpers() {
@@ -360,8 +170,17 @@ export class MatteTimerCard extends LitElement {
     return resolveHvacHelpers(this._config || {}, this.hass, fallbackZone);
   }
 
+  private _getTargetEntityId(): string | undefined {
+    const raw = this._config?.entity?.trim() || '';
+    if (!raw) return undefined;
+    if (raw.includes('.')) return raw;
+    const asClimate = `climate.${raw}`;
+    if (this.hass?.states?.[asClimate]) return asClimate;
+    return undefined;
+  }
+
   private _getClimateEntity() {
-    const entityId = this._config?.entity?.trim();
+    const entityId = this._getTargetEntityId();
     if (!entityId || !this.hass?.states) return undefined;
     return this.hass.states[entityId];
   }
@@ -390,34 +209,10 @@ export class MatteTimerCard extends LitElement {
     return DEFAULT_FAN_MODES;
   }
 
-  private _getTimerRemaining(): string | null {
-    if (!this.hass || !this._config) return null;
-    const resolved = this._resolveHelpers();
-    if (!resolved.timerEntity) return null;
-    return getHaTimerRemaining(this.hass.states[resolved.timerEntity]);
-  }
-
-  private _syncTicker() {
-    const active = Boolean(this._getTimerRemaining());
-    if (active && this.isConnected && this._tickId === null) {
-      this._tickId = window.setInterval(() => this.requestUpdate(), 1000);
-    } else if (!active && this._tickId !== null) {
-      window.clearInterval(this._tickId);
-      this._tickId = null;
-    }
-  }
-
   protected updated() {
-    this._syncTicker();
-    if (!this._dialogOpen) return;
-    const hvacSelect = this.shadowRoot?.querySelector<HTMLSelectElement>('select[name="hvac_mode"]');
-    if (hvacSelect && hvacSelect.value !== this._hvacMode) {
-      hvacSelect.value = this._hvacMode;
-    }
-    const fanSelect = this.shadowRoot?.querySelector<HTMLSelectElement>('select[name="fan_mode"]');
-    if (fanSelect && fanSelect.value !== this._fanMode) {
-      fanSelect.value = this._fanMode;
-    }
+    const resolved = this._resolveHelpers();
+    this._schedule.syncHaTimer(this.hass, resolved.timerEntity, this._getTargetEntityId());
+    this._schedule.syncSelects(this.shadowRoot);
   }
 
   setConfig(config: MatteTimerCardConfig) {
@@ -497,7 +292,6 @@ export class MatteTimerCard extends LitElement {
     this._zone = initialZone;
     this._openedInLegacyMode =
       resolveHvacHelpers(this._config, this.hass, initialZone).mode === 'legacy';
-    this._dialogOpen = true;
 
     const resolved = this._resolveHelpers();
     const climate = this._getClimateEntity();
@@ -507,123 +301,33 @@ export class MatteTimerCard extends LitElement {
     const modeEntity = resolved.modeHelper ? this.hass?.states?.[resolved.modeHelper] : undefined;
 
     const parsedTemp = tempEntity?.state ? parseFloat(tempEntity.state) : NaN;
-    if (!Number.isNaN(parsedTemp)) {
-      this._temperature = parsedTemp;
-    } else if (typeof climate?.attributes?.temperature === 'number') {
-      this._temperature = climate.attributes.temperature;
-    }
+    const initialTemp = !Number.isNaN(parsedTemp)
+      ? parsedTemp
+      : typeof climate?.attributes?.temperature === 'number'
+        ? climate.attributes.temperature
+        : 21;
 
-    if (fanEntity?.state && fanEntity.state !== 'unavailable' && fanEntity.state !== 'unknown') {
-      this._fanMode = fanEntity.state;
-    } else if (typeof climate?.attributes?.fan_mode === 'string') {
-      this._fanMode = climate.attributes.fan_mode;
-    }
+    const initialFan =
+      fanEntity?.state && fanEntity.state !== 'unavailable' && fanEntity.state !== 'unknown'
+        ? fanEntity.state
+        : typeof climate?.attributes?.fan_mode === 'string'
+          ? climate.attributes.fan_mode
+          : Array.isArray(climate?.attributes?.fan_modes) && climate.attributes.fan_modes.length > 0
+            ? climate.attributes.fan_modes[0]
+            : 'auto';
 
-    if (modeEntity?.state && modeEntity.state !== 'unavailable' && modeEntity.state !== 'unknown') {
-      this._hvacMode = modeEntity.state;
-    } else if (climate?.state && climate.state !== 'unavailable' && climate.state !== 'unknown') {
-      this._hvacMode = climate.state;
-    }
-  }
+    const initialMode =
+      modeEntity?.state && modeEntity.state !== 'unavailable' && modeEntity.state !== 'unknown'
+        ? modeEntity.state
+        : climate?.state && climate.state !== 'unavailable' && climate.state !== 'unknown'
+          ? climate.state
+          : 'off';
 
-  private _closeDialog() {
-    this._scheduleError = null;
-    this._openedInLegacyMode = false;
-    this._dialogOpen = false;
-  }
-
-  private _executeTimer() {
-    if (this._feedback.isInFlight || !this.hass || !this._config) return;
-
-    const resolved = this._resolveHelpers();
-    const minutes = Math.min(480, Math.max(1, Math.round(Number(this._minutes)) || 30));
-    const duration = formatTimerDuration(minutes);
-    const hvacMode = this._hvacMode;
-    const temperature = this._temperature;
-    const fanMode = this._fanMode;
-    this._scheduleError = null;
-
-    if (resolved.mode === 'none') {
-      this._scheduleError = 'Configure a Timer Entity, helper entities, or Script Entity in the card editor.';
-      return;
-    }
-
-    if (resolved.mode === 'script' && resolved.scriptEntity) {
-      const scriptEntity = resolved.scriptEntity;
-      this._feedback.run(async () => {
-        await this.hass.callService(
-          'script',
-          'turn_on',
-          {
-            variables: {
-              entity_id: this._config.entity,
-              minutes,
-              duration,
-              hvac_mode: hvacMode,
-              temperature,
-              fan_mode: fanMode,
-            },
-          },
-          { entity_id: scriptEntity },
-        );
-        this._closeDialog();
-      });
-      return;
-    }
-
-    const steps: Array<{
-      domain: string;
-      service: string;
-      data: Record<string, any>;
-      target: Record<string, any>;
-    }> = [];
-
-    if (resolved.modeHelper) {
-      steps.push({
-        domain: 'input_select',
-        service: 'select_option',
-        data: { option: hvacMode },
-        target: { entity_id: resolved.modeHelper },
-      });
-    }
-
-    if (resolved.tempHelper && hvacMode !== 'off' && !Number.isNaN(temperature)) {
-      steps.push({
-        domain: 'input_number',
-        service: 'set_value',
-        data: { value: temperature },
-        target: { entity_id: resolved.tempHelper },
-      });
-    }
-
-    if (resolved.fanHelper && hvacMode !== 'off' && fanMode) {
-      steps.push({
-        domain: 'input_select',
-        service: 'select_option',
-        data: { option: fanMode },
-        target: { entity_id: resolved.fanHelper },
-      });
-    }
-
-    if (resolved.timerEntity) {
-      steps.push({
-        domain: 'timer',
-        service: 'start',
-        data: { duration },
-        target: { entity_id: resolved.timerEntity },
-      });
-    }
-
-    if (steps.length === 0) {
-      this._scheduleError = 'No configured schedule helpers apply to this action. Configure a Timer Entity, Mode Helper, or Script Entity.';
-      return;
-    }
-
-    this._feedback.run(async () => {
-      for (const step of steps) {
-        await this.hass.callService(step.domain, step.service, step.data, step.target);
-      }
-      this._closeDialog();
+    this._schedule.openDialog({
+      minutes: 30,
+      action: initialMode,
+      temperature: initialTemp,
+      mode: initialFan,
     });
   }
 
@@ -631,14 +335,11 @@ export class MatteTimerCard extends LitElement {
     e?.stopPropagation();
     if (!this.hass || !this._config) return;
     const resolved = this._resolveHelpers();
-    if (!resolved.timerEntity) return;
-    this._feedback.callService(
+    this._schedule.cancelActive(
       this.hass,
-      'timer',
-      'cancel',
-      {},
-      'warning',
-      { entity_id: resolved.timerEntity },
+      resolved.timerEntity,
+      this._feedback,
+      this._getTargetEntityId(),
     );
   }
 
@@ -647,7 +348,9 @@ export class MatteTimerCard extends LitElement {
 
     const icon = this._config.icon?.trim() || 'mdi:timer-outline';
     const title = this._config.name || 'Timer Settings';
-    const remaining = this._getTimerRemaining();
+    const resolved = this._resolveHelpers();
+    const targetEntityId = this._getTargetEntityId();
+    const remaining = this._schedule.getRemaining(this.hass, resolved.timerEntity, targetEntityId);
 
     return html`
       <div
@@ -691,12 +394,15 @@ export class MatteTimerCard extends LitElement {
         </div>
       </div>
 
-      ${this._dialogOpen ? this._renderDialog() : nothing}
+      ${this._renderDialog(title, resolved, targetEntityId)}
     `;
   }
 
-  private _renderDialog() {
-    const resolved = this._resolveHelpers();
+  private _renderDialog(
+    title: string,
+    resolved: ReturnType<MatteTimerCard['_resolveHelpers']>,
+    targetEntityId: string | undefined,
+  ) {
     const climate = this._getClimateEntity();
     const unit = this.hass?.config?.unit_system?.temperature || '°C';
     const isFahrenheit = unit === '°F';
@@ -705,166 +411,192 @@ export class MatteTimerCard extends LitElement {
     const step = climate?.attributes?.target_temp_step ?? 0.5;
     const hvacModes = this._getHvacModes(resolved);
     const fanModes = this._getFanModes(resolved);
-    const remaining = this._getTimerRemaining();
-    const unconfigured = resolved.mode === 'none';
+    const unconfigured = resolved.mode === 'none' && !targetEntityId;
 
-    return html`
-      <div class="dialog-container" @click=${this._closeDialog}>
-        <div
-          class="dialog"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Schedule HVAC Action"
-          @click=${(e: Event) => e.stopPropagation()}
-        >
-          <div class="dialog-header">
-            <h2 class="dialog-title">Schedule HVAC Action</h2>
-            <button
-              type="button"
-              class="close-btn"
-              aria-label="Close"
-              @click=${this._closeDialog}
-            >
-              <ha-icon .icon=${'mdi:close'}></ha-icon>
-            </button>
-          </div>
+    const customHint = unconfigured
+      ? 'Configure a Timer Entity, helper entities, Script Entity, or a climate.* entity in the card editor.'
+      : resolved.mode === 'script'
+        ? `Calls ${resolved.scriptEntity} when scheduled.`
+        : resolved.mode === 'explicit' || resolved.mode === 'legacy'
+          ? resolved.timerEntity
+            ? `Starts ${resolved.timerEntity} with your configured HVAC helpers.`
+            : 'Applies values to your configured HVAC helpers.'
+          : undefined;
 
-          ${remaining
-            ? html`
-                <div class="active-banner" role="status">
-                  <span>Timer active · ${remaining} remaining</span>
-                  <button
-                    type="button"
-                    class="cancel-timer-btn"
-                    @click=${this._cancelTimer}
-                  >
-                    Cancel Timer
-                  </button>
-                </div>
-              `
-            : nothing}
+    return this._schedule.renderDialog({
+      hass: this.hass,
+      entity: climate,
+      feedback: this._feedback,
+      timerEntity: resolved.timerEntity,
+      targetEntityId,
+      title: 'Schedule HVAC Action',
+      alwaysShowControls: true,
+      actionLabel: 'HVAC Mode',
+      actions: hvacModes.map((mode) => ({
+        value: mode,
+        label: this._formatOptionLabel(mode),
+      })),
+      modeLabel: 'Fan Mode',
+      modes: fanModes,
+      tempLabel: `Temperature (${unit})`,
+      tempMin: minTemp,
+      tempMax: maxTemp,
+      tempStep: step,
+      legacyZoneInput:
+        this._openedInLegacyMode && !hasExplicitHvacHelpers(this._config || {})
+          ? {
+              value: this._zone,
+              onInput: (val) => {
+                this._zone = val;
+              },
+            }
+          : undefined,
+      submitDisabled: unconfigured,
+      customHint,
+      customError: this._scheduleError,
+      onClose: () => {
+        this._scheduleError = null;
+        this._openedInLegacyMode = false;
+      },
+      onSubmit: ({ minutes, action: hvacMode, mode: fanMode, temperature }) => {
+        this._scheduleError = null;
+        const duration = formatTimerDuration(minutes);
 
-          ${unconfigured
-            ? html`
-                <div class="error" role="status">
-                  Configure a Timer Entity, helper entities, or Script Entity in the card editor.
-                </div>
-              `
-            : nothing}
+        if (resolved.mode === 'none') {
+          if (!targetEntityId) {
+            this._scheduleError =
+              'Configure a Timer Entity, helper entities, Script Entity, or a climate.* entity in the card editor.';
+            return;
+          }
+          const label = hvacMode === 'off' ? 'Turn off' : this._formatOptionLabel(hvacMode);
+          const supportsFan =
+            !climate ||
+            (Array.isArray(climate.attributes?.fan_modes) && climate.attributes.fan_modes.length > 0);
+          const steps: BackendActionStep[] = [
+            {
+              action: 'climate.set_hvac_mode',
+              target: { entity_id: targetEntityId },
+              data: { hvac_mode: hvacMode },
+            },
+          ];
+          if (hvacMode !== 'off' && !Number.isNaN(temperature)) {
+            steps.push({
+              action: 'climate.set_temperature',
+              target: { entity_id: targetEntityId },
+              data: { temperature },
+            });
+          }
+          if (hvacMode !== 'off' && fanMode && supportsFan) {
+            steps.push({
+              action: 'climate.set_fan_mode',
+              target: { entity_id: targetEntityId },
+              data: { fan_mode: fanMode },
+            });
+          }
+          this._schedule.scheduleWithBackend({
+            hass: this.hass,
+            targetEntityId,
+            aliasName: title,
+            minutes,
+            label,
+            steps,
+            feedback: this._feedback,
+            onSuccess: () => {
+              this._openedInLegacyMode = false;
+            },
+          });
+          return;
+        }
 
-          ${this._openedInLegacyMode && !hasExplicitHvacHelpers(this._config || {})
-            ? html`
-                <div class="form-group">
-                  <label class="form-label">Zone</label>
-                  <input
-                    type="text"
-                    class="form-input"
-                    .value=${this._zone}
-                    @input=${(e: Event) => {
-                      this._zone = (e.target as HTMLInputElement).value;
-                    }}
-                    placeholder="e.g., living_room"
-                  />
-                  <div class="form-hint">Enter zone slug matching your helper names</div>
-                </div>
-              `
-            : nothing}
+        if (resolved.mode === 'script' && resolved.scriptEntity) {
+          const scriptEntity = resolved.scriptEntity;
+          return Promise.resolve(
+            this.hass.callService(
+              'script',
+              'turn_on',
+              {
+                variables: {
+                  entity_id: this._config.entity,
+                  minutes,
+                  duration,
+                  hvac_mode: hvacMode,
+                  temperature,
+                  fan_mode: fanMode,
+                },
+              },
+              { entity_id: scriptEntity },
+            ),
+          ).then(() => {
+            this._scheduleError = null;
+            this._openedInLegacyMode = false;
+            this._schedule.closeDialog();
+          });
+        }
 
-          <div class="form-group">
-            <label class="form-label">Delay (minutes)</label>
-            <input
-              type="number"
-              class="form-input"
-              .value=${String(this._minutes)}
-              @input=${(e: Event) => {
-                const val = parseFloat((e.target as HTMLInputElement).value);
-                this._minutes = Number.isNaN(val) ? 0 : val;
-              }}
-              min="1"
-              max="480"
-            />
-            <div class="form-hint">Delay before action executes (1-480 minutes)</div>
-          </div>
+        const steps: Array<{
+          domain: string;
+          service: string;
+          data: Record<string, any>;
+          target: Record<string, any>;
+        }> = [];
 
-          <div class="form-group">
-            <label class="form-label">HVAC Mode</label>
-            <select
-              class="form-select"
-              name="hvac_mode"
-              @change=${(e: Event) => {
-                this._hvacMode = (e.target as HTMLSelectElement).value;
-              }}
-            >
-              ${hvacModes.map(
-                (mode) => html`
-                  <option value=${mode} .selected=${this._hvacMode === mode}>
-                    ${this._formatOptionLabel(mode)}
-                  </option>
-                `,
-              )}
-            </select>
-            <div class="form-hint">Target HVAC mode</div>
-          </div>
+        if (resolved.modeHelper) {
+          steps.push({
+            domain: 'input_select',
+            service: 'select_option',
+            data: { option: hvacMode },
+            target: { entity_id: resolved.modeHelper },
+          });
+        }
 
-          <div class="form-group">
-            <label class="form-label">Temperature (${unit})</label>
-            <input
-              type="number"
-              class="form-input"
-              .value=${String(this._temperature)}
-              @input=${(e: Event) => {
-                const val = parseFloat((e.target as HTMLInputElement).value);
-                this._temperature = Number.isNaN(val) ? 21 : val;
-              }}
-              min=${minTemp}
-              max=${maxTemp}
-              step=${step}
-            />
-            <div class="form-hint">Target temperature (ignored when mode is off)</div>
-          </div>
+        if (resolved.tempHelper && hvacMode !== 'off' && !Number.isNaN(temperature)) {
+          steps.push({
+            domain: 'input_number',
+            service: 'set_value',
+            data: { value: temperature },
+            target: { entity_id: resolved.tempHelper },
+          });
+        }
 
-          <div class="form-group">
-            <label class="form-label">Fan Mode</label>
-            <select
-              class="form-select"
-              name="fan_mode"
-              @change=${(e: Event) => {
-                this._fanMode = (e.target as HTMLSelectElement).value;
-              }}
-            >
-              ${fanModes.map(
-                (mode) => html`
-                  <option value=${mode} .selected=${this._fanMode === mode}>
-                    ${this._formatOptionLabel(mode)}
-                  </option>
-                `,
-              )}
-            </select>
-            <div class="form-hint">Optional fan mode (ignored when mode is off)</div>
-          </div>
+        if (resolved.fanHelper && hvacMode !== 'off' && fanMode) {
+          steps.push({
+            domain: 'input_select',
+            service: 'select_option',
+            data: { option: fanMode },
+            target: { entity_id: resolved.fanHelper },
+          });
+        }
 
-          <div class="action-buttons">
-            <button
-              type="button"
-              class="btn btn-primary ${this._feedback.pending ? 'loading' : ''}"
-              ?disabled=${this._feedback.isInFlight || unconfigured}
-              @click=${this._executeTimer}
-            >
-              Schedule Action
-            </button>
-            <button type="button" class="btn btn-secondary" @click=${this._closeDialog}>
-              Cancel
-            </button>
-          </div>
+        if (resolved.timerEntity) {
+          steps.push({
+            domain: 'timer',
+            service: 'start',
+            data: { duration },
+            target: { entity_id: resolved.timerEntity },
+          });
+        }
 
-          ${this._scheduleError
-            ? html`<div class="error" role="alert">${this._scheduleError}</div>`
-            : this._feedback.error
-              ? html`<div class="error" role="alert">Failed to schedule action</div>`
-              : nothing}
-        </div>
-      </div>
-    `;
+        if (steps.length === 0) {
+          this._scheduleError =
+            'No configured schedule helpers apply to this action. Configure a Timer Entity, Mode Helper, or Script Entity.';
+          return;
+        }
+
+        return (async () => {
+          for (const stepCall of steps) {
+            await this.hass.callService(
+              stepCall.domain,
+              stepCall.service,
+              stepCall.data,
+              stepCall.target,
+            );
+          }
+          this._scheduleError = null;
+          this._openedInLegacyMode = false;
+          this._schedule.closeDialog();
+        })();
+      },
+    });
   }
 }
 

@@ -715,11 +715,11 @@ export class MatteLightCard extends LitElement {
     ) {
       this._draftScene = null;
     }
-    this._schedule.syncSelects(this.shadowRoot);
   }
 
   updated() {
-    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity);
+    this._schedule.syncSelects(this.shadowRoot);
+    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity, this._config?.entity);
   }
 
   setConfig(config: MatteLightCardConfig) {
@@ -1240,6 +1240,7 @@ export class MatteLightCard extends LitElement {
                         disabled: isUnavailable,
                         hass: this.hass,
                         timerEntity: this._config.timer_entity,
+                        targetEntityId: this._config.entity,
                         feedback: this._feedback,
                         onOpen: () =>
                           this._schedule.openDialog({
@@ -1585,6 +1586,7 @@ export class MatteLightCard extends LitElement {
             entity,
             feedback: this._feedback,
             timerEntity: this._config.timer_entity,
+            targetEntityId: this._config.entity,
             title: `Schedule ${name}`,
             actions: [
               { value: 'turn_off', label: 'Turn Off' },
@@ -1601,24 +1603,26 @@ export class MatteLightCard extends LitElement {
                 this._schedule.startHaTimer(this.hass, haTimerEntity, minutes, this._feedback);
                 return;
               }
+              const domain = this._config.entity.split('.')[0] === 'scene' ? 'scene' : 'light';
               const label = action === 'turn_on' ? (dimmable ? `On ${Math.round(level)}%` : 'Turn on') : 'Turn off';
-              this._schedule.scheduleDelayed(minutes, label, this._feedback, () => {
-                const domain = this._config.entity.split('.')[0] === 'scene' ? 'scene' : 'light';
-                if (action === 'turn_off') {
-                  return this.hass.callService(
-                    domain,
-                    'turn_off',
-                    {},
-                    { entity_id: this._config.entity },
-                  );
-                }
-                const data: Record<string, any> = {};
-                if (domain === 'light' && dimmable && level > 0) {
-                  data.brightness_pct = Math.min(100, Math.max(1, Math.round(level)));
-                }
-                return this.hass.callService(domain, 'turn_on', data, {
-                  entity_id: this._config.entity,
-                });
+              const data: Record<string, any> = {};
+              if (action === 'turn_on' && domain === 'light' && dimmable && level > 0) {
+                data.brightness_pct = Math.min(100, Math.max(1, Math.round(level)));
+              }
+              this._schedule.scheduleWithBackend({
+                hass: this.hass,
+                targetEntityId: this._config.entity,
+                aliasName: name,
+                minutes,
+                label,
+                feedback: this._feedback,
+                steps: [
+                  {
+                    action: `${domain}.${action === 'turn_off' ? 'turn_off' : 'turn_on'}`,
+                    target: { entity_id: this._config.entity },
+                    ...(Object.keys(data).length > 0 ? { data } : {}),
+                  },
+                ],
               });
             },
           })

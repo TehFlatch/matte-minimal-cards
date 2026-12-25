@@ -544,7 +544,7 @@ export class MatteCoverCard extends LitElement {
 
   updated() {
     this._schedule.syncSelects(this.shadowRoot);
-    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity);
+    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity, this._config?.entity);
   }
 
   static getConfigForm() {
@@ -984,6 +984,7 @@ export class MatteCoverCard extends LitElement {
                 disabled: isUnavailable,
                 hass: this.hass,
                 timerEntity: this._config.timer_entity,
+                targetEntityId: this._config.entity,
                 feedback: this._feedback,
                 onOpen: () =>
                   this._schedule.openDialog({
@@ -1088,6 +1089,7 @@ export class MatteCoverCard extends LitElement {
             entity,
             feedback: this._feedback,
             timerEntity: this._config.timer_entity,
+            targetEntityId: this._config.entity,
             title: `Schedule ${name}`,
             actions: [
               { value: 'close', label: 'Close' },
@@ -1114,36 +1116,41 @@ export class MatteCoverCard extends LitElement {
                     : action === 'stop'
                       ? 'Stop'
                       : 'Close';
-              this._schedule.scheduleDelayed(minutes, label, this._feedback, () => {
-                const activeSpeed = this._getActiveSpeed();
-                if (action === 'set_position') {
-                  const data: Record<string, any> = {
-                    position: Math.min(100, Math.max(0, Math.round(level))),
-                  };
-                  if (activeSpeed !== null) data.speed = activeSpeed;
-                  return this.hass.callService(
-                    'cover',
-                    'set_cover_position',
-                    data,
-                    { entity_id: this._config.entity },
-                  );
-                }
-                const service =
+              const activeSpeed = this._getActiveSpeed();
+              const data: Record<string, any> = {};
+              let service = 'close_cover';
+              if (action === 'set_position') {
+                service = 'set_cover_position';
+                data.position = Math.min(100, Math.max(0, Math.round(level)));
+                if (activeSpeed !== null) data.speed = activeSpeed;
+              } else {
+                service =
                   action === 'open'
                     ? 'open_cover'
                     : action === 'stop'
                       ? 'stop_cover'
                       : 'close_cover';
-                const data: Record<string, any> = {};
                 if (
                   activeSpeed !== null &&
                   (service === 'open_cover' || service === 'close_cover')
                 ) {
                   data.speed = activeSpeed;
                 }
-                return this.hass.callService('cover', service, data, {
-                  entity_id: this._config.entity,
-                });
+              }
+              this._schedule.scheduleWithBackend({
+                hass: this.hass,
+                targetEntityId: this._config.entity,
+                aliasName: name,
+                minutes,
+                label,
+                feedback: this._feedback,
+                steps: [
+                  {
+                    action: `cover.${service}`,
+                    target: { entity_id: this._config.entity },
+                    ...(Object.keys(data).length > 0 ? { data } : {}),
+                  },
+                ],
               });
             },
           })

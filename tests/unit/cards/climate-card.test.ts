@@ -475,7 +475,7 @@ describe('matte-climate-card', () => {
     await el.updateComplete;
     const dialog = el.shadowRoot!.querySelector('.schedule-dialog')!;
     // Pre-populated from climate entity, NOT from ignored legacy helper
-    expect(dialog.querySelector<HTMLSelectElement>('select[name="hvac_mode"]')!.value).toBe('cool');
+    expect(dialog.querySelector<HTMLSelectElement>('select[name="schedule_action"]')!.value).toBe('cool');
 
     (dialog.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
     for (let i = 0; i < 6; i++) await Promise.resolve();
@@ -726,5 +726,90 @@ describe('matte-climate-card', () => {
     const el = document.createElement('matte-climate-card') as any;
     expect(Number.isInteger(el.getCardSize())).toBe(true);
     expect(el.getCardSize()).toBeGreaterThan(0);
+  });
+
+  it('provisions built-in HA backend timer and automation out of the box when no helpers are set', async () => {
+    const callWS = vi.fn(async (msg: any) => {
+      if (msg.type === 'timer/list') return [];
+      if (msg.type === 'timer/create') return { id: 'matte_schedule_climate_living' };
+      return null;
+    });
+    const callApi = vi.fn().mockResolvedValue({});
+    const hass = createMockHass({
+      states: {
+        'climate.living': {
+          entity_id: 'climate.living',
+          state: 'off',
+          attributes: {
+            friendly_name: 'Living AC',
+            temperature: 22,
+            hvac_modes: ['off', 'cool', 'heat'],
+            fan_mode: 'low',
+            fan_modes: ['auto', 'low', 'high'],
+          },
+        },
+      },
+      callWS,
+      callApi,
+      user: { is_admin: true },
+    });
+
+    const el = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.living', show_schedule: true },
+      hass,
+    );
+
+    (el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement).click();
+    await el.updateComplete;
+
+    const dialog = el.shadowRoot!.querySelector('.schedule-dialog')!;
+    expect(dialog.querySelector('.schedule-form-hint')?.getAttribute('data-timer-mode')).toBe(
+      'ha-backend',
+    );
+    expect(dialog.querySelector('.schedule-btn-secondary')?.textContent?.trim()).toBe('Close');
+
+    const preset1h = Array.from(dialog.querySelectorAll('.schedule-preset-btn')).find(
+      (b) => b.textContent?.trim() === '1h',
+    ) as HTMLButtonElement;
+    expect(preset1h).not.toBeUndefined();
+    preset1h.click();
+
+    const selects = dialog.querySelectorAll<HTMLSelectElement>('select');
+    selects[0].value = 'cool';
+    selects[0].dispatchEvent(new Event('change', { bubbles: true }));
+    selects[1].value = 'high';
+    selects[1].dispatchEvent(new Event('change', { bubbles: true }));
+    await el.updateComplete;
+
+    (dialog.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    await el.updateComplete;
+
+    expect(callWS).toHaveBeenCalledWith({
+      type: 'timer/create',
+      name: 'matte_schedule_climate_living',
+      icon: 'mdi:timer-outline',
+      restore: true,
+    });
+    expect(callApi).toHaveBeenCalledWith(
+      'POST',
+      'config/automation/config/matte_schedule_climate_living',
+      expect.objectContaining({
+        alias: 'Matte Schedule: Living AC',
+        actions: [
+          { action: 'climate.set_hvac_mode', target: { entity_id: 'climate.living' }, data: { hvac_mode: 'cool' } },
+          { action: 'climate.set_temperature', target: { entity_id: 'climate.living' }, data: { temperature: 22 } },
+          { action: 'climate.set_fan_mode', target: { entity_id: 'climate.living' }, data: { fan_mode: 'high' } },
+        ],
+      }),
+    );
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'timer',
+      service: 'start',
+      data: { duration: '01:00:00' },
+      target: { entity_id: 'timer.matte_schedule_climate_living' },
+    });
+    expect(el.shadowRoot!.querySelector('.schedule-dialog')).toBeNull();
   });
 });

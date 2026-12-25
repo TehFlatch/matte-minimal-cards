@@ -391,7 +391,7 @@ export class MatteWaterHeaterCard extends LitElement {
       }
     }
     this._schedule.syncSelects(this.shadowRoot);
-    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity);
+    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity, this._config?.entity);
   }
 
   setConfig(config: MatteWaterHeaterCardConfig) {
@@ -807,6 +807,7 @@ export class MatteWaterHeaterCard extends LitElement {
                         disabled: readOnly || isUnavailable,
                         hass: this.hass,
                         timerEntity: this._config.timer_entity,
+                        targetEntityId: this._config.entity,
                         feedback: this._feedback,
                         onOpen: () => {
                           const opModes: string[] = Array.isArray(entity.attributes.operation_list)
@@ -1011,7 +1012,8 @@ export class MatteWaterHeaterCard extends LitElement {
             entity,
             feedback: this._feedback,
             timerEntity: this._config.timer_entity,
-            title: `Schedule ${name}`,
+            targetEntityId: this._config.entity,
+            title: `Schedule ${this._config.name || entity.attributes.friendly_name || this._config.entity}`,
             actions: [
               { value: "turn_off", label: "Turn Off" },
               { value: "turn_on", label: "Turn On" },
@@ -1039,40 +1041,47 @@ export class MatteWaterHeaterCard extends LitElement {
                   : action === "set_mode"
                     ? `${mode || "Set"} ${temperature}${tempUnit}`
                     : `Turn on ${temperature}${tempUnit}`;
-              this._schedule.scheduleDelayed(minutes, label, this._feedback, async () => {
-                if (action === "turn_off") {
-                  await this.hass.callService(
-                    "water_heater",
-                    "turn_off",
-                    {},
-                    { entity_id: this._config.entity },
-                  );
-                  return;
-                }
+              const steps: Array<{
+                action: string;
+                target?: Record<string, any>;
+                data?: Record<string, any>;
+              }> = [];
+              if (action === "turn_off") {
+                steps.push({
+                  action: "water_heater.turn_off",
+                  target: { entity_id: this._config.entity },
+                });
+              } else {
                 if (action === "turn_on") {
-                  await this.hass.callService(
-                    "water_heater",
-                    "turn_on",
-                    {},
-                    { entity_id: this._config.entity },
-                  );
+                  steps.push({
+                    action: "water_heater.turn_on",
+                    target: { entity_id: this._config.entity },
+                  });
                 }
                 if (mode) {
-                  await this.hass.callService(
-                    "water_heater",
-                    "set_operation_mode",
-                    { operation_mode: mode },
-                    { entity_id: this._config.entity },
-                  );
+                  steps.push({
+                    action: "water_heater.set_operation_mode",
+                    target: { entity_id: this._config.entity },
+                    data: { operation_mode: mode },
+                  });
                 }
                 if (!Number.isNaN(temperature)) {
-                  await this.hass.callService(
-                    "water_heater",
-                    "set_temperature",
-                    { temperature },
-                    { entity_id: this._config.entity },
-                  );
+                  steps.push({
+                    action: "water_heater.set_temperature",
+                    target: { entity_id: this._config.entity },
+                    data: { temperature },
+                  });
                 }
+              }
+              this._schedule.scheduleWithBackend({
+                hass: this.hass,
+                targetEntityId: this._config.entity,
+                aliasName:
+                  this._config.name || entity.attributes.friendly_name || this._config.entity,
+                minutes,
+                label,
+                feedback: this._feedback,
+                steps,
               });
             },
           })

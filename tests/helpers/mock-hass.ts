@@ -63,8 +63,12 @@ export interface MockHassOptions {
   devices?: Record<string, HassDeviceRegistryEntry>;
   areas?: Record<string, HassAreaRegistryEntry>;
   temperatureUnit?: string;
+  version?: string;
+  user?: { is_admin?: boolean };
   rejectService?: boolean;
   wsOverrides?: MockWSOverrides;
+  callApi?: HomeAssistant['callApi'];
+  callWS?: HomeAssistant['callWS'];
   onServiceCall?: (call: RecordedServiceCall) => void;
   onWSCall?: (msg: Record<string, any>) => void;
 }
@@ -162,10 +166,13 @@ export function createMockHass(options: MockHassOptions = {}): MockHass {
     devices: options.devices ? { ...options.devices } : undefined,
     areas: options.areas ? { ...options.areas } : undefined,
     config: {
+      ...(options.version ? { version: options.version } : {}),
       unit_system: {
         temperature: options.temperatureUnit ?? '°C',
       },
     },
+    ...(options.user ? { user: options.user } : {}),
+    ...(options.callApi ? { callApi: options.callApi } : {}),
     serviceCalls,
     wsCalls,
     async callService(domain, service, data, target) {
@@ -176,9 +183,11 @@ export function createMockHass(options: MockHassOptions = {}): MockHass {
         throw new Error(`Mock service failure: ${domain}.${service}`);
       }
     },
-    async callWS<T = any>(msg: Record<string, any>): Promise<T> {
-      wsCalls.push(msg);
-      options.onWSCall?.(msg);
+    callWS:
+      options.callWS ??
+      (async <T = any>(msg: Record<string, any>): Promise<T> => {
+        wsCalls.push(msg);
+        options.onWSCall?.(msg);
 
       if (msg.type === 'history/history_during_period') {
         if (wsOverrides.failHistory) {
@@ -221,6 +230,6 @@ export function createMockHass(options: MockHassOptions = {}): MockHass {
       }
 
       return {} as T;
-    },
+    }),
   };
 }

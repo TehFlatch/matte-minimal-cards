@@ -438,7 +438,7 @@ export class MatteControlTile extends LitElement {
 
   updated() {
     this._schedule.syncSelects(this.shadowRoot);
-    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity);
+    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity, this._config?.entity);
     if (!this.hass || !this._config || !this._config.show_sparkline) return;
     void this._sparkline.maybeFetch(
       this.hass,
@@ -748,6 +748,7 @@ export class MatteControlTile extends LitElement {
               disabled: isUnavailable,
               hass: this.hass,
               timerEntity: this._config.timer_entity,
+              targetEntityId: this._config.entity,
               feedback: this._feedback,
               onOpen: () =>
                 this._schedule.openDialog({
@@ -763,6 +764,7 @@ export class MatteControlTile extends LitElement {
             entity,
             feedback: this._feedback,
             timerEntity: this._config.timer_entity,
+            targetEntityId: this._config.entity,
             title: `Schedule ${name}`,
             actions: [
               { value: "turn_off", label: "Turn Off" },
@@ -781,14 +783,20 @@ export class MatteControlTile extends LitElement {
                   : action === "toggle"
                     ? "Toggle"
                     : "Turn off";
-              this._schedule.scheduleDelayed(minutes, label, this._feedback, () =>
-                this.hass.callService(
-                  "homeassistant",
-                  action,
-                  {},
-                  { entity_id: this._config.entity },
-                ),
-              );
+              this._schedule.scheduleWithBackend({
+                hass: this.hass,
+                targetEntityId: this._config.entity,
+                aliasName: name,
+                minutes,
+                label,
+                feedback: this._feedback,
+                steps: [
+                  {
+                    action: `homeassistant.${action}`,
+                    target: { entity_id: this._config.entity },
+                  },
+                ],
+              });
             },
           })
         : nothing}

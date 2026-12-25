@@ -70,12 +70,12 @@ describe('matte-timer-card', () => {
     );
 
     expect(el.shadowRoot!.textContent).toContain('AC Timer');
-    expect(el.shadowRoot!.querySelector('.dialog')).toBeNull();
+    expect(el.shadowRoot!.querySelector('.schedule-dialog')).toBeNull();
 
     (el.shadowRoot!.querySelector('.card') as HTMLElement).click();
     await el.updateComplete;
 
-    const dialog = el.shadowRoot!.querySelector('.dialog');
+    const dialog = el.shadowRoot!.querySelector('.schedule-dialog');
     expect(dialog).not.toBeNull();
 
     const inputs = dialog!.querySelectorAll<HTMLInputElement>('input');
@@ -90,7 +90,7 @@ describe('matte-timer-card', () => {
     inputs[1].dispatchEvent(new Event('input', { bubbles: true }));
     await el.updateComplete;
 
-    (dialog!.querySelector('.btn-primary') as HTMLButtonElement).click();
+    (dialog!.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
     await flushMicrotasks();
     await el.updateComplete;
 
@@ -122,7 +122,7 @@ describe('matte-timer-card', () => {
     ]);
 
     // Dialog closes after successful submit
-    expect(el.shadowRoot!.querySelector('.dialog')).toBeNull();
+    expect(el.shadowRoot!.querySelector('.schedule-dialog')).toBeNull();
   });
 
   it('skips temp and fan services when mode is off', async () => {
@@ -149,7 +149,7 @@ describe('matte-timer-card', () => {
     (el.shadowRoot!.querySelector('.card') as HTMLElement).click();
     await el.updateComplete;
 
-    (el.shadowRoot!.querySelector('.btn-primary') as HTMLButtonElement).click();
+    (el.shadowRoot!.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
     await flushMicrotasks();
     await el.updateComplete;
 
@@ -180,16 +180,86 @@ describe('matte-timer-card', () => {
     (el.shadowRoot!.querySelector('.card') as HTMLElement).click();
     await el.updateComplete;
 
-    const dialog = el.shadowRoot!.querySelector('.dialog')!;
-    expect(dialog.textContent).toContain(
-      'Configure a Timer Entity, helper entities, or Script Entity in the card editor.',
-    );
+    const dialog = el.shadowRoot!.querySelector('.schedule-dialog')!;
+    expect(dialog.textContent).toContain('Configure a Timer Entity');
     expect(dialog.textContent).not.toContain('Enter zone slug matching your helper names');
-    const submitBtn = dialog.querySelector('.btn-primary') as HTMLButtonElement;
+    const submitBtn = dialog.querySelector('.schedule-btn-primary') as HTMLButtonElement;
     expect(submitBtn.disabled).toBe(true);
     submitBtn.click();
     await flushMicrotasks();
     expect(hass.serviceCalls).toEqual([]);
+  });
+
+  it('schedules directly with built-in HA backend when targeting a climate entity with no helpers', async () => {
+    const callWS = vi.fn(async (msg: any) => {
+      if (msg.type === 'timer/list') return [];
+      if (msg.type === 'timer/create') return { id: 'matte_schedule_climate_bedroom' };
+      return null;
+    });
+    const callApi = vi.fn().mockResolvedValue({ result: 'ok' });
+    const hass = createMockHass({
+      states: {
+        'climate.bedroom': {
+          entity_id: 'climate.bedroom',
+          state: 'off',
+          attributes: {
+            friendly_name: 'Bedroom AC',
+            temperature: 22,
+            hvac_modes: ['off', 'cool', 'heat'],
+            fan_mode: 'auto',
+            fan_modes: ['auto', 'high'],
+          },
+        },
+      },
+      callWS,
+      callApi,
+    });
+
+    const el = await mountCard(
+      'matte-timer-card',
+      { type: 'custom:matte-timer-card', entity: 'climate.bedroom', name: 'Bedroom Timer' },
+      hass,
+    );
+
+    (el.shadowRoot!.querySelector('.card') as HTMLElement).click();
+    await el.updateComplete;
+
+    const dialog = el.shadowRoot!.querySelector('.schedule-dialog')!;
+    expect(dialog.querySelector('.schedule-form-hint')?.getAttribute('data-timer-mode')).toBe(
+      'ha-backend',
+    );
+    const preset15 = Array.from(dialog.querySelectorAll('.schedule-preset-btn')).find(
+      (b) => b.textContent?.trim() === '15m',
+    ) as HTMLButtonElement;
+    expect(preset15).not.toBeUndefined();
+    preset15.click();
+    await el.updateComplete;
+
+    (dialog.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
+    await flushMicrotasks();
+    await el.updateComplete;
+
+    expect(callWS).toHaveBeenCalledWith({ type: 'timer/list' });
+    expect(callWS).toHaveBeenCalledWith({
+      type: 'timer/create',
+      name: 'matte_schedule_climate_bedroom',
+      icon: 'mdi:timer-outline',
+      restore: true,
+    });
+    expect(callApi).toHaveBeenCalledWith(
+      'POST',
+      'config/automation/config/matte_schedule_climate_bedroom',
+      expect.objectContaining({
+        alias: 'Matte Schedule: Bedroom Timer',
+        mode: 'restart',
+      }),
+    );
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'timer',
+      service: 'start',
+      data: { duration: '00:15:00' },
+      target: { entity_id: 'timer.matte_schedule_climate_bedroom' },
+    });
   });
 
   it('works without entity when timer_entity or script_entity is set and hides Zone input', async () => {
@@ -216,7 +286,7 @@ describe('matte-timer-card', () => {
     (timerEl.shadowRoot!.querySelector('.card') as HTMLElement).click();
     await timerEl.updateComplete;
     expect(timerEl.shadowRoot!.textContent).not.toContain('Enter zone slug matching your helper names');
-    (timerEl.shadowRoot!.querySelector('.btn-primary') as HTMLButtonElement).click();
+    (timerEl.shadowRoot!.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
     await flushMicrotasks();
 
     expect(hass.serviceCalls).toEqual([
@@ -237,7 +307,7 @@ describe('matte-timer-card', () => {
     (scriptEl.shadowRoot!.querySelector('.card') as HTMLElement).click();
     await scriptEl.updateComplete;
     expect(scriptEl.shadowRoot!.textContent).not.toContain('Enter zone slug matching your helper names');
-    (scriptEl.shadowRoot!.querySelector('.btn-primary') as HTMLButtonElement).click();
+    (scriptEl.shadowRoot!.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
     await flushMicrotasks();
 
     expect(hass.serviceCalls).toEqual([
@@ -337,12 +407,12 @@ describe('matte-timer-card', () => {
     (el.shadowRoot!.querySelector('.card') as HTMLElement).click();
     await el.updateComplete;
 
-    (el.shadowRoot!.querySelector('.btn-primary') as HTMLButtonElement).click();
+    (el.shadowRoot!.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
     await flushMicrotasks();
     await el.updateComplete;
 
-    expect(el.shadowRoot!.querySelector('.dialog')).not.toBeNull();
-    expect(el.shadowRoot!.querySelector('.error')).not.toBeNull();
+    expect(el.shadowRoot!.querySelector('.schedule-dialog')).not.toBeNull();
+    expect(el.shadowRoot!.querySelector('.schedule-error')).not.toBeNull();
   });
 
   it('shows active timer status and cancels via header or dialog button', async () => {
@@ -376,7 +446,7 @@ describe('matte-timer-card', () => {
       target: { entity_id: 'timer.living_room_ac_delay' },
     });
     // Clicking cancel must not open the dialog
-    expect(el.shadowRoot!.querySelector('.dialog')).toBeNull();
+    expect(el.shadowRoot!.querySelector('.schedule-dialog')).toBeNull();
   });
 
   it('keeps legacy Zone input mounted mid-keystroke and targets updated zone on submit', async () => {
@@ -423,7 +493,7 @@ describe('matte-timer-card', () => {
     getZoneInput()!.dispatchEvent(new Event('input', { bubbles: true }));
     await el.updateComplete;
 
-    (el.shadowRoot!.querySelector('.btn-primary') as HTMLButtonElement).click();
+    (el.shadowRoot!.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
     await flushMicrotasks();
     await el.updateComplete;
 

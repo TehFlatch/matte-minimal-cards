@@ -90,7 +90,7 @@ Every card adapts automatically to Home Assistant **light**, **dark**, and custo
 
 1. Download `matte-minimal-cards.js` from the [latest release](https://github.com/TehFlatch/matte-minimal-cards/releases/latest).
 2. Copy it to `<config>/www/matte-minimal-cards.js`.
-3. Add `/local/matte-minimal-cards.js?v=2.6.4` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
+3. Add `/local/matte-minimal-cards.js?v=2.6.5` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
 
 > **Cache busting for `/local/` resources:** Home Assistant serves `/local/` files with a 31-day browser cache (`public, max-age=2678400`). On manual installs (and YAML-mode dashboard resources even when using HACS or Marketplace), bump the `?v=...` query string whenever you update the file. Storage-mode HACS (`?hacstag=...`) and Marketplace (`?v=<id>-<version>`) auto-version resource URLs automatically. If a client stays stale, do a hard browser refresh or open **Settings → Reset frontend cache** in the Home Assistant Companion app.
 
@@ -132,7 +132,7 @@ In any card or badge editor, click **Show Code Editor** to paste one of the YAML
     data:
       brightness_pct: 60
   ```
-- **Delayed Scheduling (`show_schedule` & `timer_entity`)**: Seven cards (`climate`, `water-heater`, `light`, `fan`, `cover`, `media-player`, and `control-tile` on schedulable domains) support an optional `show_schedule` timer button with quick-cancel controls. Pair it with a native Home Assistant `timer_entity` (with `restore: true` and a `timer.finished` automation) for persistent cross-device countdowns that survive view switches, app reloads, and restarts — or leave `timer_entity` blank for the zero-setup in-browser countdown fallback (`climate-card` instead uses explicit `Schedule Helpers` or `script_entity`).
+- **Delayed Scheduling (`show_schedule` & `timer_entity`)**: All eight controllable/scheduling cards (`climate`, `timer`, `water-heater`, `light`, `fan`, `cover`, `media-player`, and `control-tile` on schedulable domains) share a unified timer dialog with preset chips (`15m`/`30m`/`1h`/`2h`) and quick-cancel controls. Out of the box (for admin users), each card automatically creates and manages its own Home Assistant `timer.matte_schedule_<entity>` helper (`restore: true`) and `matte_schedule_<entity>` automation for persistent cross-device countdowns that survive reloads and restarts, falling back cleanly to an in-browser timer if backend APIs are unavailable — or you can optionally specify a custom `timer_entity` / `script_entity` / HVAC helpers to override it.
 - **Inline Confirmations & Feedback**: Actions with `confirmation` display an inline matte overlay instead of a browser dialog. Service calls show subtle pending/error feedback, and missing entities render a clean dashed placeholder.
 - **Accessibility & Touch Ergonomics**: Keyboard navigation, `:focus-visible` rings, ARIA roles/labels, `tabular-nums` alignment, `36px` slider touch targets with `touch-action: pan-y`, and `prefers-reduced-motion` support across all components.
 - **Native Haptic Feedback**: Triggers Home Assistant Companion App `haptic` events (`light`, `medium`, `selection`, `warning`) on taps, holds, slider commits, mode switches, and alarm keypad presses.
@@ -266,7 +266,7 @@ secondary_info: state        # state | last-changed | last-updated | none
 | `sparkline_hours` | number | `12` | Sparkline history lookback window (`1`–`72`). |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
 | `show_schedule` | boolean | `false` | Show a timer button to schedule delayed actions on supported domains (`light`, `switch`, `fan`, `climate`, `water_heater`, `cover`, `media_player`, `input_boolean`, `lock`, `humidifier`, `siren`, `valve`). |
-| `timer_entity` | string | — | Optional native HA `timer.*` helper (enable `restore: true` and trigger an automation on `timer.finished` for cross-device countdowns). Leave blank for the browser fallback. |
+| `timer_entity` | string | — | Optional native HA `timer.*` helper override (leave blank to auto-provision `timer.matte_schedule_<entity>` & automation, with browser fallback). |
 | `tap_action` | action | `toggle` (controllable entities), else `none` | Card tap gesture action (set `{ action: none }` to disable). |
 | `hold_action` / `double_tap_action` | action | `none` | Optional hold and double-tap gesture actions. |
 
@@ -430,9 +430,9 @@ tap_action:
 Dedicated `climate` card with a large current-temperature readout, header power toggle, optional humidity sensor, glowing target slider with live current-temperature track marker, optional `−`/`+` steppers, and auto-filtered HVAC/fan/swing/preset mode pills.
 
 **Setup & Usage**
-- **Setup**: Select a `climate` entity and optional `humidity_entity` (falls back to `attributes.current_humidity`). Toggle `show_power`, `show_steppers`, `show_swing_modes`, `show_target_humidity`, `show_schedule`, and `read_only` under **Controls & Modes**; configure explicit `timer_entity`, `mode_helper`, `temp_helper`, `fan_helper`, or `script_entity` under **Schedule Helpers**; adjust `min_temp`/`max_temp`/`step` and gradient colors under **Temperature Range & Colors**; and set icon/secondary info under **Appearance**.
+- **Setup**: Select a `climate` entity and optional `humidity_entity` (falls back to `attributes.current_humidity`). Toggle `show_power`, `show_steppers`, `show_swing_modes`, `show_target_humidity`, `show_schedule`, and `read_only` under **Controls & Modes**; optionally customize `timer_entity`, `mode_helper`, `temp_helper`, `fan_helper`, or `script_entity` under **Schedule Helpers**; adjust `min_temp`/`max_temp`/`step` and gradient colors under **Temperature Range & Colors**; and set icon/secondary info under **Appearance**.
 - **How to use**: Tap the top-right power circle to turn the unit on or off, drag the glowing slider or tap `−`/`+` steppers to change target temperature (and target humidity when exposed by the entity), and tap any HVAC, fan, swing, or preset pill below to switch modes immediately.
-- **Tips**: Leave `hvac_modes` omitted to auto-filter to the modes your thermostat reports (including `dry`). Enable `read_only: true` on wall tablets or hallway views where you want a clean live indicator without accidental edits.
+- **Tips**: Leave `hvac_modes` omitted to auto-filter to the modes your thermostat reports (including `dry`). With `show_schedule: true`, scheduling works out of the box via an auto-managed HA timer & automation (no manual helper setup needed for admin users). Enable `read_only: true` on wall tablets or hallway views where you want a clean live indicator without accidental edits.
 
 ```yaml
 type: custom:matte-climate-card
@@ -443,7 +443,7 @@ show_power: true             # Auto-detected by default
 show_steppers: true          # Optional − / + buttons flanking the slider
 show_swing_modes: true
 show_target_humidity: true   # Auto-shown when entity supports target humidity (HA 2026.9+)
-show_schedule: false         # Enable with Schedule Helpers below
+show_schedule: false         # Works out of the box (HA backend timer/automation + browser fallback)
 hvac_modes:                  # Optional override; auto-filtered if omitted
   - heat
   - cool
@@ -471,8 +471,8 @@ read_only: false
 | `show_steppers` | boolean | `false` | Show `−` / `+` temperature stepper buttons flanking the slider. |
 | `show_swing_modes` | boolean | `true` | Show vertical and horizontal (`swing_horizontal_modes`) swing mode pills when available and the unit is on. |
 | `show_target_humidity` | boolean | `true` | Show target humidity slider/steppers (HA 2026.9+) when supported (`supported_features & 4` or `attributes.humidity` present; note HA uses attribute `humidity` for climate target humidity). Hidden when `off`. |
-| `show_schedule` | boolean | `false` | Show a timer button to queue delayed HVAC actions using configured **Schedule Helpers**. |
-| `timer_entity` | string | — | Optional HA `timer.*` helper used for cross-device countdowns and cancellation (enable `restore: true` in HA and trigger your automation on `timer.finished`). |
+| `show_schedule` | boolean | `false` | Show a timer button to queue delayed HVAC actions (auto-creates/updates an HA `timer.*` + automation out of the box, or uses browser/helper overrides). |
+| `timer_entity` | string | — | Optional HA `timer.*` helper override for cross-device countdowns (leave blank to auto-manage `timer.matte_schedule_<entity>`). |
 | `mode_helper` | string | — | Optional `input_select.*` helper storing the queued HVAC mode. |
 | `temp_helper` | string | — | Optional `input_number.*` helper storing the queued target temperature. |
 | `fan_helper` | string | — | Optional `input_select.*` helper storing the queued fan mode. |
@@ -489,22 +489,18 @@ read_only: false
 
 #### Matte Timer Card (`custom:matte-timer-card`)
 
-Dedicated launcher card and modal dialog for scheduling delayed HVAC actions (delay, HVAC mode, temperature, and fan mode) backed by explicit Home Assistant `timer.*` / helper entities or a custom `script.*`.
+Dedicated launcher card and modal dialog for scheduling delayed HVAC actions (delay, HVAC mode, temperature, and fan mode) — works out of the box via built-in Home Assistant timer/automation provisioning, with optional explicit helpers or a custom `script.*`.
 
 **Setup & Usage**
-- **Setup**: Optionally pick a `climate` `entity` to supply live HVAC/fan modes, temperature bounds, and dialog defaults (`entity` is optional whenever `timer_entity` or `script_entity` is set). Expand **Schedule Helpers** to configure `timer_entity` (enable `restore: true` in HA), `mode_helper`, `temp_helper`, and `fan_helper` — or specify a single `script_entity` to handle scheduling in YAML/UI.
-- **How to use**: Tap the card to open the **Schedule HVAC Action** dialog, pick delay (`1–480` minutes), HVAC mode, target temperature, and fan mode, then tap **Schedule Action**. While `timer_entity` is running, the card shows the live cross-device countdown and a **Cancel Timer** button.
-- **Tips**: `script_entity` takes precedence over individual queued helpers and receives `variables: { entity_id, minutes, duration, hvac_mode, temperature, fan_mode }` (with `duration` formatted as `HH:MM:SS`). If **all** Schedule Helpers are left blank, the card falls back to legacy `<zone>_ac_*` slugs only when those entities already exist in `hass.states` (otherwise it displays inline setup guidance and disables submit).
+- **Setup**: Pick a `climate` `entity` (`climate.*`) for zero-setup backend scheduling (the card auto-creates `timer.matte_schedule_<entity>` + automation for admin users, falling back to browser timers when unavailable). Optionally expand **Schedule Helpers** to override with your own `timer_entity`, `mode_helper`, `temp_helper`, and `fan_helper` — or a custom `script_entity`. (`entity` is optional whenever `timer_entity` or `script_entity` is set.)
+- **How to use**: Tap the card to open the **Schedule HVAC Action** dialog, pick a preset (`15m`/`30m`/`1h`/`2h`) or custom delay (`1–480` minutes), HVAC mode, target temperature, and fan mode, then tap **Schedule Action**. While active, the card shows the live cross-device countdown and a **Cancel Timer** button.
+- **Tips**: `script_entity` takes precedence over individual queued helpers and receives `variables: { entity_id, minutes, duration, hvac_mode, temperature, fan_mode }` (with `duration` formatted as `HH:MM:SS`). Existing legacy `<zone>_ac_*` helper entities are still auto-detected if present in `hass.states`.
 
 ```yaml
 type: custom:matte-timer-card
-entity: climate.living_room_ac      # Optional if timer_entity or script_entity is set
+entity: climate.living_room_ac      # Works out of the box; optional if timer_entity or script_entity is set
 name: AC Timer
 icon: mdi:timer-outline
-timer_entity: timer.living_room_ac_delay
-mode_helper: input_select.living_room_ac_queued_mode
-temp_helper: input_number.living_room_ac_queued_temp
-fan_helper: input_select.living_room_ac_queued_fan
 ```
 
 <details>
@@ -512,10 +508,10 @@ fan_helper: input_select.living_room_ac_queued_fan
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `entity` | string | Optional* | `climate` entity supplying live modes, temperature bounds, and defaults (*required unless `timer_entity` or `script_entity` is set; legacy bare zone slugs remain accepted in YAML). |
+| `entity` | string | Optional* | `climate` entity used for out-of-the-box HA backend scheduling, live modes, and bounds (*required unless `timer_entity` or `script_entity` is set; legacy bare zone slugs remain accepted in YAML). |
 | `name` | string | `Timer Settings` | Card title. |
 | `icon` | string | `mdi:timer-outline` | Icon override (switches to `mdi:timer` while active). |
-| `timer_entity` | string | — | Native HA `timer.*` helper used for cross-device countdowns and cancellation (enable `restore: true` and run your action on `timer.finished`). |
+| `timer_entity` | string | — | Optional native HA `timer.*` helper override (leave blank to auto-manage `timer.matte_schedule_<entity>`). |
 | `mode_helper` | string | — | Optional `input_select.*` helper storing the queued HVAC mode. |
 | `temp_helper` | string | — | Optional `input_number.*` helper storing the queued target temperature (skipped when mode is `off`). |
 | `fan_helper` | string | — | Optional `input_select.*` helper storing the queued fan mode (skipped when mode is `off`). |
@@ -573,7 +569,7 @@ read_only: false
 | `show_power` | boolean | Auto when supported | Show header power toggle button. |
 | `show_steppers` | boolean | `false` | Show `−` / `+` temperature stepper buttons flanking the slider. |
 | `show_schedule` | boolean | `false` | Show a timer button to schedule delayed boiler actions. |
-| `timer_entity` | string | — | Optional native HA `timer.*` helper (enable `restore: true` and trigger an automation on `timer.finished` for cross-device countdowns). Leave blank for the browser fallback. |
+| `timer_entity` | string | — | Optional native HA `timer.*` helper override (leave blank to auto-provision `timer.matte_schedule_<entity>` & automation, with browser fallback). |
 | `power_entity` | string | — | Power sensor shown in header (`Heating · X W` above 10 W, `X W standby` at 0–10 W). |
 | `switches` | list | `[]` | Auxiliary switch entities rendered in a 2×2 grid. |
 | `cold_color` / `hot_color` | `[r,g,b]` or hex | `[56,189,248]` / `[245,158,11]` | Slider gradient & glow colors. |
@@ -643,7 +639,7 @@ secondary_info: state
 | `presets` | list | `[]` | Custom mood presets (`name`, `icon`, `rgb_color` or `color_temp_kelvin`, optional `brightness_pct`/`effect`) and/or HA `scene.*`/`script.*` entities. |
 | `show_effects` | boolean | `false` | Render effect selector pills from `attributes.effect_list` (kept separate from presets). |
 | `show_schedule` | boolean | `false` | Show a timer button to schedule delayed light actions. |
-| `timer_entity` | string | — | Optional native HA `timer.*` helper (enable `restore: true` and trigger an automation on `timer.finished` for cross-device countdowns). Leave blank for the browser fallback. |
+| `timer_entity` | string | — | Optional native HA `timer.*` helper override (leave blank to auto-provision `timer.matte_schedule_<entity>` & automation, with browser fallback). |
 | `accent` | string | `amber` | Fallback glow color when `rgb_color` is absent. |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
 | `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions (`unavailable` falls back to `more-info`). |
@@ -691,7 +687,7 @@ show_direction: true
 | `show_oscillate` | boolean | `true` | Show Oscillate pill when supported. |
 | `show_direction` | boolean | `true` | Show Forward/Reverse direction pill when supported. |
 | `show_schedule` | boolean | `false` | Show a timer button to schedule delayed fan actions. |
-| `timer_entity` | string | — | Optional native HA `timer.*` helper (enable `restore: true` and trigger an automation on `timer.finished` for cross-device countdowns). Leave blank for the browser fallback. |
+| `timer_entity` | string | — | Optional native HA `timer.*` helper override (leave blank to auto-provision `timer.matte_schedule_<entity>` & automation, with browser fallback). |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
 | `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions (`unavailable` falls back to `more-info`). |
 
@@ -735,7 +731,7 @@ show_speed: true             # Auto-shown only when entity exposes supported_spe
 | `show_tilt` | boolean | `false` | Show glowing tilt slider when `current_tilt_position` exists. |
 | `show_speed` | boolean | `true` | Show speed selector pills when the cover exposes `attributes.supported_speeds` (HA 2026.9+). Sent on `open_cover`, `close_cover`, and `set_cover_position`; omitted on `stop_cover` and `set_cover_tilt_position`. |
 | `show_schedule` | boolean | `false` | Show a timer button to schedule delayed cover actions. |
-| `timer_entity` | string | — | Optional native HA `timer.*` helper (enable `restore: true` and trigger an automation on `timer.finished` for cross-device countdowns). Leave blank for the browser fallback. |
+| `timer_entity` | string | — | Optional native HA `timer.*` helper override (leave blank to auto-provision `timer.matte_schedule_<entity>` & automation, with browser fallback). |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
 | `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions. |
 
@@ -835,7 +831,7 @@ show_shuffle_repeat: true
 | `show_sound_modes` | boolean | `true` | Show sound mode selector pills when `sound_mode_list` is present. |
 | `show_shuffle_repeat` | boolean | `true` | Show Shuffle and Repeat buttons flanking transport controls when supported. |
 | `show_schedule` | boolean | `false` | Show a timer button to schedule delayed media player actions (e.g., sleep timer). |
-| `timer_entity` | string | — | Optional native HA `timer.*` helper (enable `restore: true` and trigger an automation on `timer.finished` for cross-device countdowns). Leave blank for the browser fallback. |
+| `timer_entity` | string | — | Optional native HA `timer.*` helper override (leave blank to auto-provision `timer.matte_schedule_<entity>` & automation, with browser fallback). |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
 | `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions. |
 

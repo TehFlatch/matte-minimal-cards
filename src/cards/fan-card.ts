@@ -477,7 +477,7 @@ export class MatteFanCard extends LitElement {
 
   updated() {
     this._schedule.syncSelects(this.shadowRoot);
-    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity);
+    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity, this._config?.entity);
   }
 
   static getConfigForm() {
@@ -802,6 +802,7 @@ export class MatteFanCard extends LitElement {
                         disabled: isUnavailable,
                         hass: this.hass,
                         timerEntity: this._config.timer_entity,
+                        targetEntityId: this._config.entity,
                         feedback: this._feedback,
                         onOpen: () =>
                           this._schedule.openDialog({
@@ -906,6 +907,7 @@ export class MatteFanCard extends LitElement {
             entity,
             feedback: this._feedback,
             timerEntity: this._config.timer_entity,
+            targetEntityId: this._config.entity,
             title: `Schedule ${name}`,
             actions: [
               { value: 'turn_off', label: 'Turn Off' },
@@ -923,22 +925,24 @@ export class MatteFanCard extends LitElement {
                 return;
               }
               const label = action === 'turn_on' ? (showPercentage ? `On ${Math.round(level)}%` : 'Turn on') : 'Turn off';
-              this._schedule.scheduleDelayed(minutes, label, this._feedback, () => {
-                if (action === 'turn_off') {
-                  return this.hass.callService(
-                    'fan',
-                    'turn_off',
-                    {},
-                    { entity_id: this._config.entity },
-                  );
-                }
-                const data: Record<string, any> = {};
-                if (showPercentage && level > 0) {
-                  data.percentage = Math.min(100, Math.max(1, Math.round(level)));
-                }
-                return this.hass.callService('fan', 'turn_on', data, {
-                  entity_id: this._config.entity,
-                });
+              const data: Record<string, any> = {};
+              if (action === 'turn_on' && showPercentage && level > 0) {
+                data.percentage = Math.min(100, Math.max(1, Math.round(level)));
+              }
+              this._schedule.scheduleWithBackend({
+                hass: this.hass,
+                targetEntityId: this._config.entity,
+                aliasName: name,
+                minutes,
+                label,
+                feedback: this._feedback,
+                steps: [
+                  {
+                    action: `fan.${action === 'turn_off' ? 'turn_off' : 'turn_on'}`,
+                    target: { entity_id: this._config.entity },
+                    ...(Object.keys(data).length > 0 ? { data } : {}),
+                  },
+                ],
               });
             },
           })

@@ -7,8 +7,12 @@ import '../../src/cards/media-player-card';
 import '../../src/cards/control-tile';
 import { render } from 'lit';
 import {
+  buildScheduleAutomationConfig,
+  canUseHaBackend,
+  ensureBackendTimer,
   formatRemaining,
   formatTimerDuration,
+  getAutoScheduleIds,
   getScheduleHelperSchema,
   hasExplicitHvacHelpers,
   isSchedulableDomain,
@@ -657,5 +661,248 @@ describe('schedule timer utility & card integrations', () => {
     expect(container.querySelector('.schedule-error')).not.toBeNull();
     feedback.clear();
     ctrl.clear();
+  });
+
+  it('computes deterministic auto schedule IDs and checks HA backend capability', () => {
+    expect(getAutoScheduleIds('climate.Living-Room AC')).toEqual({
+      slug: 'climate_living_room_ac',
+      timerId: 'matte_schedule_climate_living_room_ac',
+      timerEntityId: 'timer.matte_schedule_climate_living_room_ac',
+      automationId: 'matte_schedule_climate_living_room_ac',
+    });
+
+    const fullHass = createMockHass({
+      callApi: vi.fn(),
+      callWS: vi.fn(),
+      user: { is_admin: true },
+    });
+    expect(canUseHaBackend(fullHass)).toBe(true);
+    expect(canUseHaBackend(createMockHass())).toBe(false);
+    expect(
+      canUseHaBackend(
+        createMockHass({
+          callApi: vi.fn(),
+          callWS: vi.fn(),
+          user: { is_admin: false },
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it('builds version-appropriate automation configs across HA 2026.5+, 2024.10+, and legacy releases', () => {
+    const baseOpts = {
+      automationId: 'matte_schedule_light_desk',
+      timerEntityId: 'timer.matte_schedule_light_desk',
+      targetEntityId: 'light.desk',
+      aliasName: 'Desk Lamp',
+      steps: [
+        {
+          action: 'light.turn_on',
+          target: { entity_id: 'light.desk' },
+          data: { brightness_pct: 60 },
+        },
+      ],
+    };
+
+    const modern = buildScheduleAutomationConfig({ ...baseOpts, haVersion: '2026.5.1' });
+    expect(modern.triggers).toEqual([
+      { trigger: 'timer.finished', target: { entity_id: 'timer.matte_schedule_light_desk' } },
+    ]);
+    expect(modern.actions).toEqual(baseOpts.steps);
+    expect(modern.trigger).toBeUndefined();
+
+    const mid = buildScheduleAutomationConfig({ ...baseOpts, haVersion: '2025.12.0' });
+    expect(mid.triggers).toEqual([
+      {
+        trigger: 'event',
+        event_type: 'timer.finished',
+        event_data: { entity_id: 'timer.matte_schedule_light_desk' },
+      },
+    ]);
+    expect(mid.actions).toEqual(baseOpts.steps);
+
+    const legacy = buildScheduleAutomationConfig({ ...baseOpts, haVersion: '2024.9.3' });
+    expect(legacy.trigger).toEqual([
+      {
+        platform: 'event',
+        event_type: 'timer.finished',
+        event_data: { entity_id: 'timer.matte_schedule_light_desk' },
+      },
+    ]);
+    expect(legacy.action).toEqual(baseOpts.steps);
+    expect(legacy.triggers).toBeUndefined();
+  });
+
+  it('ensureBackendTimer reuses state/list timers or creates one with restore: true', async () => {
+    const fromStateHass = createMockHass({
+      states: {
+        'timer.matte_schedule_light_a': {
+          entity_id: 'timer.matte_schedule_light_a',
+          state: 'idle',
+          attributes: {},
+        },
+      },
+      callWS: vi.fn(),
+    });
+    expect(await ensureBackendTimer(fromStateHass, 'light.a')).toBe('timer.matte_schedule_light_a');
+    expect(fromStateHass.callWS).not.toHaveBeenCalled();
+
+    const fromListHass = createMockHass({
+      callWS: vi.fn(async (msg: any) => {
+        if (msg.type === 'timer/list') return [{ id: 'matte_schedule_light_b' }];
+        return null;
+      }),
+    });
+    expect(await ensureBackendTimer(fromListHass, 'light.b')).toBe('timer.matte_schedule_light_b');
+    expect(fromListHass.callWS).toHaveBeenCalledTimes(1);
+
+    const createHass = createMockHass({
+      callWS: vi.fn(async (msg: any) => {
+        if (msg.type === 'timer/list') return [];
+        if (msg.type === 'timer/create') return { id: 'matte_schedule_light_c' };
+        return null;
+      }),
+    });
+    expect(await ensureBackendTimer(createHass, 'light.c')).toBe('timer.matte_schedule_light_c');
+    expect(createHass.callWS).toHaveBeenCalledWith({
+      type: 'timer/create',
+      name: 'matte_schedule_light_c',
+      icon: 'mdi:timer-outline',
+      restore: true,
+    });
+  });
+
+  it('scheduleWithBackend provisions backend timer & automation, tracks cross-device countdown/cancel, and falls back gracefully', async () => {
+    const host = {
+      isConnected: true,
+      requestUpdate: vi.fn(),
+      dispatchEvent: vi.fn(),
+    } as any;
+    const ctrl = new ScheduleTimerController(host);
+    const feedback = new ServiceFeedbackController(host);
+
+    const callWS = vi.fn(async (msg: any) => {
+      if (msg.type === 'timer/list') return [];
+      if (msg.type === 'timer/create') return { id: 'matte_schedule_fan_bedroom' };
+      return null;
+    });
+    const callApi = vi.fn().mockResolvedValue({});
+    const hass = createMockHass({
+      states: {
+        'fan.bedroom': { entity_id: 'fan.bedroom', state: 'off', attributes: {} },
+        'automation.matte_schedule_fan_bedroom': {
+          entity_id: 'automation.matte_schedule_fan_bedroom',
+          state: 'off',
+          attributes: {},
+        },
+      },
+      callWS,
+      callApi,
+      user: { is_admin: true },
+    });
+
+    ctrl.openDialog({ minutes: 45 });
+    ctrl.scheduleWithBackend({
+      hass,
+      targetEntityId: 'fan.bedroom',
+      aliasName: 'Bedroom Fan',
+      minutes: 45,
+      label: 'On 50%',
+      feedback,
+      steps: [
+        {
+          action: 'fan.turn_on',
+          target: { entity_id: 'fan.bedroom' },
+          data: { percentage: 50 },
+        },
+      ],
+    });
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    expect(ctrl.open).toBe(false);
+    expect(ctrl.active).toBeNull();
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'automation',
+      service: 'turn_on',
+      data: {},
+      target: { entity_id: 'automation.matte_schedule_fan_bedroom' },
+    });
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'timer',
+      service: 'start',
+      data: { duration: '00:45:00' },
+      target: { entity_id: 'timer.matte_schedule_fan_bedroom' },
+    });
+
+    // Cross-device state & cancel against auto-managed timer entity
+    hass.states['timer.matte_schedule_fan_bedroom'] = {
+      entity_id: 'timer.matte_schedule_fan_bedroom',
+      state: 'active',
+      attributes: { finishes_at: new Date(Date.now() + 20 * 60_000).toISOString() },
+    };
+    const otherCtrl = new ScheduleTimerController(host);
+    expect(otherCtrl.getRemaining(hass, undefined, 'fan.bedroom')).toBe('20m');
+    otherCtrl.cancelActive(hass, undefined, feedback, 'fan.bedroom');
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'timer',
+      service: 'cancel',
+      data: {},
+      target: { entity_id: 'timer.matte_schedule_fan_bedroom' },
+    });
+
+    // Fallback to in-browser timer when callApi rejects
+    const fallbackHass = createMockHass({
+      states: { 'fan.bedroom': { entity_id: 'fan.bedroom', state: 'off', attributes: {} } },
+      callWS: vi.fn().mockResolvedValue([]),
+      callApi: vi.fn().mockRejectedValue(new Error('403 Forbidden')),
+      user: { is_admin: true },
+    });
+    ctrl.openDialog({ minutes: 10 });
+    ctrl.scheduleWithBackend({
+      hass: fallbackHass,
+      targetEntityId: 'fan.bedroom',
+      aliasName: 'Bedroom Fan',
+      minutes: 10,
+      label: 'Turn off',
+      feedback,
+      steps: [{ action: 'fan.turn_off', target: { entity_id: 'fan.bedroom' } }],
+    });
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    expect(ctrl.open).toBe(false);
+    expect(ctrl.active?.label).toBe('Turn off');
+    vi.advanceTimersByTime(10 * 60_000);
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+    expect(fallbackHass.serviceCalls).toEqual([
+      {
+        domain: 'fan',
+        service: 'turn_off',
+        data: {},
+        target: { entity_id: 'fan.bedroom' },
+      },
+    ]);
+
+    // Non-admin user immediately falls back without probing backend APIs
+    const nonAdminHass = createMockHass({
+      callWS: vi.fn(),
+      callApi: vi.fn(),
+      user: { is_admin: false },
+    });
+    ctrl.openDialog({ minutes: 5 });
+    ctrl.scheduleWithBackend({
+      hass: nonAdminHass,
+      targetEntityId: 'fan.bedroom',
+      minutes: 5,
+      label: 'Turn off',
+      feedback,
+      steps: [{ action: 'fan.turn_off', target: { entity_id: 'fan.bedroom' } }],
+    });
+    expect(nonAdminHass.callWS).not.toHaveBeenCalled();
+    expect(nonAdminHass.callApi).not.toHaveBeenCalled();
+    expect(ctrl.active?.label).toBe('Turn off');
+
+    feedback.clear();
+    ctrl.clear();
+    otherCtrl.clear();
   });
 });
