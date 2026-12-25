@@ -3,6 +3,7 @@ import { matteTokens } from "../styles/tokens";
 import {
   labeledPillSectionStyles,
   powerButtonStyles,
+  scheduleDialogStyles,
   temperatureSliderStyles,
 } from "../styles/shared";
 import {
@@ -30,6 +31,7 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
+import { getHaTimerRemaining } from "../utils/schedule";
 import {
   capitalizeState,
   defineCustomElement,
@@ -104,6 +106,7 @@ export class MatteClimateCard extends LitElement {
   private _optimistic = new OptimisticToggleController(this);
   private _lastEntityRef: any = null;
   private _clearDraftTimer: number | null = null;
+  private _scheduleTickId: number | null = null;
   private _isDragging = false;
   private _gesture = new ActionGestureController({
     onTap: () => {
@@ -167,6 +170,7 @@ export class MatteClimateCard extends LitElement {
     powerButtonStyles,
     temperatureSliderStyles,
     labeledPillSectionStyles,
+    scheduleDialogStyles,
     css`
       .card {
         height: 100%;
@@ -353,177 +357,6 @@ export class MatteClimateCard extends LitElement {
       .card.read-only .schedule-btn:disabled {
         opacity: 1;
       }
-      .schedule-btn {
-        appearance: none;
-        width: 34px;
-        height: 34px;
-        margin-left: 6px;
-        border: 1px solid var(--mm-border);
-        border-radius: 50%;
-        padding: 0;
-        background: var(--mm-bg-inner);
-        color: var(--mm-icon-color);
-        --mdc-icon-size: 18px;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        transition:
-          color var(--mm-dur) var(--mm-ease),
-          background var(--mm-dur) var(--mm-ease),
-          transform var(--mm-dur-fast) var(--mm-ease);
-      }
-      .schedule-btn:not(:disabled):hover {
-        color: var(--mm-text);
-      }
-      .schedule-btn:not(:disabled):active {
-        transform: scale(0.92);
-      }
-      .schedule-btn:disabled {
-        opacity: 0.4;
-        cursor: default;
-      }
-      .schedule-dialog-overlay {
-        position: fixed;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.55);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 1000;
-        padding: 16px;
-        box-sizing: border-box;
-      }
-      .schedule-dialog {
-        background: var(--mm-bg);
-        border: 1px solid var(--mm-border);
-        border-radius: var(--mm-radius-card);
-        padding: 20px;
-        width: 100%;
-        max-width: 400px;
-        max-height: 90vh;
-        overflow-y: auto;
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-      }
-      .schedule-dialog-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 18px;
-        padding-bottom: 12px;
-        border-bottom: 1px solid var(--mm-border);
-      }
-      .schedule-dialog-title {
-        font-size: 17px;
-        font-weight: 600;
-        color: var(--mm-text);
-        margin: 0;
-      }
-      .schedule-dialog-close {
-        appearance: none;
-        background: transparent;
-        border: none;
-        width: 32px;
-        height: 32px;
-        border-radius: 50%;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        color: var(--mm-muted);
-        cursor: pointer;
-        --mdc-icon-size: 18px;
-        transition: background var(--mm-dur-fast) var(--mm-ease), color var(--mm-dur-fast) var(--mm-ease);
-      }
-      .schedule-dialog-close:hover {
-        background: var(--mm-bg-inner);
-        color: var(--mm-text);
-      }
-      .schedule-form-group {
-        margin-bottom: 16px;
-      }
-      .schedule-form-label {
-        display: block;
-        font-size: 12px;
-        font-weight: 500;
-        color: var(--mm-muted);
-        margin-bottom: 6px;
-      }
-      .schedule-form-input,
-      .schedule-form-select {
-        width: 100%;
-        box-sizing: border-box;
-        padding: 10px 12px;
-        border: 1px solid var(--mm-border);
-        border-radius: var(--mm-radius-inner, 10px);
-        font-size: 14px;
-        font-family: inherit;
-        background: var(--mm-bg-inner);
-        color: var(--mm-text);
-        transition: border-color var(--mm-dur-fast) var(--mm-ease);
-      }
-      .schedule-form-input:focus,
-      .schedule-form-select:focus {
-        outline: none;
-        border-color: var(--mm-accent, var(--accent-color));
-      }
-      .schedule-form-hint {
-        font-size: 11px;
-        color: var(--mm-subtle, var(--mm-muted));
-        margin-top: 4px;
-      }
-      .action-buttons {
-        display: flex;
-        gap: 10px;
-        margin-top: 20px;
-      }
-      .schedule-btn-primary {
-        flex: 1;
-        appearance: none;
-        font-family: inherit;
-        padding: 11px 16px;
-        border: none;
-        border-radius: var(--mm-radius-pill);
-        font-size: 14px;
-        font-weight: 500;
-        cursor: pointer;
-        background: var(--mm-accent, var(--accent-color, #38bdf8));
-        color: #fff;
-        transition:
-          opacity var(--mm-dur-fast) var(--mm-ease),
-          transform var(--mm-dur-fast) var(--mm-ease);
-      }
-      .schedule-btn-primary:hover:not(:disabled) {
-        opacity: 0.92;
-      }
-      .schedule-btn-primary:active:not(:disabled) {
-        transform: scale(0.97);
-      }
-      .schedule-btn-primary:disabled {
-        opacity: 0.6;
-        cursor: default;
-      }
-      .schedule-btn-secondary {
-        flex: 1;
-        appearance: none;
-        font-family: inherit;
-        padding: 11px 16px;
-        border: 1px solid var(--mm-border);
-        border-radius: var(--mm-radius-pill);
-        font-size: 14px;
-        font-weight: 500;
-        cursor: pointer;
-        background: var(--mm-bg-inner);
-        color: var(--mm-text);
-        transition: border-color var(--mm-dur-fast) var(--mm-ease);
-      }
-      .schedule-btn-secondary:hover:not(:disabled) {
-        border-color: var(--mm-muted);
-      }
-      .schedule-error {
-        color: #ef4444;
-        font-size: 12px;
-        margin-top: 10px;
-      }
     `,
   ];
 
@@ -541,12 +374,32 @@ export class MatteClimateCard extends LitElement {
       window.clearTimeout(this._clearDraftTimer);
       this._clearDraftTimer = null;
     }
+    if (this._scheduleTickId !== null) {
+      window.clearInterval(this._scheduleTickId);
+      this._scheduleTickId = null;
+    }
     this._ticker.clear();
   }
 
   protected willUpdate(changed: Map<string, unknown>) {
     if (changed.has("hass") && this._config?.entity) {
       this._optimistic.reconcile(this.hass?.states[this._config.entity]);
+    }
+  }
+
+  private _getDelayTimerRemaining(): string | null {
+    if (!this._config?.entity || !this.hass) return null;
+    const zone = this._config.entity.split('.').pop() || 'climate';
+    return getHaTimerRemaining(this.hass.states[`timer.${zone}_ac_delay`]);
+  }
+
+  private _syncScheduleTicker() {
+    const active = Boolean(this._config?.show_schedule && this._getDelayTimerRemaining());
+    if (active && this.isConnected && this._scheduleTickId === null) {
+      this._scheduleTickId = window.setInterval(() => this.requestUpdate(), 1000);
+    } else if (!active && this._scheduleTickId !== null) {
+      window.clearInterval(this._scheduleTickId);
+      this._scheduleTickId = null;
     }
   }
 
@@ -561,6 +414,7 @@ export class MatteClimateCard extends LitElement {
         }
       }
     }
+    this._syncScheduleTicker();
     if (this._scheduleDialogOpen) {
       const hvacSelect = this.shadowRoot?.querySelector<HTMLSelectElement>('select[name="hvac_mode"]');
       if (hvacSelect && hvacSelect.value !== this._scheduleHvacMode) {
@@ -887,6 +741,18 @@ export class MatteClimateCard extends LitElement {
 
   private _closeScheduleDialog() {
     this._scheduleDialogOpen = false;
+  }
+
+  private _cancelScheduledTimer() {
+    if (!this.hass || !this._config?.entity) return;
+    const zone = this._config.entity.split('.').pop() || 'climate';
+    this._feedback.callService(
+      this.hass,
+      "timer",
+      "cancel",
+      { entity_id: `timer.${zone}_ac_delay` },
+      "warning",
+    );
   }
 
   private _executeScheduledAction(
@@ -1308,7 +1174,7 @@ export class MatteClimateCard extends LitElement {
                   `
               : ""}
           </div>
-          ${curr !== null || humidity !== null || showPower
+          ${curr !== null || humidity !== null || showPower || this._config.show_schedule
             ? html`
                 <div class="header-right">
                   ${curr !== null || humidity !== null
@@ -1353,30 +1219,63 @@ export class MatteClimateCard extends LitElement {
                         >
                           <ha-icon .icon=${"mdi:power"}></ha-icon>
                         </button>
-                        ${this._config.show_schedule
-                          ? html`
-                              <button
-                                type="button"
-                                class="schedule-btn"
-                                ?disabled=${readOnly || isUnavailable}
-                                tabindex=${readOnly ? "-1" : nothing}
-                                aria-label="Schedule action"
-                                @pointerdown=${(e: Event) => e.stopPropagation()}
-                                @pointerup=${(e: Event) => e.stopPropagation()}
-                                @contextmenu=${(e: Event) => e.stopPropagation()}
-                                @keydown=${(e: Event) => e.stopPropagation()}
-                                @click=${(e: Event) => {
-                                  e.stopPropagation();
-                                  if (!readOnly && !isUnavailable) {
-                                    this._openScheduleDialog();
-                                  }
-                                }}
-                              >
-                                <ha-icon .icon=${"mdi:timer-outline"}></ha-icon>
-                              </button>
-                            `
-                          : nothing}
                       `
+                    : nothing}
+                  ${this._config.show_schedule
+                    ? (() => {
+                        const remaining = this._getDelayTimerRemaining();
+                        const label = remaining
+                          ? `Timer active (${remaining} remaining)`
+                          : "Schedule action";
+                        const schedBtn = html`
+                          <button
+                            type="button"
+                            class="schedule-btn ${remaining ? "active" : ""}"
+                            ?disabled=${readOnly || isUnavailable}
+                            tabindex=${readOnly ? "-1" : nothing}
+                            aria-label=${label}
+                            title=${label}
+                            @pointerdown=${(e: Event) => e.stopPropagation()}
+                            @pointerup=${(e: Event) => e.stopPropagation()}
+                            @contextmenu=${(e: Event) => e.stopPropagation()}
+                            @keydown=${(e: Event) => e.stopPropagation()}
+                            @click=${(e: Event) => {
+                              e.stopPropagation();
+                              if (!readOnly && !isUnavailable) {
+                                this._openScheduleDialog();
+                              }
+                            }}
+                          >
+                            <ha-icon .icon=${remaining ? "mdi:timer" : "mdi:timer-outline"}></ha-icon>
+                            ${remaining ? html`<span>${remaining}</span>` : nothing}
+                          </button>
+                        `;
+                        if (!remaining) return schedBtn;
+                        return html`
+                          <span class="schedule-control">
+                            ${schedBtn}
+                            <button
+                              type="button"
+                              class="schedule-quick-cancel"
+                              ?disabled=${readOnly || isUnavailable}
+                              aria-label="Cancel timer"
+                              title="Cancel timer"
+                              @pointerdown=${(e: Event) => e.stopPropagation()}
+                              @pointerup=${(e: Event) => e.stopPropagation()}
+                              @contextmenu=${(e: Event) => e.stopPropagation()}
+                              @keydown=${(e: Event) => e.stopPropagation()}
+                              @click=${(e: Event) => {
+                                e.stopPropagation();
+                                if (!readOnly && !isUnavailable) {
+                                  this._cancelScheduledTimer();
+                                }
+                              }}
+                            >
+                              <ha-icon .icon=${"mdi:close"}></ha-icon>
+                            </button>
+                          </span>
+                        `;
+                      })()
                     : nothing}
                 </div>
               `
@@ -1643,6 +1542,7 @@ export class MatteClimateCard extends LitElement {
       Array.isArray(entity.attributes.fan_modes) && entity.attributes.fan_modes.length > 0
         ? entity.attributes.fan_modes
         : ["auto", "low", "medium", "high"];
+    const remaining = this._getDelayTimerRemaining();
 
     return html`
       <div class="schedule-dialog-overlay" @click=${this._closeScheduleDialog}>
@@ -1666,6 +1566,20 @@ export class MatteClimateCard extends LitElement {
           </div>
 
           <div class="schedule-dialog-content">
+            ${remaining
+              ? html`
+                  <div class="schedule-active-banner" role="status">
+                    <span>Timer active · ${remaining} remaining</span>
+                    <button
+                      type="button"
+                      class="schedule-cancel-link"
+                      @click=${() => this._cancelScheduledTimer()}
+                    >
+                      Cancel Timer
+                    </button>
+                  </div>
+                `
+              : nothing}
             <div class="schedule-form-group">
               <label class="schedule-form-label">Delay (minutes)</label>
               <input

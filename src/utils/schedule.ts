@@ -61,6 +61,23 @@ export function formatRemaining(ms: number): string {
 }
 
 /**
+ * Returns remaining countdown string for an active Home Assistant `timer.*` entity,
+ * or `null` if the timer is idle/paused/missing.
+ */
+export function getHaTimerRemaining(entity: HassEntity | undefined): string | null {
+  if (!entity || entity.state !== 'active') return null;
+  const finishesAt = entity.attributes?.finishes_at;
+  if (typeof finishesAt === 'string' && finishesAt) {
+    const endMs = Date.parse(finishesAt);
+    if (!Number.isNaN(endMs)) {
+      const diff = endMs - Date.now();
+      return diff > 0 ? formatRemaining(diff) : '0s';
+    }
+  }
+  return 'active';
+}
+
+/**
  * Reusable in-card timer & scheduling controller for controllable Matte cards.
  * Supports delayed service execution with live countdown badge, cancellation,
  * preset duration chips, and domain-specific action/level/mode/temperature fields.
@@ -165,7 +182,7 @@ export class ScheduleTimerController {
       ? `Timer active (${remaining} remaining)`
       : options.title || 'Schedule action';
 
-    return html`
+    const btn = html`
       <button
         type="button"
         class="schedule-btn ${remaining ? 'active' : ''}"
@@ -184,6 +201,31 @@ export class ScheduleTimerController {
         <ha-icon .icon=${remaining ? 'mdi:timer' : 'mdi:timer-outline'}></ha-icon>
         ${remaining ? html`<span>${remaining}</span>` : nothing}
       </button>
+    `;
+
+    if (!remaining) return btn;
+
+    return html`
+      <span class="schedule-control">
+        ${btn}
+        <button
+          type="button"
+          class="schedule-quick-cancel"
+          ?disabled=${Boolean(options.disabled)}
+          aria-label="Cancel timer"
+          title="Cancel timer"
+          @pointerdown=${(e: Event) => e.stopPropagation()}
+          @pointerup=${(e: Event) => e.stopPropagation()}
+          @contextmenu=${(e: Event) => e.stopPropagation()}
+          @keydown=${(e: Event) => e.stopPropagation()}
+          @click=${(e: Event) => {
+            e.stopPropagation();
+            if (!options.disabled) this.cancelActive();
+          }}
+        >
+          <ha-icon .icon=${'mdi:close'}></ha-icon>
+        </button>
+      </span>
     `;
   }
 
@@ -250,7 +292,7 @@ export class ScheduleTimerController {
                     class="schedule-cancel-link"
                     @click=${this.cancelActive}
                   >
-                    Cancel
+                    Cancel Timer
                   </button>
                 </div>
               `

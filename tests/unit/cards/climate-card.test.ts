@@ -322,4 +322,46 @@ describe('matte-climate-card', () => {
     ]);
     expect(el.shadowRoot!.querySelector('.schedule-dialog')).toBeNull();
   });
+
+  it('shows active countdown and cancels its own zone timer via header or dialog', async () => {
+    const finishesAt = new Date(Date.now() + 10 * 60_000).toISOString();
+    const hass = createMockHass({
+      states: {
+        'climate.living': {
+          entity_id: 'climate.living',
+          state: 'cool',
+          attributes: { friendly_name: 'Living AC', temperature: 22, hvac_modes: ['off', 'cool'] },
+        },
+        'timer.living_ac_delay': {
+          entity_id: 'timer.living_ac_delay',
+          state: 'active',
+          attributes: { finishes_at: finishesAt },
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.living', show_power: false, show_schedule: true },
+      hass,
+    );
+
+    const quickCancel = el.shadowRoot!.querySelector('.schedule-quick-cancel') as HTMLButtonElement;
+    expect(quickCancel).not.toBeNull();
+    quickCancel.click();
+    await el.updateComplete;
+
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'timer',
+      service: 'cancel',
+      data: { entity_id: 'timer.living_ac_delay' },
+      target: undefined,
+    });
+
+    // Dialog also shows active banner with Cancel Timer button
+    (el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement).click();
+    await el.updateComplete;
+    const bannerCancel = el.shadowRoot!.querySelector('.schedule-cancel-link') as HTMLButtonElement;
+    expect(bannerCancel).not.toBeNull();
+    expect(bannerCancel.textContent?.trim()).toBe('Cancel Timer');
+  });
 });

@@ -341,6 +341,48 @@ export const scheduleDialogStyles = css`
     opacity: 0.4;
     cursor: default;
   }
+  .schedule-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .schedule-quick-cancel {
+    appearance: none;
+    font-family: inherit;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    background: rgba(239, 68, 68, 0.12);
+    color: #ef4444;
+    --mdc-icon-size: 14px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition:
+      background var(--mm-dur-fast) var(--mm-ease),
+      border-color var(--mm-dur-fast) var(--mm-ease),
+      transform var(--mm-dur-fast) var(--mm-ease);
+  }
+  .schedule-quick-cancel:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.22);
+    border-color: rgba(239, 68, 68, 0.55);
+  }
+  .schedule-quick-cancel:active:not(:disabled) {
+    transform: scale(0.9);
+  }
+  .schedule-quick-cancel:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .schedule-quick-cancel:focus-visible {
+    outline: none;
+    box-shadow: var(--mm-focus-ring);
+  }
   .schedule-btn:focus-visible {
     outline: none;
     box-shadow: var(--mm-focus-ring);

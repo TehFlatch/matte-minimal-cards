@@ -3,6 +3,7 @@ import { matteTokens } from '../styles/tokens';
 import type { HomeAssistant } from '../types';
 import { defineCustomElement } from '../utils/entities';
 import { ServiceFeedbackController } from '../utils/feedback';
+import { getHaTimerRemaining } from '../utils/schedule';
 import { gridRow, makeHelperComputer, makeLabelComputer } from '../utils/editor';
 
 export interface MatteTimerCardConfig {
@@ -47,6 +48,7 @@ export class MatteTimerCard extends LitElement {
   declare private _zone: string;
 
   private _feedback = new ServiceFeedbackController(this);
+  private _tickId: number | null = null;
 
   constructor() {
     super();
@@ -283,15 +285,85 @@ export class MatteTimerCard extends LitElement {
         font-size: 12px;
         margin-top: 10px;
       }
+
+      .timer-icon.active {
+        color: var(--mm-accent, #38bdf8);
+        border-color: color-mix(in srgb, var(--mm-accent, #38bdf8) 45%, transparent);
+        background: color-mix(in srgb, var(--mm-accent, #38bdf8) 14%, var(--mm-bg-inner));
+        box-shadow: 0 0 12px color-mix(in srgb, var(--mm-accent, #38bdf8) 28%, transparent);
+      }
+
+      .header-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .cancel-timer-btn {
+        appearance: none;
+        font-family: inherit;
+        padding: 6px 12px;
+        border-radius: var(--mm-radius-pill);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+        background: rgba(239, 68, 68, 0.12);
+        color: #ef4444;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background var(--mm-dur-fast) var(--mm-ease), border-color var(--mm-dur-fast) var(--mm-ease);
+      }
+
+      .cancel-timer-btn:hover:not(:disabled) {
+        background: rgba(239, 68, 68, 0.22);
+        border-color: rgba(239, 68, 68, 0.55);
+      }
+
+      .active-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 12px;
+        margin-bottom: 16px;
+        border-radius: var(--mm-radius-inner, 10px);
+        background: color-mix(in srgb, var(--mm-accent, #38bdf8) 12%, var(--mm-bg-inner));
+        border: 1px solid color-mix(in srgb, var(--mm-accent, #38bdf8) 35%, transparent);
+        color: var(--mm-text);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
     `,
   ];
 
   disconnectedCallback() {
     super.disconnectedCallback();
     this._feedback.clear();
+    if (this._tickId !== null) {
+      window.clearInterval(this._tickId);
+      this._tickId = null;
+    }
+  }
+
+  private _getTimerRemaining(): string | null {
+    if (!this.hass || !this._config) return null;
+    const zone = resolveZoneSlug(this._zone) || resolveZoneSlug(this._config.entity);
+    if (!zone) return null;
+    return getHaTimerRemaining(this.hass.states[`timer.${zone}_ac_delay`]);
+  }
+
+  private _syncTicker() {
+    const active = Boolean(this._getTimerRemaining());
+    if (active && this.isConnected && this._tickId === null) {
+      this._tickId = window.setInterval(() => this.requestUpdate(), 1000);
+    } else if (!active && this._tickId !== null) {
+      window.clearInterval(this._tickId);
+      this._tickId = null;
+    }
   }
 
   protected updated() {
+    this._syncTicker();
     if (!this._dialogOpen) return;
     const hvacSelect = this.shadowRoot?.querySelector<HTMLSelectElement>('select[name="hvac_mode"]');
     if (hvacSelect && hvacSelect.value !== this._hvacMode) {
@@ -422,11 +494,26 @@ export class MatteTimerCard extends LitElement {
     });
   }
 
+  private _cancelTimer(e?: Event) {
+    e?.stopPropagation();
+    if (!this.hass || !this._config) return;
+    const zone = resolveZoneSlug(this._zone) || resolveZoneSlug(this._config.entity);
+    if (!zone) return;
+    this._feedback.callService(
+      this.hass,
+      'timer',
+      'cancel',
+      { entity_id: `timer.${zone}_ac_delay` },
+      'warning',
+    );
+  }
+
   render() {
     if (!this.hass || !this._config) return html``;
 
     const icon = this._config.icon?.trim() || 'mdi:timer-outline';
     const title = this._config.name || 'Timer Settings';
+    const remaining = this._getTimerRemaining();
 
     return html`
       <div
@@ -445,10 +532,27 @@ export class MatteTimerCard extends LitElement {
         <div class="card-header">
           <div>
             <h2 class="card-title">${title}</h2>
-            <p class="card-subtitle">Schedule HVAC action</p>
+            <p class="card-subtitle">
+              ${remaining ? `Active · ${remaining} remaining` : 'Schedule HVAC action'}
+            </p>
           </div>
-          <div class="timer-icon">
-            <ha-icon .icon=${icon}></ha-icon>
+          <div class="header-actions">
+            ${remaining
+              ? html`
+                  <button
+                    type="button"
+                    class="cancel-timer-btn"
+                    aria-label="Cancel timer"
+                    @click=${this._cancelTimer}
+                    @keydown=${(e: KeyboardEvent) => e.stopPropagation()}
+                  >
+                    Cancel Timer
+                  </button>
+                `
+              : nothing}
+            <div class="timer-icon ${remaining ? 'active' : ''}">
+              <ha-icon .icon=${remaining ? 'mdi:timer' : icon}></ha-icon>
+            </div>
           </div>
         </div>
       </div>
@@ -462,6 +566,7 @@ export class MatteTimerCard extends LitElement {
     const isFahrenheit = unit === '°F';
     const minTemp = isFahrenheit ? 60 : 16;
     const maxTemp = isFahrenheit ? 86 : 30;
+    const remaining = this._getTimerRemaining();
 
     return html`
       <div class="dialog-container" @click=${this._closeDialog}>
@@ -483,6 +588,21 @@ export class MatteTimerCard extends LitElement {
               <ha-icon .icon=${'mdi:close'}></ha-icon>
             </button>
           </div>
+
+          ${remaining
+            ? html`
+                <div class="active-banner" role="status">
+                  <span>Timer active · ${remaining} remaining</span>
+                  <button
+                    type="button"
+                    class="cancel-timer-btn"
+                    @click=${this._cancelTimer}
+                  >
+                    Cancel Timer
+                  </button>
+                </div>
+              `
+            : nothing}
 
           <div class="form-group">
             <label class="form-label">Zone</label>

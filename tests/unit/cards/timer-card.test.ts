@@ -156,4 +156,38 @@ describe('matte-timer-card', () => {
     expect(el.shadowRoot!.querySelector('.dialog')).not.toBeNull();
     expect(el.shadowRoot!.querySelector('.error')).not.toBeNull();
   });
+
+  it('shows active timer status and cancels via header or dialog button', async () => {
+    const finishesAt = new Date(Date.now() + 15 * 60_000).toISOString();
+    const hass = createMockHass({
+      states: {
+        'timer.living_room_ac_delay': {
+          entity_id: 'timer.living_room_ac_delay',
+          state: 'active',
+          attributes: { finishes_at: finishesAt },
+        },
+      },
+    });
+
+    const el = await mountCard(
+      'matte-timer-card',
+      { type: 'custom:matte-timer-card', entity: 'living_room', name: 'AC Timer' },
+      hass,
+    );
+
+    expect(el.shadowRoot!.textContent).toContain('Active ·');
+    const headerCancel = el.shadowRoot!.querySelector('.cancel-timer-btn') as HTMLButtonElement;
+    expect(headerCancel).not.toBeNull();
+    headerCancel.click();
+    await el.updateComplete;
+
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'timer',
+      service: 'cancel',
+      data: { entity_id: 'timer.living_room_ac_delay' },
+      target: undefined,
+    });
+    // Clicking cancel must not open the dialog
+    expect(el.shadowRoot!.querySelector('.dialog')).toBeNull();
+  });
 });

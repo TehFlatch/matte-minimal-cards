@@ -135,4 +135,68 @@ describe('schedule timer utility & card integrations', () => {
       ).not.toBeNull();
     }
   });
+
+  it('keeps independent timers per card and cancels only the targeted card via quick-cancel', async () => {
+    const hass = createMockHass({
+      states: {
+        'light.one': { entity_id: 'light.one', state: 'on', attributes: { friendly_name: 'Light 1' } },
+        'light.two': { entity_id: 'light.two', state: 'on', attributes: { friendly_name: 'Light 2' } },
+      },
+    });
+    const cardA = await mountCard(
+      'matte-light-card',
+      { type: 'custom:matte-light-card', entity: 'light.one', show_schedule: true },
+      hass,
+    );
+    const cardB = await mountCard(
+      'matte-light-card',
+      { type: 'custom:matte-light-card', entity: 'light.two', show_schedule: true },
+      hass,
+    );
+
+    // Schedule 10m on cardA and 20m on cardB
+    (cardA.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement).click();
+    await cardA.updateComplete;
+    const inputA = cardA.shadowRoot!.querySelector('input[name="schedule_minutes"]') as HTMLInputElement;
+    inputA.value = '10';
+    inputA.dispatchEvent(new Event('input', { bubbles: true }));
+    (cardA.shadowRoot!.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
+    await cardA.updateComplete;
+
+    (cardB.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement).click();
+    await cardB.updateComplete;
+    const inputB = cardB.shadowRoot!.querySelector('input[name="schedule_minutes"]') as HTMLInputElement;
+    inputB.value = '20';
+    inputB.dispatchEvent(new Event('input', { bubbles: true }));
+    (cardB.shadowRoot!.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
+    await cardB.updateComplete;
+
+    // Both show direct quick-cancel buttons
+    const cancelA = cardA.shadowRoot!.querySelector('.schedule-quick-cancel') as HTMLButtonElement;
+    const cancelB = cardB.shadowRoot!.querySelector('.schedule-quick-cancel') as HTMLButtonElement;
+    expect(cancelA).not.toBeNull();
+    expect(cancelB).not.toBeNull();
+
+    // Cancel cardA only
+    cancelA.click();
+    await cardA.updateComplete;
+    await cardB.updateComplete;
+
+    expect(cardA.shadowRoot!.querySelector('.schedule-quick-cancel')).toBeNull();
+    expect(cardB.shadowRoot!.querySelector('.schedule-quick-cancel')).not.toBeNull();
+
+    // Advance 25 minutes: only light.two executes
+    vi.advanceTimersByTime(25 * 60_000);
+    await cardA.updateComplete;
+    await cardB.updateComplete;
+
+    expect(hass.serviceCalls).toEqual([
+      {
+        domain: 'light',
+        service: 'turn_off',
+        data: { entity_id: 'light.two' },
+        target: undefined,
+      },
+    ]);
+  });
 });
