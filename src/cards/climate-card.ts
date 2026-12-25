@@ -32,9 +32,11 @@ import {
   ServiceFeedbackController,
 } from "../utils/feedback";
 import {
+  formatRemaining,
   formatTimerDuration,
   getHaTimerRemaining,
   resolveHvacHelpers,
+  ScheduleTimerController,
   type ScheduleHelperConfig,
 } from "../utils/schedule";
 import {
@@ -114,6 +116,7 @@ export class MatteClimateCard extends LitElement {
 
   private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
+  private _browserTimer = new ScheduleTimerController(this);
   private _optimistic = new OptimisticToggleController(this);
   private _lastEntityRef: any = null;
   private _lastHumEntityRef: any = null;
@@ -417,6 +420,7 @@ export class MatteClimateCard extends LitElement {
     super.disconnectedCallback();
     this._gesture.clear();
     this._feedback.clear();
+    this._browserTimer.clear();
     this._optimistic.clear();
     if (this._clearDraftTimer !== null) {
       window.clearTimeout(this._clearDraftTimer);
@@ -450,8 +454,13 @@ export class MatteClimateCard extends LitElement {
   private _getDelayTimerRemaining(): string | null {
     if (!this._config?.entity || !this.hass) return null;
     const resolved = this._resolveScheduleHelpers();
-    if (!resolved.timerEntity) return null;
-    return getHaTimerRemaining(this.hass.states[resolved.timerEntity]);
+    if (resolved.timerEntity) {
+      return getHaTimerRemaining(this.hass.states[resolved.timerEntity]);
+    }
+    if (this._browserTimer.active) {
+      return formatRemaining(this._browserTimer.active.expiresAt - Date.now());
+    }
+    return null;
   }
 
   private _syncScheduleTicker() {
@@ -906,15 +915,20 @@ export class MatteClimateCard extends LitElement {
   private _cancelScheduledTimer() {
     if (!this.hass || !this._config?.entity) return;
     const resolved = this._resolveScheduleHelpers();
-    if (!resolved.timerEntity) return;
-    this._feedback.callService(
-      this.hass,
-      "timer",
-      "cancel",
-      {},
-      "warning",
-      { entity_id: resolved.timerEntity },
-    );
+    if (resolved.timerEntity) {
+      this._feedback.callService(
+        this.hass,
+        "timer",
+        "cancel",
+        {},
+        "warning",
+        { entity_id: resolved.timerEntity },
+      );
+      return;
+    }
+    if (this._browserTimer.active) {
+      this._browserTimer.cancelActive();
+    }
   }
 
   private _executeScheduledAction(
@@ -933,7 +947,35 @@ export class MatteClimateCard extends LitElement {
     this._scheduleError = null;
 
     if (resolved.mode === "none") {
-      this._scheduleError = "Configure a Timer Entity, helper entities, or Script Entity in the card editor.";
+      const entityId = this._config.entity;
+      const label = hvacMode === "off" ? "Turn off" : this._formatOptionLabel(hvacMode);
+      const supportsFan =
+        Array.isArray(entity.attributes.fan_modes) && entity.attributes.fan_modes.length > 0;
+      this._browserTimer.scheduleDelayed(clampedMinutes, label, this._feedback, async () => {
+        await this.hass.callService(
+          "climate",
+          "set_hvac_mode",
+          { hvac_mode: hvacMode },
+          { entity_id: entityId },
+        );
+        if (hvacMode !== "off" && temperature !== undefined && !Number.isNaN(temperature)) {
+          await this.hass.callService(
+            "climate",
+            "set_temperature",
+            { temperature },
+            { entity_id: entityId },
+          );
+        }
+        if (hvacMode !== "off" && fanMode && supportsFan) {
+          await this.hass.callService(
+            "climate",
+            "set_fan_mode",
+            { fan_mode: fanMode },
+            { entity_id: entityId },
+          );
+        }
+      });
+      this._closeScheduleDialog();
       return;
     }
 
@@ -1892,8 +1934,8 @@ export class MatteClimateCard extends LitElement {
               : nothing}
             ${unconfigured
               ? html`
-                  <div class="schedule-error" role="status">
-                    Configure a Timer Entity, helper entities, or Script Entity in the card editor.
+                  <div class="schedule-form-hint" role="status">
+                    Countdown runs in this browser tab only. Configure a Timer Entity or Script Entity for persistent cross-device scheduling.
                   </div>
                 `
               : nothing}
@@ -1974,7 +2016,7 @@ export class MatteClimateCard extends LitElement {
               <button
                 type="button"
                 class="schedule-btn-primary"
-                ?disabled=${this._feedback.isInFlight || unconfigured}
+                ?disabled=${this._feedback.isInFlight}
                 @click=${() =>
                   this._executeScheduledAction(
                     this._scheduleMinutes,

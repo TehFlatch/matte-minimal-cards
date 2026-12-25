@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import '../../../src/cards/climate-card';
 import { createMockHass } from '../../helpers/mock-hass';
 import { mountCard } from '../../setup';
@@ -344,34 +344,92 @@ describe('matte-climate-card', () => {
     expect(el.shadowRoot!.querySelector('.schedule-dialog')).toBeNull();
   });
 
-  it('shows configuration guidance and refuses blind calls when no helpers exist', async () => {
-    const hass = createMockHass({
-      states: {
-        'climate.living': {
-          entity_id: 'climate.living',
-          state: 'cool',
-          attributes: { friendly_name: 'Living AC', temperature: 22, hvac_modes: ['off', 'cool'] },
+  it('falls back to an in-browser timer when no helpers are configured and supports cancellation', async () => {
+    vi.useFakeTimers();
+    try {
+      const hass = createMockHass({
+        states: {
+          'climate.living': {
+            entity_id: 'climate.living',
+            state: 'cool',
+            attributes: {
+              friendly_name: 'Living AC',
+              temperature: 22,
+              hvac_modes: ['off', 'cool', 'heat'],
+              fan_mode: 'low',
+              fan_modes: ['auto', 'low', 'high'],
+            },
+          },
         },
-      },
-    });
-    const el = await mountCard(
-      'matte-climate-card',
-      { type: 'custom:matte-climate-card', entity: 'climate.living', show_schedule: true },
-      hass,
-    );
+      });
+      const el = await mountCard(
+        'matte-climate-card',
+        { type: 'custom:matte-climate-card', entity: 'climate.living', show_schedule: true },
+        hass,
+      );
 
-    (el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement).click();
-    await el.updateComplete;
+      (el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement).click();
+      await el.updateComplete;
 
-    const dialog = el.shadowRoot!.querySelector('.schedule-dialog')!;
-    expect(dialog.textContent).toContain(
-      'Configure a Timer Entity, helper entities, or Script Entity in the card editor.',
-    );
-    const submitBtn = dialog.querySelector('.schedule-btn-primary') as HTMLButtonElement;
-    expect(submitBtn.disabled).toBe(true);
-    submitBtn.click();
-    await el.updateComplete;
-    expect(hass.serviceCalls).toEqual([]);
+      const dialog = el.shadowRoot!.querySelector('.schedule-dialog')!;
+      expect(dialog.textContent).toContain('Countdown runs in this browser tab only.');
+      const submitBtn = dialog.querySelector('.schedule-btn-primary') as HTMLButtonElement;
+      expect(submitBtn.disabled).toBe(false);
+
+      const inputs = dialog.querySelectorAll<HTMLInputElement>('input');
+      inputs[0].value = '10';
+      inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
+      submitBtn.click();
+      await el.updateComplete;
+
+      expect(el.shadowRoot!.querySelector('.schedule-dialog')).toBeNull();
+      expect(el.shadowRoot!.querySelector('.schedule-btn')?.classList.contains('active')).toBe(true);
+      const quickCancel = el.shadowRoot!.querySelector('.schedule-quick-cancel') as HTMLButtonElement;
+      expect(quickCancel).not.toBeNull();
+
+      // Advance 10 minutes: executes climate services directly
+      vi.advanceTimersByTime(10 * 60_000);
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+      await el.updateComplete;
+
+      expect(hass.serviceCalls).toEqual([
+        {
+          domain: 'climate',
+          service: 'set_hvac_mode',
+          data: { hvac_mode: 'cool' },
+          target: { entity_id: 'climate.living' },
+        },
+        {
+          domain: 'climate',
+          service: 'set_temperature',
+          data: { temperature: 22 },
+          target: { entity_id: 'climate.living' },
+        },
+        {
+          domain: 'climate',
+          service: 'set_fan_mode',
+          data: { fan_mode: 'low' },
+          target: { entity_id: 'climate.living' },
+        },
+      ]);
+
+      // Schedule again and cancel via quick-cancel
+      hass.serviceCalls.length = 0;
+      (el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement).click();
+      await el.updateComplete;
+      (el.shadowRoot!.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
+      await el.updateComplete;
+
+      (el.shadowRoot!.querySelector('.schedule-quick-cancel') as HTMLButtonElement).click();
+      await el.updateComplete;
+      expect(el.shadowRoot!.querySelector('.schedule-quick-cancel')).toBeNull();
+
+      vi.advanceTimersByTime(60 * 60_000);
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+      expect(hass.serviceCalls).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('supports explicit helpers without guessing legacy slugs', async () => {
