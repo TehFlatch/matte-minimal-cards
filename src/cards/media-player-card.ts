@@ -27,7 +27,11 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
-import { ScheduleTimerController } from '../utils/schedule';
+import {
+  getScheduleHelperSchema,
+  resolveHaTimerEntity,
+  ScheduleTimerController,
+} from '../utils/schedule';
 import { defineCustomElement, isEntityUnavailable } from '../utils/entities';
 import {
   ACCENT_OPTIONS,
@@ -51,6 +55,7 @@ export interface MatteMediaPlayerCardConfig {
   show_sound_modes?: boolean;
   show_shuffle_repeat?: boolean;
   show_schedule?: boolean;
+  timer_entity?: string;
   secondary_info?: SecondaryInfoMode;
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
@@ -523,6 +528,10 @@ export class MatteMediaPlayerCard extends LitElement {
     this._ticker.sync(this._config.secondary_info);
   }
 
+  public getCardSize(): number {
+    return 3;
+  }
+
   getGridOptions() {
     return { columns: 12, rows: 'auto' as const, min_columns: 6 };
   }
@@ -542,6 +551,7 @@ export class MatteMediaPlayerCard extends LitElement {
 
   updated() {
     this._schedule.syncSelects(this.shadowRoot);
+    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity);
   }
 
   static getConfigForm() {
@@ -569,6 +579,7 @@ export class MatteMediaPlayerCard extends LitElement {
             { name: 'show_shuffle_repeat', selector: { boolean: {} } },
             { name: 'show_schedule', selector: { boolean: {} } },
           ),
+          getScheduleHelperSchema(),
         ]),
         expandableSection('Appearance', 'mdi:palette-outline', [
           gridRow(
@@ -602,9 +613,12 @@ export class MatteMediaPlayerCard extends LitElement {
         show_sound_modes: 'Show Sound Mode Selector',
         show_shuffle_repeat: 'Show Shuffle & Repeat',
         show_schedule: 'Show Schedule Button',
+        timer_entity: 'Timer Entity (Optional)',
       }),
       computeHelper: makeHelperComputer({
         show_artwork: 'Displays entity_picture thumbnail while active.',
+        timer_entity:
+          'Optional native HA timer.* helper (enable restore: true and use a timer.finished automation for cross-device scheduling). Leave blank for browser fallback.',
       }),
     };
   }
@@ -621,8 +635,9 @@ export class MatteMediaPlayerCard extends LitElement {
       this.hass,
       'media_player',
       'toggle',
-      { entity_id: this._config.entity },
+      {},
       'light',
+      { entity_id: this._config.entity },
     );
   }
 
@@ -638,10 +653,12 @@ export class MatteMediaPlayerCard extends LitElement {
     haptic: HapticType = 'light',
   ) {
     fireHaptic(this, haptic);
-    const res = this.hass.callService('media_player', service, {
-      entity_id: this._config.entity,
-      ...data,
-    });
+    const res = this.hass.callService(
+      'media_player',
+      service,
+      { ...data },
+      { entity_id: this._config.entity },
+    );
     if (service === 'volume_set' && res && typeof (res as Promise<any>).catch === 'function') {
       (res as Promise<any>).catch(() => {
         this._draftVolume = null;
@@ -915,6 +932,9 @@ export class MatteMediaPlayerCard extends LitElement {
             ? this._schedule.renderButton({
                 disabled: isUnavailable,
                 title: 'Sleep timer / schedule',
+                hass: this.hass,
+                timerEntity: this._config.timer_entity,
+                feedback: this._feedback,
                 onOpen: () =>
                   this._schedule.openDialog({
                     minutes: 30,
@@ -1128,6 +1148,7 @@ export class MatteMediaPlayerCard extends LitElement {
             hass: this.hass,
             entity,
             feedback: this._feedback,
+            timerEntity: this._config.timer_entity,
             title: `Schedule ${name}`,
             actions: [
               { value: 'turn_off', label: 'Turn Off' },
@@ -1136,6 +1157,11 @@ export class MatteMediaPlayerCard extends LitElement {
               { value: 'turn_on', label: 'Turn On' },
             ],
             onSubmit: ({ minutes, action }) => {
+              const haTimerEntity = resolveHaTimerEntity(this.hass, this._config.timer_entity);
+              if (haTimerEntity) {
+                this._schedule.startHaTimer(this.hass, haTimerEntity, minutes, this._feedback);
+                return;
+              }
               const label =
                 action === 'media_pause'
                   ? 'Pause'
@@ -1145,9 +1171,12 @@ export class MatteMediaPlayerCard extends LitElement {
                       ? 'Turn on'
                       : 'Turn off';
               this._schedule.scheduleDelayed(minutes, label, this._feedback, () =>
-                this.hass.callService('media_player', action, {
-                  entity_id: this._config.entity,
-                }),
+                this.hass.callService(
+                  'media_player',
+                  action,
+                  {},
+                  { entity_id: this._config.entity },
+                ),
               );
             },
           })

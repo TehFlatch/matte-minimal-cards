@@ -308,12 +308,32 @@ describe('matte-room-card', () => {
     expect(coolModeBadge?.getAttribute('style')).toContain(ACCENTS.blue.hex);
   });
 
-  it('registers and configures matte-room-card-editor', async () => {
+  it('registers and configures matte-room-card-editor without storing device_id', async () => {
     const editor = document.createElement('matte-room-card-editor') as any;
+    const emitted: any[] = [];
+    editor.addEventListener('config-changed', (ev: CustomEvent) => {
+      emitted.push(ev.detail?.config);
+    });
     editor.setConfig({ type: 'custom:matte-room-card', name: 'Office' });
-    editor.hass = createMockHass();
+    editor.hass = createMockHass({
+      devices: {
+        dev_office: { id: 'dev_office', name: 'Office Sensor', area_id: 'office' },
+      },
+      entities: {
+        'sensor.office_temp': { entity_id: 'sensor.office_temp', device_id: 'dev_office' },
+      },
+    });
     document.body.appendChild(editor);
     await editor.updateComplete;
     expect(editor.shadowRoot).not.toBeNull();
+    expect(editor.shadowRoot.innerHTML).not.toContain('device_id');
+    expect(editor._config).not.toHaveProperty('device_id');
+    expect(JSON.stringify(emitted)).not.toContain('device_id');
+
+    const card = document.createElement('matte-room-card') as any;
+    card.setConfig({ type: 'custom:matte-room-card', name: 'Office', layout: 'vertical' });
+    expect(card.getCardSize()).toBe(3);
+    card.setConfig({ type: 'custom:matte-room-card', name: 'Office', layout: 'horizontal' });
+    expect(card.getCardSize()).toBe(2);
   });
 });

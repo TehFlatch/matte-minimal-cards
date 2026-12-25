@@ -38,12 +38,65 @@ describe('matte-control-tile', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'light',
       service: 'toggle',
-      data: { entity_id: 'light.desk' },
-      target: undefined,
+      data: {},
+      target: { entity_id: 'light.desk' },
     });
 
     tile.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(hass.serviceCalls).toHaveLength(2);
+  });
+
+  it('exposes timer_entity in getConfigForm(), starts HA timer when set, and reports getCardSize()', async () => {
+    const form = (customElements.get('matte-control-tile') as any).getConfigForm();
+    const flatten = (items: any[]): any[] =>
+      items.flatMap((it) => (Array.isArray(it?.schema) ? flatten(it.schema) : [it]));
+    expect(flatten(form.schema).find((f) => f.name === 'timer_entity')).toEqual({
+      name: 'timer_entity',
+      selector: { entity: { domain: 'timer' } },
+    });
+
+    const hass = createMockHass({
+      states: {
+        'switch.heater': { entity_id: 'switch.heater', state: 'on', attributes: { friendly_name: 'Heater' } },
+        'timer.heater': { entity_id: 'timer.heater', state: 'idle', attributes: {} },
+      },
+    });
+    const el = await mountCard(
+      'matte-control-tile',
+      {
+        type: 'custom:matte-control-tile',
+        entity: 'switch.heater',
+        show_schedule: true,
+        timer_entity: 'timer.heater',
+      },
+      hass,
+    );
+    expect((el as any).getCardSize()).toBe(1);
+    (el as any).setConfig({
+      type: 'custom:matte-control-tile',
+      entity: 'switch.heater',
+      show_sparkline: true,
+      sparkline_layout: 'bottom',
+    });
+    expect((el as any).getCardSize()).toBe(2);
+
+    (el as any).setConfig({
+      type: 'custom:matte-control-tile',
+      entity: 'switch.heater',
+      show_schedule: true,
+      timer_entity: 'timer.heater',
+    });
+    await el.updateComplete;
+    (el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement).click();
+    await el.updateComplete;
+    (el.shadowRoot!.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
+    await el.updateComplete;
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'timer',
+      service: 'start',
+      data: { duration: '00:30:00' },
+      target: { entity_id: 'timer.heater' },
+    });
   });
 
   it('flips state optimistically on click and rolls back on service failure', async () => {

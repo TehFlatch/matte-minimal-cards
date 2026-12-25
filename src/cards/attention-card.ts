@@ -270,6 +270,10 @@ export class MatteAttentionCard extends LitElement {
     };
   }
 
+  getCardSize() {
+    return 2;
+  }
+
   getGridOptions() {
     return { columns: 12, rows: "auto" as const, min_columns: 6 };
   }

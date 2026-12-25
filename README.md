@@ -1,9 +1,9 @@
 # Matte Minimal Cards
 
-A minimalist, matte-styled suite of **17 custom Lovelace cards and 1 native Home Assistant badge** built with Lit and TypeScript. Every card shares a calm dark/light adaptive surface language, luminous accent feedback, crisp `tabular-nums` alignment, and a unified Home Assistant visual editor modeled after the native Tile card.
+A minimalist, matte-styled suite of **18 custom Lovelace cards and 1 native Home Assistant badge** built with Lit and TypeScript. Every card shares a calm dark/light adaptive surface language, luminous accent feedback, crisp `tabular-nums` alignment, and a unified Home Assistant visual editor modeled after the native Tile card.
 
 - **Light & Dark Adaptive**: Uses Home Assistant theme variables with optional `--matte-*` overrides and `color-mix` contrast-safe active surfaces.
-- **Unified Visual Editors**: Essential fields up top, paired 2-column rows, icon-labeled collapsible sections, and inline helper hints — plus a custom collapsible `matte-room-card-editor` with per-badge icon and visibility controls.
+- **Unified Visual Editors**: Essential fields up top, paired 2-column rows, icon-labeled collapsible sections, and inline helper hints — plus custom editors `matte-room-card-editor` (per-badge icon and visibility controls) and `matte-light-card-editor` (live scene search and pinning).
 - **Native Badge Support**: Includes `custom:matte-pill-badge`, registered as a native Home Assistant Custom Badge (`window.customBadges`) for the dashboard header **Badges** row.
 - **Rich Interactions & Feedback**: Configurable `tap_action`, `hold_action`, and `double_tap_action`, inline matte confirmation overlays, Companion App haptics, live service pending/error states, and dashed missing-entity placeholders.
 - **Accessible & Motion-Aware**: Keyboard navigation, `:focus-visible` rings, ARIA roles/labels, `36px` slider touch targets with `touch-action: pan-y`, and full `prefers-reduced-motion` support.
@@ -55,15 +55,16 @@ Every card adapts automatically to Home Assistant **light**, **dark**, and custo
 | `custom:matte-pill-bar` | [Matte Pill Bar](#matte-pill-bar-custommatte-pill-bar) | Wrapping or scrolling rows of status, sensor, person location/avatar, scene, domain-smart conditional & expandable auto-count pills. |
 | `custom:matte-pill-badge` | [Matte Pill Badge](#matte-pill-badge-custommatte-pill-badge) *(Badge)* | Standalone matte pill registered as a native Home Assistant **Badge** for the top Badges row (native wrapping, drag-to-reorder & Visibility tab). |
 | `custom:matte-summary-bar` | [Matte Summary Bar](#matte-summary-bar-custommatte-summary-bar) | Hairline-divided home metrics bar with dynamic threshold coloring. |
-| `custom:matte-climate-card` | [Matte Climate Card](#matte-climate-card-custommatte-climate-card) | Large header temperature readout, header power toggle, aligned slider/marker, auto-filtered HVAC modes (incl. `dry`), optional `−`/`+` steppers, humidity, swing modes, presets, °C/°F & read-only mode. |
+| `custom:matte-climate-card` | [Matte Climate Card](#matte-climate-card-custommatte-climate-card) | Large header temperature readout, header power toggle, aligned slider/marker, auto-filtered HVAC modes (incl. `dry`), optional `−`/`+` steppers, target & current humidity, swing modes, presets, scheduling, °C/°F & read-only mode. |
+| `custom:matte-timer-card` | [Matte Timer Card](#matte-timer-card-custommatte-timer-card) | Dedicated HVAC delayed-action scheduler dialog backed by native HA `timer.*` / helper entities or a custom `script.*`, with live countdown and quick cancel. |
 | `custom:matte-water-heater-card` | [Matte Water Heater Card](#matte-water-heater-card-custommatte-water-heater-card) | Dedicated boiler card with aligned temperature slider/marker, operation modes, header power toggle, optional `−`/`+` steppers, power status, 2×2 switches, °C/°F & read-only mode. |
 | `custom:matte-light-card` | [Matte Light Card](#matte-light-card-custommatte-light-card) | Dedicated light card with auto-detected capabilities, brightness slider, Kelvin presets & color temp, RGB swatches/picker, Light Effects & `collapse_when_off`. |
 | `custom:matte-fan-card` | [Matte Fan Card](#matte-fan-card-custommatte-fan-card) | Spinning fan toggle with glowing speed slider, oscillate, direction & preset mode pills. |
-| `custom:matte-cover-card` | [Matte Cover Card](#matte-cover-card-custommatte-cover-card) | Blinds, curtains, shutters & garage doors with glowing position/tilt sliders & Open/Stop/Close buttons. |
+| `custom:matte-cover-card` | [Matte Cover Card](#matte-cover-card-custommatte-cover-card) | Blinds, curtains, shutters & garage doors with glowing position/tilt sliders, optional speed selector & Open/Stop/Close buttons. |
 | `custom:matte-weather-card` | [Matte Weather Card](#matte-weather-card-custommatte-weather-card) | Condition-tinted weather header, hairline metrics strip & daily/hourly forecast row. |
 | `custom:matte-media-player-card` | [Matte Media Player Card](#matte-media-player-card-custommatte-media-player-card) | Album artwork or glowing icon, playback controls, glowing volume slider with inline level & drag-only bubble, and source pills. |
 | `custom:matte-appliance-card` | [Matte Appliance Card](#matte-appliance-card-custommatte-appliance-card) | Progress bar & status pills for Washer, Dryer, Dishwasher & UPS. |
-| `custom:matte-vacuum-card` | [Matte Vacuum Card](#matte-vacuum-card-custommatte-vacuum-card) | Robot vacuum controls, battery badge, live auto-refreshing map, multi-room pick-and-clean, dock maintenance actions, compact-at-rest toggle & suction/mop/shortcut pills. |
+| `custom:matte-vacuum-card` | [Matte Vacuum Card](#matte-vacuum-card-custommatte-vacuum-card) | Robot vacuum controls, battery badge, live auto-refreshing map, multi-room pick-and-clean (`vacuum.clean_area` / `send_command`), dock maintenance actions, compact-at-rest toggle & suction/mop/shortcut pills. |
 | `custom:matte-alarm-card` | [Matte Alarm Card](#matte-alarm-card-custommatte-alarm-card) | Alarm control panel with glowing shield status, open-sensor warning strip, live countdown bar, smart collapsible keypad & keyboard digit entry. |
 | `custom:matte-attention-card` | [Matte Attention Card](#matte-attention-card-custommatte-attention-card) | Auto-surfacing alert grid for low batteries, open doors, high CO₂, active hazards & unavailable entities. |
 | `custom:matte-gauge-card` | [Matte Gauge Card](#matte-gauge-card-custommatte-gauge-card) | Glowing 200° arc or horizontal bar hero sensor gauge with auto/custom thresholds. |
@@ -71,7 +72,13 @@ Every card adapts automatically to Home Assistant **light**, **dark**, and custo
 
 ## Installation
 
-### HACS (Recommended)
+### Settings → Marketplace (Home Assistant 2026.11+, Recommended)
+
+1. Open **Settings → Marketplace** in Home Assistant (existing HACS installs migrate automatically when upgrading to 2026.11+).
+2. Accept the Marketplace first-run notice if prompted, then search for **Matte Minimal Cards** and install it (or add `https://github.com/TehFlatch/matte-minimal-cards` as a custom repository via link — connect your GitHub account in Marketplace settings to receive custom-repo updates).
+3. Reload your browser if prompted.
+
+### HACS (Home Assistant 2026.10 and older)
 
 [![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=TehFlatch&repository=matte-minimal-cards&category=plugin)
 
@@ -83,7 +90,9 @@ Every card adapts automatically to Home Assistant **light**, **dark**, and custo
 
 1. Download `matte-minimal-cards.js` from the [latest release](https://github.com/TehFlatch/matte-minimal-cards/releases/latest).
 2. Copy it to `<config>/www/matte-minimal-cards.js`.
-3. Add `/local/matte-minimal-cards.js` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
+3. Add `/local/matte-minimal-cards.js?v=2.6.3` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
+
+> **Cache busting for `/local/` resources:** Home Assistant serves `/local/` files with a 31-day browser cache (`public, max-age=2678400`). On manual installs (and YAML-mode dashboard resources even when using HACS or Marketplace), bump the `?v=...` query string whenever you update the file. Storage-mode HACS (`?hacstag=...`) and Marketplace (`?v=<id>-<version>`) auto-version resource URLs automatically. If a client stays stale, do a hard browser refresh or open **Settings → Reset frontend cache** in the Home Assistant Companion app.
 
 ## Getting Started
 
@@ -91,9 +100,9 @@ Every card adapts automatically to Home Assistant **light**, **dark**, and custo
 
 1. Open a dashboard and click **Edit Dashboard** (pencil icon).
 2. Click **Add Card** and search for **`Matte`**.
-3. Choose any of the 17 cards to open its visual editor.
+3. Choose any of the 18 cards to open its visual editor.
 
-Every card uses Home Assistant's Tile-Card editor pattern: required entity/name fields sit at the top, paired options sit in 2-column rows, and optional settings live inside collapsed icon-labeled sections (`Appearance`, `Controls`, `Interactions`, etc.) with inline helper hints. **Matte Room Card** also ships a custom collapsible editor (`matte-room-card-editor`) for reordering badges and toggling per-badge icon and visibility overrides.
+Every card uses Home Assistant's Tile-Card editor pattern: required entity/name fields sit at the top, paired options sit in 2-column rows, and optional settings live inside collapsed icon-labeled sections (`Appearance`, `Controls`, `Interactions`, etc.) with inline helper hints. **Matte Room Card** (`matte-room-card-editor`) and **Matte Light Card** (`matte-light-card-editor`) also ship custom visual editors for reordering/toggling room badges and searching/pinning live `select.*` light scenes.
 
 ### Adding the Native Badge (`custom:matte-pill-badge`)
 
@@ -109,10 +118,21 @@ In any card or badge editor, click **Show Code Editor** to paste one of the YAML
 
 ### Shared Capabilities
 
-- **Actions & Gestures**: All cards and the badge support `tap_action`, `hold_action` (500ms long-press / right-click), and `double_tap_action` (`more-info`, `toggle`, `navigate`, `url`, `call-service` / `perform-action`, `none`) via Home Assistant's GUI `ui_action` pickers. Actions are **opt-in** by default—except:
+- **Actions & Gestures**: All cards and the badge support `tap_action`, `hold_action` (500ms long-press / right-click), and `double_tap_action` (`more-info`, `toggle`, `navigate`, `url`, `perform-action`, `none`; legacy `call-service` remains supported for backward compatibility) via Home Assistant's GUI `ui_action` pickers. Actions are **opt-in** by default—except:
   - `matte-control-tile` (controllable domains), `matte-light-card`, and `matte-fan-card` default `tap_action` to `toggle`.
   - `matte-room-card` defaults `tap_action` to `navigate` when `navigation_path` is set.
   - `matte-pill-badge` defaults `tap_action` to `more-info`.
+
+  ```yaml
+  tap_action:
+    action: perform-action
+    perform_action: light.turn_on
+    target:
+      entity_id: light.living_room
+    data:
+      brightness_pct: 60
+  ```
+- **Delayed Scheduling (`show_schedule` & `timer_entity`)**: Seven cards (`climate`, `water-heater`, `light`, `fan`, `cover`, `media-player`, and `control-tile` on schedulable domains) support an optional `show_schedule` timer button with quick-cancel controls. Pair it with a native Home Assistant `timer_entity` (with `restore: true` and a `timer.finished` automation) for persistent cross-device countdowns that survive view switches, app reloads, and restarts — or leave `timer_entity` blank for the zero-setup in-browser countdown fallback (`climate-card` instead uses explicit `Schedule Helpers` or `script_entity`).
 - **Inline Confirmations & Feedback**: Actions with `confirmation` display an inline matte overlay instead of a browser dialog. Service calls show subtle pending/error feedback, and missing entities render a clean dashed placeholder.
 - **Accessibility & Touch Ergonomics**: Keyboard navigation, `:focus-visible` rings, ARIA roles/labels, `tabular-nums` alignment, `36px` slider touch targets with `touch-action: pan-y`, and `prefers-reduced-motion` support across all components.
 - **Native Haptic Feedback**: Triggers Home Assistant Companion App `haptic` events (`light`, `medium`, `selection`, `warning`) on taps, holds, slider commits, mode switches, and alarm keypad presses.
@@ -245,6 +265,8 @@ secondary_info: state        # state | last-changed | last-updated | none
 | `sparkline_layout` | string | `background` | `background` (1-row overlay), `bottom` (2-row full-width curve), or `right` (inline on wide tiles, auto-falls back below `240px`). |
 | `sparkline_hours` | number | `12` | Sparkline history lookback window (`1`–`72`). |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
+| `show_schedule` | boolean | `false` | Show a timer button to schedule delayed actions on supported domains (`light`, `switch`, `fan`, `climate`, `water_heater`, `cover`, `media_player`, `input_boolean`, `lock`, `humidifier`, `siren`, `valve`). |
+| `timer_entity` | string | — | Optional native HA `timer.*` helper (enable `restore: true` and trigger an automation on `timer.finished` for cross-device countdowns). Leave blank for the browser fallback. |
 | `tap_action` | action | `toggle` (controllable entities), else `none` | Card tap gesture action (set `{ action: none }` to disable). |
 | `hold_action` / `double_tap_action` | action | `none` | Optional hold and double-tap gesture actions. |
 
@@ -408,8 +430,8 @@ tap_action:
 Dedicated `climate` card with a large current-temperature readout, header power toggle, optional humidity sensor, glowing target slider with live current-temperature track marker, optional `−`/`+` steppers, and auto-filtered HVAC/fan/swing/preset mode pills.
 
 **Setup & Usage**
-- **Setup**: Select a `climate` entity and optional `humidity_entity` (falls back to `attributes.current_humidity`). Toggle `show_power`, `show_steppers`, `show_swing_modes`, and `read_only` under **Controls & Modes**, adjust `min_temp`/`max_temp`/`step` and gradient colors under **Temperature Range & Colors**, and set icon/secondary info under **Appearance**.
-- **How to use**: Tap the top-right power circle to turn the unit on or off, drag the glowing slider or tap `−`/`+` steppers to change target temperature, and tap any HVAC, fan, swing, or preset pill below to switch modes immediately.
+- **Setup**: Select a `climate` entity and optional `humidity_entity` (falls back to `attributes.current_humidity`). Toggle `show_power`, `show_steppers`, `show_swing_modes`, `show_target_humidity`, `show_schedule`, and `read_only` under **Controls & Modes**; configure explicit `timer_entity`, `mode_helper`, `temp_helper`, `fan_helper`, or `script_entity` under **Schedule Helpers**; adjust `min_temp`/`max_temp`/`step` and gradient colors under **Temperature Range & Colors**; and set icon/secondary info under **Appearance**.
+- **How to use**: Tap the top-right power circle to turn the unit on or off, drag the glowing slider or tap `−`/`+` steppers to change target temperature (and target humidity when exposed by the entity), and tap any HVAC, fan, swing, or preset pill below to switch modes immediately.
 - **Tips**: Leave `hvac_modes` omitted to auto-filter to the modes your thermostat reports (including `dry`). Enable `read_only: true` on wall tablets or hallway views where you want a clean live indicator without accidental edits.
 
 ```yaml
@@ -420,6 +442,8 @@ humidity_entity: sensor.living_room_humidity
 show_power: true             # Auto-detected by default
 show_steppers: true          # Optional − / + buttons flanking the slider
 show_swing_modes: true
+show_target_humidity: true   # Auto-shown when entity supports target humidity (HA 2026.9+)
+show_schedule: false         # Enable with Schedule Helpers below
 hvac_modes:                  # Optional override; auto-filtered if omitted
   - heat
   - cool
@@ -446,11 +470,56 @@ read_only: false
 | `show_power` | boolean | Auto from supported features | Show/hide the top-right header power toggle (`turn_on`/`turn_off`, falling back to `set_hvac_mode`). |
 | `show_steppers` | boolean | `false` | Show `−` / `+` temperature stepper buttons flanking the slider. |
 | `show_swing_modes` | boolean | `true` | Show vertical and horizontal (`swing_horizontal_modes`) swing mode pills when available and the unit is on. |
+| `show_target_humidity` | boolean | `true` | Show target humidity slider/steppers (HA 2026.9+) when supported (`supported_features & 4` or `attributes.humidity` present; note HA uses attribute `humidity` for climate target humidity). Hidden when `off`. |
+| `show_schedule` | boolean | `false` | Show a timer button to queue delayed HVAC actions using configured **Schedule Helpers**. |
+| `timer_entity` | string | — | Optional HA `timer.*` helper used for cross-device countdowns and cancellation (enable `restore: true` in HA and trigger your automation on `timer.finished`). |
+| `mode_helper` | string | — | Optional `input_select.*` helper storing the queued HVAC mode. |
+| `temp_helper` | string | — | Optional `input_number.*` helper storing the queued target temperature. |
+| `fan_helper` | string | — | Optional `input_select.*` helper storing the queued fan mode. |
+| `script_entity` | string | — | Optional `script.*` called with `{ entity_id, minutes, duration, hvac_mode, temperature, fan_mode }` variables; supersedes individual queued helpers. |
 | `min_temp` / `max_temp` / `step` | number | Entity attrs or `16`–`30` / `0.5` (`60`–`86` / `1` °F) | Slider bounds and step (auto-detects °C/°F from Home Assistant unit system). |
 | `cold_color` / `hot_color` | `[r,g,b]` or hex | `[56,189,248]` / `[245,158,11]` | Slider gradient & glow colors. |
 | `read_only` | boolean | `false` | Display-only mode disabling slider, steppers, power toggle, and mode pills. |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
 | `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions. |
+
+</details>
+
+---
+
+#### Matte Timer Card (`custom:matte-timer-card`)
+
+Dedicated launcher card and modal dialog for scheduling delayed HVAC actions (delay, HVAC mode, temperature, and fan mode) backed by explicit Home Assistant `timer.*` / helper entities or a custom `script.*`.
+
+**Setup & Usage**
+- **Setup**: Optionally pick a `climate` `entity` to supply live HVAC/fan modes, temperature bounds, and dialog defaults (`entity` is optional whenever `timer_entity` or `script_entity` is set). Expand **Schedule Helpers** to configure `timer_entity` (enable `restore: true` in HA), `mode_helper`, `temp_helper`, and `fan_helper` — or specify a single `script_entity` to handle scheduling in YAML/UI.
+- **How to use**: Tap the card to open the **Schedule HVAC Action** dialog, pick delay (`1–480` minutes), HVAC mode, target temperature, and fan mode, then tap **Schedule Action**. While `timer_entity` is running, the card shows the live cross-device countdown and a **Cancel Timer** button.
+- **Tips**: `script_entity` takes precedence over individual queued helpers and receives `variables: { entity_id, minutes, duration, hvac_mode, temperature, fan_mode }` (with `duration` formatted as `HH:MM:SS`). If **all** Schedule Helpers are left blank, the card falls back to legacy `<zone>_ac_*` slugs only when those entities already exist in `hass.states` (otherwise it displays inline setup guidance and disables submit).
+
+```yaml
+type: custom:matte-timer-card
+entity: climate.living_room_ac      # Optional if timer_entity or script_entity is set
+name: AC Timer
+icon: mdi:timer-outline
+timer_entity: timer.living_room_ac_delay
+mode_helper: input_select.living_room_ac_queued_mode
+temp_helper: input_number.living_room_ac_queued_temp
+fan_helper: input_select.living_room_ac_queued_fan
+```
+
+<details>
+<summary>Configuration options</summary>
+
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `entity` | string | Optional* | `climate` entity supplying live modes, temperature bounds, and defaults (*required unless `timer_entity` or `script_entity` is set; legacy bare zone slugs remain accepted in YAML). |
+| `name` | string | `Timer Settings` | Card title. |
+| `icon` | string | `mdi:timer-outline` | Icon override (switches to `mdi:timer` while active). |
+| `timer_entity` | string | — | Native HA `timer.*` helper used for cross-device countdowns and cancellation (enable `restore: true` and run your action on `timer.finished`). |
+| `mode_helper` | string | — | Optional `input_select.*` helper storing the queued HVAC mode. |
+| `temp_helper` | string | — | Optional `input_number.*` helper storing the queued target temperature (skipped when mode is `off`). |
+| `fan_helper` | string | — | Optional `input_select.*` helper storing the queued fan mode (skipped when mode is `off`). |
+| `script_entity` | string | — | Optional `script.*` invoked via `script.turn_on` with `{ entity_id, minutes, duration, hvac_mode, temperature, fan_mode }`; supersedes individual queued helpers. |
 
 </details>
 
@@ -465,7 +534,7 @@ read_only: false
 Dedicated `water_heater` boiler card featuring a glowing blue-to-orange temperature slider with live current-temperature marker, optional `−`/`+` steppers, header power toggle, operation mode pills, live wattage status, and a 2×2 auxiliary switch grid.
 
 **Setup & Usage**
-- **Setup**: Choose a `water_heater` entity and optional `power_entity`. Configure `show_modes`, `show_power`, `show_steppers`, `read_only`, and up to 4 auxiliary `switches` under **Controls & Switches**, temperature bounds and colors under **Temperature Range & Colors**, and icon/secondary info under **Appearance**.
+- **Setup**: Choose a `water_heater` entity and optional `power_entity`. Configure `show_modes`, `show_power`, `show_steppers`, `show_schedule`, `timer_entity`, `read_only`, and up to 4 auxiliary `switches` under **Controls & Switches**, temperature bounds and colors under **Temperature Range & Colors**, and icon/secondary info under **Appearance**.
 - **How to use**: Drag the slider (or tap `−`/`+`) to adjust boiler target temperature, tap the header power button to toggle power, switch operation modes with the pill row, and toggle boost/schedule/recirculation switches directly in the 2×2 grid.
 - **Tips**: Pair `power_entity` with a watt sensor so the subtitle automatically switches between `Heating · X W` (above 10 W) and `X W standby` (0–10 W). Set `read_only: true` for passive status dashboards.
 
@@ -503,6 +572,8 @@ read_only: false
 | `show_modes` | boolean | `true` | Show operation mode pills from `attributes.operation_list`. |
 | `show_power` | boolean | Auto when supported | Show header power toggle button. |
 | `show_steppers` | boolean | `false` | Show `−` / `+` temperature stepper buttons flanking the slider. |
+| `show_schedule` | boolean | `false` | Show a timer button to schedule delayed boiler actions. |
+| `timer_entity` | string | — | Optional native HA `timer.*` helper (enable `restore: true` and trigger an automation on `timer.finished` for cross-device countdowns). Leave blank for the browser fallback. |
 | `power_entity` | string | — | Power sensor shown in header (`Heating · X W` above 10 W, `X W standby` at 0–10 W). |
 | `switches` | list | `[]` | Auxiliary switch entities rendered in a 2×2 grid. |
 | `cold_color` / `hot_color` | `[r,g,b]` or hex | `[56,189,248]` / `[245,158,11]` | Slider gradient & glow colors. |
@@ -571,6 +642,8 @@ secondary_info: state
 | `pinned_scenes` | list | `[]` | Only pinned options from `scene_entity` render in the **Presets** pill row (`select.select_option`). |
 | `presets` | list | `[]` | Custom mood presets (`name`, `icon`, `rgb_color` or `color_temp_kelvin`, optional `brightness_pct`/`effect`) and/or HA `scene.*`/`script.*` entities. |
 | `show_effects` | boolean | `false` | Render effect selector pills from `attributes.effect_list` (kept separate from presets). |
+| `show_schedule` | boolean | `false` | Show a timer button to schedule delayed light actions. |
+| `timer_entity` | string | — | Optional native HA `timer.*` helper (enable `restore: true` and trigger an automation on `timer.finished` for cross-device countdowns). Leave blank for the browser fallback. |
 | `accent` | string | `amber` | Fallback glow color when `rgb_color` is absent. |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
 | `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions (`unavailable` falls back to `more-info`). |
@@ -588,7 +661,7 @@ secondary_info: state
 Fan and air purifier card with a smoothly rotating glowing icon when running, glowing speed percentage slider, oscillate and direction toggles, and preset mode pills.
 
 **Setup & Usage**
-- **Setup**: Select a `fan` entity. Toggle `show_percentage`, `show_oscillate`, and `show_direction` under **Controls**, adjust `accent`/`icon`/`secondary_info` under **Appearance**, and configure header gestures under **Interactions**.
+- **Setup**: Select a `fan` entity. Toggle `show_percentage`, `show_oscillate`, `show_direction`, `show_schedule`, and optional `timer_entity` under **Controls**, adjust `accent`/`icon`/`secondary_info` under **Appearance**, and configure header gestures under **Interactions**.
 - **How to use**: Tap the header or power button to toggle power (defaults `tap_action` to `toggle`). Drag the slider to adjust speed from `0–100%`, and tap **Oscillate**, **Forward/Reverse**, or any `preset_modes` pill to update immediately.
 - **Tips**: Turning off all three control toggles automatically shrinks the card's section grid hint to a compact half-width 1-row tile (`columns: 6, rows: 1`) for simple exhaust fans.
 
@@ -617,6 +690,8 @@ show_direction: true
 | `show_percentage` | boolean | `true` | Show glowing speed percentage slider (`0–100%`). |
 | `show_oscillate` | boolean | `true` | Show Oscillate pill when supported. |
 | `show_direction` | boolean | `true` | Show Forward/Reverse direction pill when supported. |
+| `show_schedule` | boolean | `false` | Show a timer button to schedule delayed fan actions. |
+| `timer_entity` | string | — | Optional native HA `timer.*` helper (enable `restore: true` and trigger an automation on `timer.finished` for cross-device countdowns). Leave blank for the browser fallback. |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
 | `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions (`unavailable` falls back to `more-info`). |
 
@@ -630,12 +705,12 @@ show_direction: true
 | :---: | :---: |
 | ![Matte Cover Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/cover-partial-open-dark.png) | ![Matte Cover Card (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/cover-partial-open-light.png) |
 
-Cover card for blinds, shades, curtains, shutters, gates, windows, doors, awnings, and garage doors with device-class icons, glowing position and optional tilt sliders, and Open/Stop/Close controls.
+Cover card for blinds, shades, curtains, shutters, gates, windows, doors, awnings, and garage doors with device-class icons, glowing position and optional tilt sliders, optional speed selector (HA 2026.9+), and Open/Stop/Close controls.
 
 **Setup & Usage**
-- **Setup**: Pick a `cover` entity. Toggle `show_position` and `show_tilt` under **Controls**, adjust `accent`/`icon`/`secondary_info` under **Appearance**, and optional gestures under **Interactions**.
-- **How to use**: Drag the **Position** or **Tilt** slider to set an exact percentage, or use the **Open**, **Stop**, and **Close** buttons below. Icons update dynamically based on the cover's `device_class` and open/closed state.
-- **Tips**: Leave `show_tilt: false` for roller shades or garage doors; enable it for Venetian blinds that report `current_tilt_position`.
+- **Setup**: Pick a `cover` entity. Toggle `show_position`, `show_tilt`, `show_speed`, `show_schedule`, and optional `timer_entity` under **Controls**, adjust `accent`/`icon`/`secondary_info` under **Appearance**, and optional gestures under **Interactions**.
+- **How to use**: Drag the **Position** or **Tilt** slider to set an exact percentage, optionally pick a speed pill when your cover reports `supported_speeds`, or use the **Open**, **Stop**, and **Close** buttons below. Icons update dynamically based on the cover's `device_class` and open/closed state.
+- **Tips**: Leave `show_tilt: false` for roller shades or garage doors; enable it for Venetian blinds that report `current_tilt_position`. Selected speed is sent on `open_cover`, `close_cover`, and `set_cover_position`, and automatically omitted on `stop_cover` and `set_cover_tilt_position`.
 
 ```yaml
 type: custom:matte-cover-card
@@ -644,6 +719,7 @@ name: Living Room Blinds
 accent: blue                 # blue | cyan | amber | green | red
 show_position: true
 show_tilt: true
+show_speed: true             # Auto-shown only when entity exposes supported_speeds
 ```
 
 <details>
@@ -657,6 +733,9 @@ show_tilt: true
 | `accent` | string | `blue` | `blue`, `cyan`, `amber`, `green`, or `red`. |
 | `show_position` | boolean | `true` | Show glowing position slider (`0–100%`) when supported. |
 | `show_tilt` | boolean | `false` | Show glowing tilt slider when `current_tilt_position` exists. |
+| `show_speed` | boolean | `true` | Show speed selector pills when the cover exposes `attributes.supported_speeds` (HA 2026.9+). Sent on `open_cover`, `close_cover`, and `set_cover_position`; omitted on `stop_cover` and `set_cover_tilt_position`. |
+| `show_schedule` | boolean | `false` | Show a timer button to schedule delayed cover actions. |
+| `timer_entity` | string | — | Optional native HA `timer.*` helper (enable `restore: true` and trigger an automation on `timer.finished` for cross-device countdowns). Leave blank for the browser fallback. |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
 | `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions. |
 
@@ -724,7 +803,7 @@ accent: cyan                 # cyan | blue | amber | green | red
 Media player card with rounded album artwork (or glowing fallback icon), live track/artist/app subtitle, optimistic power button, transport controls with optional Shuffle & Repeat, glowing volume slider with frosted drag pill, mute toggle, source pills, and sound mode pills.
 
 **Setup & Usage**
-- **Setup**: Select a `media_player` entity. Toggle `show_artwork`, `show_volume`, `show_sources`, `show_sound_modes`, and `show_shuffle_repeat` under **Controls**, adjust `accent`/`icon`/`secondary_info` under **Appearance**, and add optional header gestures under **Interactions**.
+- **Setup**: Select a `media_player` entity. Toggle `show_artwork`, `show_volume`, `show_sources`, `show_sound_modes`, `show_shuffle_repeat`, `show_schedule`, and optional `timer_entity` under **Controls**, adjust `accent`/`icon`/`secondary_info` under **Appearance**, and add optional header gestures under **Interactions**.
 - **How to use**: Tap the power button to turn the player on/off, use Shuffle / Previous / Play-Pause / Next / Repeat buttons for playback (Repeat cycles `off → all → one`), tap the speaker icon to mute, drag the volume slider for exact levels, and tap source or sound mode pills to switch inputs/EQ presets.
 - **Tips**: Shuffle and Repeat automatically appear only on players that advertise those capabilities and expose `shuffle`/`repeat` attributes, so TVs keep a clean 3-button transport row.
 
@@ -755,6 +834,8 @@ show_shuffle_repeat: true
 | `show_sources` | boolean | `true` | Show source selector pills when `source_list` is present. |
 | `show_sound_modes` | boolean | `true` | Show sound mode selector pills when `sound_mode_list` is present. |
 | `show_shuffle_repeat` | boolean | `true` | Show Shuffle and Repeat buttons flanking transport controls when supported. |
+| `show_schedule` | boolean | `false` | Show a timer button to schedule delayed media player actions (e.g., sleep timer). |
+| `timer_entity` | string | — | Optional native HA `timer.*` helper (enable `restore: true` and trigger an automation on `timer.finished` for cross-device countdowns). Leave blank for the browser fallback. |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
 | `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions. |
 
@@ -827,7 +908,7 @@ Full robot vacuum control card featuring a pulsing status icon, battery badge, c
 
 **Setup & Usage**
 - **Setup**: Select your `vacuum` entity. Add `battery_entity`, `area_entity`, `time_entity`, and `map_entity` (`camera`/`image`) plus map refresh settings under **Telemetry & Map**; wire `fan_speed_entity`, `mop_entity`, `dock_actions`, and `shortcuts` under **Modes, Dock & Shortcuts**; toggle Spot/Locate/Stop buttons, `compact_when_docked`, and `accent` under **Buttons & Appearance**. Define `rooms` (and custom `clean_rooms_service`/`clean_rooms_command` if needed) in YAML.
-- **How to use**: Toggle **Map** to expand or collapse the live cleaning map (auto-refreshes every `map_refresh_seconds` while cleaning or returning). Select one or more **Rooms** chips, then tap **Clean (N)** to send a multi-room segment-cleaning command. Tap dock pills to empty dustbin, wash mop, or dry mop.
+- **How to use**: Toggle **Map** to expand or collapse the live cleaning map (auto-refreshes every `map_refresh_seconds` while cleaning or returning). Select one or more **Rooms** chips, then tap **Clean (N)** to invoke native `vacuum.clean_area` (when supported on HA 2026.3+ and selected rooms map `area_id`, sending `cleaning_area_id` in `data` and `entity_id` in `target`) or fall back to `vacuum.send_command` / a custom service. Tap dock pills to empty dustbin, wash mop, or dry mop.
 - **Tips**: Enable `compact_when_docked: true` so secondary pill rows fold cleanly behind an **Options** toggle while the robot is parked on the dock.
 
 ```yaml
@@ -843,13 +924,16 @@ map_expanded: false
 map_refresh_seconds: 10
 fan_speed_entity: select.roborock_s8_fan_speed
 mop_entity: select.roborock_s8_mop_intensity
-clean_rooms_service: vacuum.send_command # Or integration service e.g. dreame_vacuum.vacuum_clean_segment
+# Optional override; defaults to vacuum.clean_area (HA 2026.3+) when supported & rooms set area_id
+# clean_rooms_service: vacuum.send_command
 rooms:
   - name: Kitchen
     id: 16
+    area_id: kitchen              # Enables native vacuum.clean_area (HA 2026.3+)
     icon: mdi:silverware-fork-knife
   - name: Living Room
     id: 17
+    area_id: living_room
     icon: mdi:sofa
 dock_actions:
   - button.roborock_s8_empty_dustbin
@@ -878,8 +962,8 @@ show_stop: true
 | `map_entity` | string | — | `camera` or `image` entity for collapsible map preview. |
 | `map_expanded` | boolean | `false` | Expand the map preview by default. |
 | `map_refresh_seconds` | number | `10` | Live map cache-busting refresh interval (seconds) while `cleaning` or `returning` when expanded (`0` disables). |
-| `rooms` | list | `[]` | Multi-room pick-and-clean definitions (`{ name, id, icon? }`). Select chips, then tap **Clean (N)**. |
-| `clean_rooms_service` | string | `vacuum.send_command` | Service called for selected `rooms` (e.g., `dreame_vacuum.vacuum_clean_segment`, `roborock.vacuum_clean_segment`, or a `script.*`). |
+| `rooms` | list | `[]` | Multi-room pick-and-clean definitions (`{ name, id, area_id?, icon? }`). Set `area_id` to use native `vacuum.clean_area` (HA 2026.3+). Select chips, then tap **Clean (N)**. |
+| `clean_rooms_service` | string | Auto (`vacuum.clean_area` / `vacuum.send_command`) | Optional override. Auto-selects native `vacuum.clean_area` (passing `cleaning_area_id` in `data` and `entity_id` in `target`) when supported and all selected rooms set `area_id`; otherwise falls back to `vacuum.send_command`. Also accepts integration services or custom `script.*`. |
 | `clean_rooms_command` | string | `app_segment_clean` | Command parameter sent when `clean_rooms_service` is `vacuum.send_command`. |
 | `dock_actions` | list | `[]` | Buttons, scripts, switches, or scenes for dock maintenance with smart icon defaults. |
 | `fan_speed_entity` | string | — | `select` entity for suction speed (falls back to `fan_speed_list`). |
@@ -1090,7 +1174,7 @@ show_range_selector: true
 
 ## Theme Compatibility
 
-All 17 cards and the native badge automatically adapt to any Home Assistant theme (**light**, **dark**, or custom) using standard Home Assistant CSS variables (`--ha-card-background`, `--card-background-color`, `--ha-card-border-color`, `--secondary-background-color`, `--primary-text-color`, `--secondary-text-color`, `--divider-color`) with safe fallbacks.
+All 18 cards and the native badge automatically adapt to any Home Assistant theme (**light**, **dark**, or custom) using standard Home Assistant CSS variables (`--ha-card-background`, `--card-background-color`, `--ha-card-border-color`, `--secondary-background-color`, `--primary-text-color`, `--secondary-text-color`, `--divider-color`) with safe fallbacks.
 
 For custom Matte themes, optional `--matte-*` overrides take precedence when defined:
 

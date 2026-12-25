@@ -583,6 +583,10 @@ export class MatteWeatherCard extends LitElement {
     this._forecasts = [];
   }
 
+  getCardSize() {
+    return 4;
+  }
+
   getGridOptions() {
     return { columns: 12, rows: 'auto' as const, min_columns: 6 };
   }

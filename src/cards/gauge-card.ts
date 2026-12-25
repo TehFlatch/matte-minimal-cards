@@ -350,6 +350,10 @@ export class MatteGaugeCard extends LitElement {
     this._ticker.sync(this._config.secondary_info);
   }
 
+  getCardSize() {
+    return 3;
+  }
+
   getGridOptions() {
     return { columns: 6, rows: 'auto' as const, min_columns: 6 };
   }

@@ -72,7 +72,295 @@ describe('matte-vacuum-card', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'select',
       service: 'select_option',
-      data: { entity_id: 'select.roborock_fan', option: 'turbo' },
+      data: { option: 'turbo' },
+      target: { entity_id: 'select.roborock_fan' },
+    });
+    expect((el as any).getCardSize()).toBe(4);
+  });
+
+  it('uses native vacuum.clean_area with cleaning_area_id and separate target when supported and rooms have area_id', async () => {
+    const hass = createMockHass({
+      states: {
+        'vacuum.roborock': {
+          entity_id: 'vacuum.roborock',
+          state: 'docked',
+          attributes: { friendly_name: 'Roborock', supported_features: 16384 },
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-vacuum-card',
+      {
+        type: 'custom:matte-vacuum-card',
+        entity: 'vacuum.roborock',
+        rooms: [
+          { name: 'Kitchen', id: 16, area_id: 'kitchen' },
+          { name: 'Living', id: 17, area_id: 'living_room' },
+        ],
+      },
+      hass,
+    );
+
+    const clickPill = (label: string) => {
+      const btn = Array.from(el.shadowRoot!.querySelectorAll('.pill')).find((b) =>
+        b.textContent?.includes(label),
+      ) as HTMLButtonElement;
+      expect(btn).toBeTruthy();
+      btn.click();
+    };
+
+    clickPill('Kitchen');
+    await el.updateComplete;
+    clickPill('Living');
+    await el.updateComplete;
+    clickPill('Clean (2)');
+
+    const call = hass.serviceCalls.at(-1)!;
+    expect(call).toEqual({
+      domain: 'vacuum',
+      service: 'clean_area',
+      data: { cleaning_area_id: ['kitchen', 'living_room'] },
+      target: { entity_id: 'vacuum.roborock' },
+    });
+    expect(call.data).not.toHaveProperty('area_id');
+    expect(call.data).not.toHaveProperty('entity_id');
+  });
+
+  it('honors explicit vacuum.clean_area using room id slugs when area_id is omitted', async () => {
+    const hass = createMockHass({
+      states: {
+        'vacuum.roborock': {
+          entity_id: 'vacuum.roborock',
+          state: 'docked',
+          attributes: { friendly_name: 'Roborock', supported_features: 0 },
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-vacuum-card',
+      {
+        type: 'custom:matte-vacuum-card',
+        entity: 'vacuum.roborock',
+        clean_rooms_service: 'vacuum.clean_area',
+        rooms: [
+          { name: 'Kitchen', id: 'kitchen' },
+          { name: 'Hall', id: 4, area_id: 'hallway' },
+        ],
+      },
+      hass,
+    );
+
+    const clickPill = (label: string) => {
+      const btn = Array.from(el.shadowRoot!.querySelectorAll('.pill')).find((b) =>
+        b.textContent?.includes(label),
+      ) as HTMLButtonElement;
+      btn.click();
+    };
+
+    clickPill('Kitchen');
+    await el.updateComplete;
+    clickPill('Hall');
+    await el.updateComplete;
+    clickPill('Clean (2)');
+
+    const call = hass.serviceCalls.at(-1)!;
+    expect(call).toEqual({
+      domain: 'vacuum',
+      service: 'clean_area',
+      data: { cleaning_area_id: ['kitchen', 'hallway'] },
+      target: { entity_id: 'vacuum.roborock' },
+    });
+    expect(call.data).not.toHaveProperty('area_id');
+  });
+
+  it('does not call vacuum.clean_area when explicit clean_rooms_service has only whitespace room ids', async () => {
+    const hass = createMockHass({
+      states: {
+        'vacuum.roborock': {
+          entity_id: 'vacuum.roborock',
+          state: 'docked',
+          attributes: { friendly_name: 'Roborock', supported_features: 16384 },
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-vacuum-card',
+      {
+        type: 'custom:matte-vacuum-card',
+        entity: 'vacuum.roborock',
+        clean_rooms_service: 'vacuum.clean_area',
+        rooms: [{ name: 'Kitchen', id: '   ', area_id: '   ' }],
+      },
+      hass,
+    );
+
+    const clickPill = (label: string) => {
+      const btn = Array.from(el.shadowRoot!.querySelectorAll('.pill')).find((b) =>
+        b.textContent?.includes(label),
+      ) as HTMLButtonElement;
+      expect(btn).toBeTruthy();
+      btn.click();
+    };
+
+    clickPill('Kitchen');
+    await el.updateComplete;
+    clickPill('Clean (1)');
+    await el.updateComplete;
+
+    expect(hass.serviceCalls).toEqual([]);
+  });
+
+  it('falls back to vacuum.send_command with target when CLEAN_AREA is absent or any selected room lacks area_id', async () => {
+    // Case 1: CLEAN_AREA absent even though rooms have area_id
+    const hassNoFeature = createMockHass({
+      states: {
+        'vacuum.roborock': {
+          entity_id: 'vacuum.roborock',
+          state: 'docked',
+          attributes: { friendly_name: 'Roborock', supported_features: 8192 },
+        },
+      },
+    });
+    const elNoFeature = await mountCard(
+      'matte-vacuum-card',
+      {
+        type: 'custom:matte-vacuum-card',
+        entity: 'vacuum.roborock',
+        rooms: [{ name: 'Kitchen', id: 16, area_id: 'kitchen' }],
+      },
+      hassNoFeature,
+    );
+    const kBtn1 = Array.from(elNoFeature.shadowRoot!.querySelectorAll('.pill')).find((b) =>
+      b.textContent?.includes('Kitchen'),
+    ) as HTMLButtonElement;
+    kBtn1.click();
+    await elNoFeature.updateComplete;
+    (
+      Array.from(elNoFeature.shadowRoot!.querySelectorAll('.pill')).find((b) =>
+        b.textContent?.includes('Clean (1)'),
+      ) as HTMLButtonElement
+    ).click();
+    expect(hassNoFeature.serviceCalls.at(-1)).toEqual({
+      domain: 'vacuum',
+      service: 'send_command',
+      data: { command: 'app_segment_clean', params: [16] },
+      target: { entity_id: 'vacuum.roborock' },
+    });
+
+    // Case 2: CLEAN_AREA supported, but one selected room lacks area_id
+    const hassPartial = createMockHass({
+      states: {
+        'vacuum.roborock': {
+          entity_id: 'vacuum.roborock',
+          state: 'docked',
+          attributes: { friendly_name: 'Roborock', supported_features: 16384 },
+        },
+      },
+    });
+    const elPartial = await mountCard(
+      'matte-vacuum-card',
+      {
+        type: 'custom:matte-vacuum-card',
+        entity: 'vacuum.roborock',
+        rooms: [
+          { name: 'Kitchen', id: 16, area_id: 'kitchen' },
+          { name: 'Office', id: 18 },
+        ],
+      },
+      hassPartial,
+    );
+    const clickPartial = (label: string) => {
+      const btn = Array.from(elPartial.shadowRoot!.querySelectorAll('.pill')).find((b) =>
+        b.textContent?.includes(label),
+      ) as HTMLButtonElement;
+      btn.click();
+    };
+    clickPartial('Kitchen');
+    await elPartial.updateComplete;
+    clickPartial('Office');
+    await elPartial.updateComplete;
+    clickPartial('Clean (2)');
+    expect(hassPartial.serviceCalls.at(-1)).toEqual({
+      domain: 'vacuum',
+      service: 'send_command',
+      data: { command: 'app_segment_clean', params: [16, 18] },
+      target: { entity_id: 'vacuum.roborock' },
+    });
+  });
+
+  it('honors explicit vacuum.send_command even when CLEAN_AREA is supported and rooms have area_id', async () => {
+    const hass = createMockHass({
+      states: {
+        'vacuum.roborock': {
+          entity_id: 'vacuum.roborock',
+          state: 'docked',
+          attributes: { friendly_name: 'Roborock', supported_features: 16384 },
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-vacuum-card',
+      {
+        type: 'custom:matte-vacuum-card',
+        entity: 'vacuum.roborock',
+        clean_rooms_service: 'vacuum.send_command',
+        clean_rooms_command: 'custom_segment_clean',
+        rooms: [{ name: 'Kitchen', id: 16, area_id: 'kitchen' }],
+      },
+      hass,
+    );
+    const kBtn = Array.from(el.shadowRoot!.querySelectorAll('.pill')).find((b) =>
+      b.textContent?.includes('Kitchen'),
+    ) as HTMLButtonElement;
+    kBtn.click();
+    await el.updateComplete;
+    (
+      Array.from(el.shadowRoot!.querySelectorAll('.pill')).find((b) =>
+        b.textContent?.includes('Clean (1)'),
+      ) as HTMLButtonElement
+    ).click();
+    expect(hass.serviceCalls.at(-1)).toEqual({
+      domain: 'vacuum',
+      service: 'send_command',
+      data: { command: 'custom_segment_clean', params: [16] },
+      target: { entity_id: 'vacuum.roborock' },
+    });
+  });
+
+  it('calls custom script.<slug> without a target argument', async () => {
+    const hass = createMockHass({
+      states: {
+        'vacuum.roborock': {
+          entity_id: 'vacuum.roborock',
+          state: 'docked',
+          attributes: { friendly_name: 'Roborock', supported_features: 16384 },
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-vacuum-card',
+      {
+        type: 'custom:matte-vacuum-card',
+        entity: 'vacuum.roborock',
+        clean_rooms_service: 'script.clean_rooms_custom',
+        rooms: [{ name: 'Kitchen', id: 16, area_id: 'kitchen' }],
+      },
+      hass,
+    );
+    const kBtn = Array.from(el.shadowRoot!.querySelectorAll('.pill')).find((b) =>
+      b.textContent?.includes('Kitchen'),
+    ) as HTMLButtonElement;
+    kBtn.click();
+    await el.updateComplete;
+    (
+      Array.from(el.shadowRoot!.querySelectorAll('.pill')).find((b) =>
+        b.textContent?.includes('Clean (1)'),
+      ) as HTMLButtonElement
+    ).click();
+    expect(hass.serviceCalls.at(-1)).toEqual({
+      domain: 'script',
+      service: 'clean_rooms_custom',
+      data: { segments: [16], rooms: [16] },
       target: undefined,
     });
   });

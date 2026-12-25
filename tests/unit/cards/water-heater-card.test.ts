@@ -59,36 +59,45 @@ describe('matte-water-heater-card', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'switch',
       service: 'toggle',
-      data: { entity_id: 'switch.recirc' },
-      target: undefined,
+      data: {},
+      target: { entity_id: 'switch.recirc' },
     });
 
     // Change slider temperature
     const slider = el.shadowRoot!.querySelector('input[type="range"]') as HTMLInputElement;
     slider.value = '60';
     slider.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(
-      hass.serviceCalls.some(
-        (c) =>
-          c.domain === 'water_heater' &&
-          c.service === 'set_temperature' &&
-          c.data?.temperature === 60,
-      ),
-    ).toBe(true);
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'water_heater',
+      service: 'set_temperature',
+      data: { temperature: 60 },
+      target: { entity_id: 'water_heater.boiler' },
+    });
 
     // Click eco mode
     const ecoBtn = Array.from(el.shadowRoot!.querySelectorAll('button')).find((b) =>
       b.textContent?.toLowerCase().includes('eco'),
     );
     ecoBtn?.click();
-    expect(
-      hass.serviceCalls.some(
-        (c) =>
-          c.domain === 'water_heater' &&
-          c.service === 'set_operation_mode' &&
-          c.data?.operation_mode === 'eco',
-      ),
-    ).toBe(true);
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'water_heater',
+      service: 'set_operation_mode',
+      data: { operation_mode: 'eco' },
+      target: { entity_id: 'water_heater.boiler' },
+    });
+  });
+
+  it('exposes timer_entity in getConfigForm() and returns getCardSize() = 4', async () => {
+    const form = (customElements.get('matte-water-heater-card') as any).getConfigForm();
+    const flatten = (items: any[]): any[] =>
+      items.flatMap((it) => (Array.isArray(it?.schema) ? flatten(it.schema) : [it]));
+    expect(flatten(form.schema).find((f) => f.name === 'timer_entity')).toEqual({
+      name: 'timer_entity',
+      selector: { entity: { domain: 'timer' } },
+    });
+    const el = document.createElement('matte-water-heater-card') as any;
+    el.setConfig({ type: 'custom:matte-water-heater-card', entity: 'water_heater.boiler' });
+    expect(el.getCardSize()).toBe(4);
   });
 
   it('supports read-only and unavailable states', async () => {

@@ -52,27 +52,34 @@ describe('matte-fan-card', () => {
     const slider = el.shadowRoot!.querySelector('input[type="range"]') as HTMLInputElement;
     slider.value = '75';
     slider.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(
-      hass.serviceCalls.some(
-        (c) => c.domain === 'fan' && c.service === 'set_percentage' && c.data?.percentage === 75,
-      ),
-    ).toBe(true);
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'fan',
+      service: 'set_percentage',
+      data: { percentage: 75 },
+      target: { entity_id: 'fan.living' },
+    });
 
     const oscBtn = Array.from(el.shadowRoot!.querySelectorAll('button')).find((b) =>
       b.textContent?.toLowerCase().includes('oscillat'),
     );
     oscBtn?.click();
-    expect(hass.serviceCalls.some((c) => c.domain === 'fan' && c.service === 'oscillate')).toBe(true);
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'fan',
+      service: 'oscillate',
+      data: { oscillating: true },
+      target: { entity_id: 'fan.living' },
+    });
 
     const breezeBtn = Array.from(el.shadowRoot!.querySelectorAll('button')).find((b) =>
       b.textContent?.toLowerCase().includes('breeze'),
     );
     breezeBtn?.click();
-    expect(
-      hass.serviceCalls.some(
-        (c) => c.domain === 'fan' && c.service === 'set_preset_mode' && c.data?.preset_mode === 'breeze',
-      ),
-    ).toBe(true);
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'fan',
+      service: 'set_preset_mode',
+      data: { preset_mode: 'breeze' },
+      target: { entity_id: 'fan.living' },
+    });
 
     // Header click without tap_action must NOT toggle
     (el.shadowRoot!.querySelector('.header') as HTMLElement).click();
@@ -85,7 +92,12 @@ describe('matte-fan-card', () => {
     powerBtn.click();
     await el.updateComplete;
     expect(powerBtn.getAttribute('aria-pressed')).toBe('false');
-    expect(hass.serviceCalls.some((c) => c.domain === 'fan' && c.service === 'toggle')).toBe(true);
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'fan',
+      service: 'toggle',
+      data: {},
+      target: { entity_id: 'fan.living' },
+    });
 
     // show_power: false hides power button
     const hiddenEl = await mountCard(
@@ -94,6 +106,28 @@ describe('matte-fan-card', () => {
       hass,
     );
     expect(hiddenEl.shadowRoot!.querySelector('.power-btn')).toBeNull();
+  });
+
+  it('exposes timer_entity in getConfigForm() and returns getCardSize()', () => {
+    const form = (customElements.get('matte-fan-card') as any).getConfigForm();
+    const flatten = (items: any[]): any[] =>
+      items.flatMap((it) => (Array.isArray(it?.schema) ? flatten(it.schema) : [it]));
+    expect(flatten(form.schema).find((f) => f.name === 'timer_entity')).toEqual({
+      name: 'timer_entity',
+      selector: { entity: { domain: 'timer' } },
+    });
+
+    const el = document.createElement('matte-fan-card') as any;
+    el.setConfig({ type: 'custom:matte-fan-card', entity: 'fan.living' });
+    expect(el.getCardSize()).toBe(3);
+    el.setConfig({
+      type: 'custom:matte-fan-card',
+      entity: 'fan.living',
+      show_percentage: false,
+      show_oscillate: false,
+      show_direction: false,
+    });
+    expect(el.getCardSize()).toBe(1);
   });
 
   it('marks unavailable state', async () => {

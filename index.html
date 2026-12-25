@@ -214,8 +214,10 @@
       <div class="note">
         Build first with <code>npm run build:release</code>, then serve this folder (e.g.
         <code>npx serve .</code> or <code>python3 -m http.server 8080</code>) and open
-        <code>/index.html</code>. All 15 cards below are wired to an in-memory
-        <code>hass</code> mock with live <code>callService</code> state updates and mocked
+        <code>/index.html</code>. This standalone preview showcases 15 of the 18 cards in the suite
+        (omitting <code>matte-timer-card</code>, <code>matte-gauge-card</code>,
+        <code>matte-attention-card</code>, and the native <code>matte-pill-badge</code>), wired to an
+        in-memory <code>hass</code> mock with live <code>callService</code> state updates and mocked
         <code>callWS</code> history/forecast responses.
       </div>
     </main>

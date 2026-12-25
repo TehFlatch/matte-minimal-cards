@@ -140,8 +140,8 @@ describe('matte-light-card', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'select',
       service: 'select_option',
-      data: { entity_id: 'select.govee_scene', option: 'Aurora' },
-      target: undefined,
+      data: { option: 'Aurora' },
+      target: { entity_id: 'select.govee_scene' },
     });
 
     // Click custom mood preset -> light.turn_on with kelvin + brightness_pct
@@ -152,8 +152,8 @@ describe('matte-light-card', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'light',
       service: 'turn_on',
-      data: { entity_id: 'light.strip', color_temp_kelvin: 2700, brightness_pct: 35 },
-      target: undefined,
+      data: { color_temp_kelvin: 2700, brightness_pct: 35 },
+      target: { entity_id: 'light.strip' },
     });
 
     // Click HA scene preset -> scene.turn_on
@@ -164,8 +164,8 @@ describe('matte-light-card', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'scene',
       service: 'turn_on',
-      data: { entity_id: 'scene.relax' },
-      target: undefined,
+      data: {},
+      target: { entity_id: 'scene.relax' },
     });
 
     // Optimistic toggle flips immediately and rolls back on failure
@@ -188,7 +188,7 @@ describe('matte-light-card', () => {
     expect(hiddenPowerEl.shadowRoot!.querySelector('.power-btn')).toBeNull();
   });
 
-  it('matte-light-card-editor loads live select options and pins scenes via config-changed', async () => {
+  it('matte-light-card-editor loads live select options and exposes timer_entity in LIGHT_TOP_SCHEMA', async () => {
     const hass = createMockHass({
       states: {
         'light.strip': { entity_id: 'light.strip', state: 'on', attributes: {} },
@@ -205,9 +205,22 @@ describe('matte-light-card', () => {
       type: 'custom:matte-light-card',
       entity: 'light.strip',
       scene_entity: 'select.govee_scene',
+      timer_entity: 'timer.strip_sleep',
     });
     document.body.appendChild(editor);
     await editor.updateComplete;
+
+    const topForm = editor.shadowRoot!.querySelector('ha-form') as any;
+    expect(topForm.data.timer_entity).toBe('timer.strip_sleep');
+    const flattenSchema = (items: any[]): any[] =>
+      items.flatMap((it) => (Array.isArray(it?.schema) ? flattenSchema(it.schema) : [it]));
+    const timerField = flattenSchema(topForm.schema).find((f) => f.name === 'timer_entity');
+    expect(timerField).toEqual({
+      name: 'timer_entity',
+      selector: { entity: { domain: 'timer' } },
+    });
+    expect(topForm.computeLabel({ name: 'timer_entity' })).toContain('Timer Entity');
+    expect(topForm.computeHelper({ name: 'timer_entity' })).toContain('restore: true');
 
     let lastConfig: any = null;
     editor.addEventListener('config-changed', (ev: CustomEvent) => {
@@ -222,6 +235,85 @@ describe('matte-light-card', () => {
     expect(chips.map((c) => c.textContent?.trim())).toEqual(['Sunset', 'Aurora', 'Ocean']);
     chips[1].click();
     expect(lastConfig?.pinned_scenes).toEqual(['Aurora']);
+  });
+
+  it('starts and cancels native HA timer_entity and reports getCardSize()', async () => {
+    const hass = createMockHass({
+      states: {
+        'light.desk': { entity_id: 'light.desk', state: 'on', attributes: { friendly_name: 'Desk' } },
+        'timer.desk_sleep': {
+          entity_id: 'timer.desk_sleep',
+          state: 'idle',
+          attributes: {},
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-light-card',
+      {
+        type: 'custom:matte-light-card',
+        entity: 'light.desk',
+        show_schedule: true,
+        timer_entity: 'timer.desk_sleep',
+      },
+      hass,
+    );
+
+    expect((el as any).getCardSize()).toBe(3);
+
+    const compactEl = await mountCard(
+      'matte-light-card',
+      {
+        type: 'custom:matte-light-card',
+        entity: 'light.desk',
+        dimmable: false,
+        color_support: false,
+        color_temp: false,
+        show_effects: false,
+      },
+      hass,
+    );
+    expect((compactEl as any).getCardSize()).toBe(1);
+
+    (el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement).click();
+    await el.updateComplete;
+    const dialog = el.shadowRoot!.querySelector('.schedule-dialog')!;
+    const minInput = dialog.querySelector('input[name="schedule_minutes"]') as HTMLInputElement;
+    minInput.value = '25';
+    minInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await el.updateComplete;
+    (dialog.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
+    await el.updateComplete;
+
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'timer',
+      service: 'start',
+      data: { duration: '00:25:00' },
+      target: { entity_id: 'timer.desk_sleep' },
+    });
+
+    // Simulate active HA timer -> quick-cancel calls timer.cancel with target
+    el.hass = createMockHass({
+      states: {
+        'light.desk': { entity_id: 'light.desk', state: 'on', attributes: { friendly_name: 'Desk' } },
+        'timer.desk_sleep': {
+          entity_id: 'timer.desk_sleep',
+          state: 'active',
+          attributes: { finishes_at: new Date(Date.now() + 10 * 60_000).toISOString() },
+        },
+      },
+    });
+    await el.updateComplete;
+    const cancelBtn = el.shadowRoot!.querySelector('.schedule-quick-cancel') as HTMLButtonElement;
+    expect(cancelBtn).not.toBeNull();
+    cancelBtn.click();
+    await el.updateComplete;
+    expect(el.hass.serviceCalls).toContainEqual({
+      domain: 'timer',
+      service: 'cancel',
+      data: {},
+      target: { entity_id: 'timer.desk_sleep' },
+    });
   });
 
   it('collapses when off if configured and marks unavailable', async () => {

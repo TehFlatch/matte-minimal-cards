@@ -63,8 +63,8 @@ describe('matte-alarm-card', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'alarm_control_panel',
       service: 'alarm_disarm',
-      data: { entity_id: 'alarm_control_panel.home', code: '1234' },
-      target: undefined,
+      data: { code: '1234' },
+      target: { entity_id: 'alarm_control_panel.home' },
     });
   });
 

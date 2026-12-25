@@ -26,7 +26,11 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
-import { ScheduleTimerController } from '../utils/schedule';
+import {
+  getScheduleHelperSchema,
+  resolveHaTimerEntity,
+  ScheduleTimerController,
+} from '../utils/schedule';
 import { defineCustomElement, isEntityUnavailable } from '../utils/entities';
 import {
   ACCENT_OPTIONS,
@@ -46,6 +50,7 @@ export interface MatteFanCardConfig {
   accent?: 'cyan' | 'blue' | 'amber' | 'green' | 'red' | string;
   show_power?: boolean;
   show_schedule?: boolean;
+  timer_entity?: string;
   show_percentage?: boolean;
   show_oscillate?: boolean;
   show_direction?: boolean;
@@ -439,6 +444,14 @@ export class MatteFanCard extends LitElement {
     this._ticker.sync(this._config.secondary_info);
   }
 
+  public getCardSize(): number {
+    const compact =
+      this._config?.show_percentage === false &&
+      this._config?.show_oscillate === false &&
+      this._config?.show_direction === false;
+    return compact ? 1 : 3;
+  }
+
   getGridOptions() {
     const compact =
       this._config?.show_percentage === false &&
@@ -464,6 +477,7 @@ export class MatteFanCard extends LitElement {
 
   updated() {
     this._schedule.syncSelects(this.shadowRoot);
+    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity);
   }
 
   static getConfigForm() {
@@ -483,6 +497,7 @@ export class MatteFanCard extends LitElement {
             { name: 'show_power', selector: { boolean: {} } },
             { name: 'show_schedule', selector: { boolean: {} } },
           ),
+          getScheduleHelperSchema(),
           gridRow(
             { name: 'show_percentage', selector: { boolean: {} } },
             { name: 'show_oscillate', selector: { boolean: {} } },
@@ -517,12 +532,15 @@ export class MatteFanCard extends LitElement {
         entity: 'Fan Entity',
         show_power: 'Show Header Power Toggle',
         show_schedule: 'Show Schedule Button',
+        timer_entity: 'Timer Entity (Optional)',
         show_percentage: 'Show Speed Slider',
         show_oscillate: 'Show Oscillate Toggle',
         show_direction: 'Show Direction Toggle',
       }),
       computeHelper: makeHelperComputer({
         show_percentage: 'Automatically hidden if the fan only supports on/off.',
+        timer_entity:
+          'Optional native HA timer.* helper (enable restore: true and use a timer.finished automation for cross-device scheduling). Leave blank for browser fallback.',
       }),
     };
   }
@@ -536,8 +554,9 @@ export class MatteFanCard extends LitElement {
       this.hass,
       'fan',
       'toggle',
-      { entity_id: this._config.entity },
+      {},
       'light',
+      { entity_id: this._config.entity },
     );
   }
 
@@ -561,10 +580,12 @@ export class MatteFanCard extends LitElement {
     }, 1500);
 
     fireHaptic(this, 'light');
-    const res = this.hass.callService('fan', 'set_percentage', {
-      entity_id: this._config.entity,
-      percentage: pct,
-    });
+    const res = this.hass.callService(
+      'fan',
+      'set_percentage',
+      { percentage: pct },
+      { entity_id: this._config.entity },
+    );
     if (res && typeof (res as Promise<any>).catch === 'function') {
       (res as Promise<any>).catch(() => {
         this._draftPct = null;
@@ -578,8 +599,9 @@ export class MatteFanCard extends LitElement {
       this.hass,
       'fan',
       'oscillate',
-      { entity_id: this._config.entity, oscillating: !current },
+      { oscillating: !current },
       'selection',
+      { entity_id: this._config.entity },
     );
   }
 
@@ -589,8 +611,9 @@ export class MatteFanCard extends LitElement {
       this.hass,
       'fan',
       'set_direction',
-      { entity_id: this._config.entity, direction: nextDirection },
+      { direction: nextDirection },
       'selection',
+      { entity_id: this._config.entity },
     );
   }
 
@@ -599,8 +622,9 @@ export class MatteFanCard extends LitElement {
       this.hass,
       'fan',
       'set_preset_mode',
-      { entity_id: this._config.entity, preset_mode: mode },
+      { preset_mode: mode },
       'selection',
+      { entity_id: this._config.entity },
     );
   }
 
@@ -776,6 +800,9 @@ export class MatteFanCard extends LitElement {
                   ${this._config.show_schedule
                     ? this._schedule.renderButton({
                         disabled: isUnavailable,
+                        hass: this.hass,
+                        timerEntity: this._config.timer_entity,
+                        feedback: this._feedback,
                         onOpen: () =>
                           this._schedule.openDialog({
                             minutes: 30,
@@ -878,6 +905,7 @@ export class MatteFanCard extends LitElement {
             hass: this.hass,
             entity,
             feedback: this._feedback,
+            timerEntity: this._config.timer_entity,
             title: `Schedule ${name}`,
             actions: [
               { value: 'turn_off', label: 'Turn Off' },
@@ -889,16 +917,28 @@ export class MatteFanCard extends LitElement {
             levelStep: 1,
             showLevelForActions: ['turn_on'],
             onSubmit: ({ minutes, action, level }) => {
+              const haTimerEntity = resolveHaTimerEntity(this.hass, this._config.timer_entity);
+              if (haTimerEntity) {
+                this._schedule.startHaTimer(this.hass, haTimerEntity, minutes, this._feedback);
+                return;
+              }
               const label = action === 'turn_on' ? (showPercentage ? `On ${Math.round(level)}%` : 'Turn on') : 'Turn off';
               this._schedule.scheduleDelayed(minutes, label, this._feedback, () => {
                 if (action === 'turn_off') {
-                  return this.hass.callService('fan', 'turn_off', { entity_id: this._config.entity });
+                  return this.hass.callService(
+                    'fan',
+                    'turn_off',
+                    {},
+                    { entity_id: this._config.entity },
+                  );
                 }
-                const data: Record<string, any> = { entity_id: this._config.entity };
+                const data: Record<string, any> = {};
                 if (showPercentage && level > 0) {
                   data.percentage = Math.min(100, Math.max(1, Math.round(level)));
                 }
-                return this.hass.callService('fan', 'turn_on', data);
+                return this.hass.callService('fan', 'turn_on', data, {
+                  entity_id: this._config.entity,
+                });
               });
             },
           })

@@ -31,7 +31,12 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
-import { getHaTimerRemaining } from "../utils/schedule";
+import {
+  formatTimerDuration,
+  getHaTimerRemaining,
+  resolveHvacHelpers,
+  type ScheduleHelperConfig,
+} from "../utils/schedule";
 import {
   capitalizeState,
   defineCustomElement,
@@ -46,7 +51,7 @@ import {
   SECONDARY_INFO_OPTIONS,
 } from "../utils/editor";
 
-export interface MatteClimateCardConfig {
+export interface MatteClimateCardConfig extends ScheduleHelperConfig {
   type: string;
   entity: string;
   name?: string;
@@ -55,6 +60,7 @@ export interface MatteClimateCardConfig {
   hvac_modes?: string[];
   show_steppers?: boolean;
   show_swing_modes?: boolean;
+  show_target_humidity?: boolean;
   show_power?: boolean;
   show_schedule?: boolean;
   min_temp?: number;
@@ -75,6 +81,7 @@ const AUTO_RGB: [number, number, number] = [52, 211, 153];
 const FAN_RGB: [number, number, number] = [96, 165, 250];
 const DRY_RGB: [number, number, number] = [56, 189, 248];
 
+const CLIMATE_FEATURE_TARGET_HUMIDITY = 4;
 const CLIMATE_FEATURE_TURN_OFF = 128;
 const CLIMATE_FEATURE_TURN_ON = 256;
 
@@ -85,29 +92,36 @@ export class MatteClimateCard extends LitElement {
     hass: { attribute: false },
     _config: { state: true },
     _draftTemp: { state: true },
+    _draftHumidity: { state: true },
     _scheduleDialogOpen: { state: true },
     _scheduleMinutes: { state: true },
     _scheduleHvacMode: { state: true },
     _scheduleTemperature: { state: true },
     _scheduleFanMode: { state: true },
+    _scheduleError: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare private _config: MatteClimateCardConfig;
   declare private _draftTemp: number | null;
+  declare private _draftHumidity: number | null;
   declare private _scheduleDialogOpen: boolean;
   declare private _scheduleMinutes: number;
   declare private _scheduleHvacMode: string;
   declare private _scheduleTemperature: number;
   declare private _scheduleFanMode: string;
+  declare private _scheduleError: string | null;
 
   private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
   private _optimistic = new OptimisticToggleController(this);
   private _lastEntityRef: any = null;
+  private _lastHumEntityRef: any = null;
   private _clearDraftTimer: number | null = null;
+  private _clearHumDraftTimer: number | null = null;
   private _scheduleTickId: number | null = null;
   private _isDragging = false;
+  private _isDraggingHumidity = false;
   private _gesture = new ActionGestureController({
     onTap: () => {
       if (!this.hass || !this._config) return;
@@ -158,11 +172,13 @@ export class MatteClimateCard extends LitElement {
   constructor() {
     super();
     this._draftTemp = null;
+    this._draftHumidity = null;
     this._scheduleDialogOpen = false;
     this._scheduleMinutes = 30;
     this._scheduleHvacMode = "off";
     this._scheduleTemperature = 21;
     this._scheduleFanMode = "auto";
+    this._scheduleError = null;
   }
 
   static styles = [
@@ -341,6 +357,38 @@ export class MatteClimateCard extends LitElement {
       .fan-pill:active {
         transform: scale(0.95);
       }
+      .humidity-control {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding-top: 2px;
+      }
+      .humidity-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .humidity-value {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--mm-text);
+        font-variant-numeric: tabular-nums;
+      }
+      .humidity-slider-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .humidity-slider-row .slider-track-wrap {
+        flex: 1;
+        min-width: 0;
+      }
+      .humidity-slider-row .stepper-btn {
+        width: 28px;
+        height: 28px;
+        --mdc-icon-size: 16px;
+      }
       .card.read-only input[type="range"],
       .card.read-only .mode-btn,
       .card.read-only .fan-pill,
@@ -374,6 +422,10 @@ export class MatteClimateCard extends LitElement {
       window.clearTimeout(this._clearDraftTimer);
       this._clearDraftTimer = null;
     }
+    if (this._clearHumDraftTimer !== null) {
+      window.clearTimeout(this._clearHumDraftTimer);
+      this._clearHumDraftTimer = null;
+    }
     if (this._scheduleTickId !== null) {
       window.clearInterval(this._scheduleTickId);
       this._scheduleTickId = null;
@@ -387,10 +439,19 @@ export class MatteClimateCard extends LitElement {
     }
   }
 
+  private _resolveScheduleHelpers() {
+    if (!this._config?.entity) {
+      return { mode: "none" as const };
+    }
+    const fallbackZone = this._config.entity.split(".").pop() || "climate";
+    return resolveHvacHelpers(this._config, this.hass, fallbackZone);
+  }
+
   private _getDelayTimerRemaining(): string | null {
     if (!this._config?.entity || !this.hass) return null;
-    const zone = this._config.entity.split('.').pop() || 'climate';
-    return getHaTimerRemaining(this.hass.states[`timer.${zone}_ac_delay`]);
+    const resolved = this._resolveScheduleHelpers();
+    if (!resolved.timerEntity) return null;
+    return getHaTimerRemaining(this.hass.states[resolved.timerEntity]);
   }
 
   private _syncScheduleTicker() {
@@ -404,13 +465,25 @@ export class MatteClimateCard extends LitElement {
   }
 
   updated(changed: Map<string, unknown>) {
-    if (changed.has("hass") && this._draftTemp !== null && !this._isDragging) {
+    if (changed.has("hass")) {
       const entity = this.hass?.states[this._config?.entity ?? ""];
-      if (entity && entity !== this._lastEntityRef) {
+      if (this._draftTemp !== null && !this._isDragging && entity && entity !== this._lastEntityRef) {
         this._draftTemp = null;
         if (this._clearDraftTimer !== null) {
           window.clearTimeout(this._clearDraftTimer);
           this._clearDraftTimer = null;
+        }
+      }
+      if (
+        this._draftHumidity !== null &&
+        !this._isDraggingHumidity &&
+        entity &&
+        entity !== this._lastHumEntityRef
+      ) {
+        this._draftHumidity = null;
+        if (this._clearHumDraftTimer !== null) {
+          window.clearTimeout(this._clearHumDraftTimer);
+          this._clearHumDraftTimer = null;
         }
       }
     }
@@ -433,6 +506,10 @@ export class MatteClimateCard extends LitElement {
     }
     this._config = { ...config };
     this._ticker.sync(this._config.secondary_info);
+  }
+
+  public getCardSize(): number {
+    return 5;
   }
 
   getGridOptions() {
@@ -490,7 +567,17 @@ export class MatteClimateCard extends LitElement {
             { name: "show_power", selector: { boolean: {} } },
             { name: "show_schedule", selector: { boolean: {} } },
           ),
-          { name: "read_only", selector: { boolean: {} } },
+          gridRow(
+            { name: "show_target_humidity", selector: { boolean: {} } },
+            { name: "read_only", selector: { boolean: {} } },
+          ),
+        ]),
+        expandableSection("Schedule Helpers", "mdi:timer-cog-outline", [
+          { name: "timer_entity", selector: { entity: { domain: "timer" } } },
+          { name: "mode_helper", selector: { entity: { domain: "input_select" } } },
+          { name: "temp_helper", selector: { entity: { domain: "input_number" } } },
+          { name: "fan_helper", selector: { entity: { domain: "input_select" } } },
+          { name: "script_entity", selector: { entity: { domain: "script" } } },
         ]),
         expandableSection("Temperature Range & Colors", "mdi:thermometer-lines", [
           gridRow(
@@ -531,8 +618,14 @@ export class MatteClimateCard extends LitElement {
         hvac_modes: "HVAC Modes Override",
         show_steppers: "Show − / + Steppers",
         show_swing_modes: "Show Swing Modes",
+        show_target_humidity: "Show Target Humidity",
         show_power: "Show Header Power Toggle",
         show_schedule: "Show Schedule Button",
+        timer_entity: "Timer Entity",
+        mode_helper: "Queued Mode Helper",
+        temp_helper: "Queued Temperature Helper",
+        fan_helper: "Queued Fan Helper",
+        script_entity: "Schedule Script Entity",
         min_temp: "Minimum Temperature",
         max_temp: "Maximum Temperature",
         step: "Temperature Step",
@@ -542,7 +635,13 @@ export class MatteClimateCard extends LitElement {
       computeHelper: makeHelperComputer({
         hvac_modes: "Leave empty to auto-detect supported modes from the entity.",
         humidity_entity: "Optional override if the thermostat lacks current_humidity.",
-        show_schedule: "Displays a timer button to queue delayed HVAC actions using helper entities.",
+        show_target_humidity: "Shown automatically when the climate entity supports target humidity.",
+        show_schedule: "Displays a timer button to queue delayed HVAC actions using configured Schedule Helpers.",
+        timer_entity: "HA timer.* helper used for cross-device countdowns and cancellation (enable Restore in HA).",
+        mode_helper: "Optional input_select helper storing the queued HVAC mode.",
+        temp_helper: "Optional input_number helper storing the queued target temperature.",
+        fan_helper: "Optional input_select helper storing the queued fan mode.",
+        script_entity: "Optional script.* called with delay/mode/temp/fan variables; supersedes individual queued helpers. Leave all Schedule Helpers blank to fall back only if legacy <zone>_ac_* entities exist.",
         min_temp: "Leave blank to use the entity's default minimum.",
         max_temp: "Leave blank to use the entity's default maximum.",
       }),
@@ -567,10 +666,12 @@ export class MatteClimateCard extends LitElement {
       this._clearDraftTimer = null;
     }, 1500);
     fireHaptic(this, haptic);
-    const res = this.hass.callService("climate", "set_temperature", {
-      entity_id: this._config.entity,
-      temperature: val,
-    });
+    const res = this.hass.callService(
+      "climate",
+      "set_temperature",
+      { temperature: val },
+      { entity_id: this._config.entity },
+    );
     if (res && typeof (res as Promise<any>).catch === "function") {
       (res as Promise<any>).catch(() => {
         this._draftTemp = null;
@@ -594,14 +695,74 @@ export class MatteClimateCard extends LitElement {
     this._commitTemp(clamped, "selection");
   }
 
+  private _onHumidityInput(e: Event) {
+    if (this._config?.read_only) return;
+    this._isDraggingHumidity = true;
+    this._draftHumidity = Number((e.target as HTMLInputElement).value);
+  }
+
+  private _commitHumidity(
+    val: number,
+    min: number,
+    max: number,
+    step: number,
+    haptic: "light" | "selection" = "light",
+  ) {
+    const safeStep = step > 0 ? step : 1;
+    const raw = Math.min(max, Math.max(min, val));
+    const snapped = Number((min + Math.round((raw - min) / safeStep) * safeStep).toFixed(2));
+    const clamped = Math.min(max, Math.max(min, snapped));
+    this._isDraggingHumidity = false;
+    this._draftHumidity = clamped;
+    this._lastHumEntityRef = this.hass?.states[this._config.entity] ?? null;
+    if (this._clearHumDraftTimer !== null) {
+      window.clearTimeout(this._clearHumDraftTimer);
+    }
+    this._clearHumDraftTimer = window.setTimeout(() => {
+      this._draftHumidity = null;
+      this._clearHumDraftTimer = null;
+    }, 1500);
+    fireHaptic(this, haptic);
+    const res = this.hass.callService(
+      "climate",
+      "set_humidity",
+      { humidity: clamped },
+      { entity_id: this._config.entity },
+    );
+    if (res && typeof (res as Promise<any>).catch === "function") {
+      (res as Promise<any>).catch(() => {
+        this._draftHumidity = null;
+      });
+    }
+    this._feedback.track(res);
+  }
+
+  private _onHumidityChange(e: Event, min: number, max: number, step: number) {
+    if (this._config?.read_only) return;
+    const val = Number((e.target as HTMLInputElement).value);
+    if (!Number.isFinite(val)) return;
+    this._commitHumidity(val, min, max, step, "light");
+  }
+
+  private _stepHumidity(currentTarget: number, delta: number, min: number, max: number, step: number) {
+    if (this._config?.read_only) return;
+    const safeStep = step > 0 ? step : 1;
+    const raw = Math.min(max, Math.max(min, currentTarget + delta));
+    const snapped = Number((min + Math.round((raw - min) / safeStep) * safeStep).toFixed(2));
+    const clamped = Math.min(max, Math.max(min, snapped));
+    if (clamped === currentTarget) return;
+    this._commitHumidity(clamped, min, max, safeStep, "selection");
+  }
+
   private _setSwingMode(swingMode: string) {
     if (this._config?.read_only) return;
     this._feedback.callService(
       this.hass,
       "climate",
       "set_swing_mode",
-      { entity_id: this._config.entity, swing_mode: swingMode },
+      { swing_mode: swingMode },
       "selection",
+      { entity_id: this._config.entity },
     );
   }
 
@@ -611,11 +772,9 @@ export class MatteClimateCard extends LitElement {
       this.hass,
       "climate",
       "set_swing_horizontal_mode",
-      {
-        entity_id: this._config.entity,
-        swing_horizontal_mode: swingHorizontalMode,
-      },
+      { swing_horizontal_mode: swingHorizontalMode },
       "selection",
+      { entity_id: this._config.entity },
     );
   }
 
@@ -625,8 +784,9 @@ export class MatteClimateCard extends LitElement {
       this.hass,
       "climate",
       "set_hvac_mode",
-      { entity_id: this._config.entity, hvac_mode: mode },
+      { hvac_mode: mode },
       "selection",
+      { entity_id: this._config.entity },
     );
   }
 
@@ -636,8 +796,9 @@ export class MatteClimateCard extends LitElement {
       this.hass,
       "climate",
       "set_fan_mode",
-      { entity_id: this._config.entity, fan_mode: fanMode },
+      { fan_mode: fanMode },
       "selection",
+      { entity_id: this._config.entity },
     );
   }
 
@@ -647,8 +808,9 @@ export class MatteClimateCard extends LitElement {
       this.hass,
       "climate",
       "set_preset_mode",
-      { entity_id: this._config.entity, preset_mode: presetMode },
+      { preset_mode: presetMode },
       "selection",
+      { entity_id: this._config.entity },
     );
   }
 
@@ -665,34 +827,30 @@ export class MatteClimateCard extends LitElement {
     this._optimistic.run(isOff, entity, this._feedback, () => {
       if (isOff) {
         if (!hasSf || (sf & CLIMATE_FEATURE_TURN_ON) !== 0) {
-          return this.hass.callService("climate", "turn_on", {
-            entity_id: this._config.entity,
-          });
+          return this.hass.callService("climate", "turn_on", {}, { entity_id: this._config.entity });
         }
         if (fallbackOnMode) {
-          return this.hass.callService("climate", "set_hvac_mode", {
-            entity_id: this._config.entity,
-            hvac_mode: fallbackOnMode,
-          });
+          return this.hass.callService(
+            "climate",
+            "set_hvac_mode",
+            { hvac_mode: fallbackOnMode },
+            { entity_id: this._config.entity },
+          );
         }
-        return this.hass.callService("climate", "turn_on", {
-          entity_id: this._config.entity,
-        });
+        return this.hass.callService("climate", "turn_on", {}, { entity_id: this._config.entity });
       }
       if (!hasSf || (sf & CLIMATE_FEATURE_TURN_OFF) !== 0) {
-        return this.hass.callService("climate", "turn_off", {
-          entity_id: this._config.entity,
-        });
+        return this.hass.callService("climate", "turn_off", {}, { entity_id: this._config.entity });
       }
       if (entityModes.includes("off")) {
-        return this.hass.callService("climate", "set_hvac_mode", {
-          entity_id: this._config.entity,
-          hvac_mode: "off",
-        });
+        return this.hass.callService(
+          "climate",
+          "set_hvac_mode",
+          { hvac_mode: "off" },
+          { entity_id: this._config.entity },
+        );
       }
-      return this.hass.callService("climate", "turn_off", {
-        entity_id: this._config.entity,
-      });
+      return this.hass.callService("climate", "turn_off", {}, { entity_id: this._config.entity });
     });
   }
 
@@ -704,35 +862,36 @@ export class MatteClimateCard extends LitElement {
 
   private _openScheduleDialog() {
     const entity = this.hass?.states[this._config.entity];
-    const zone = this._config.entity.split('.').pop() || 'climate';
-    const queuedMode = this.hass?.states[`input_select.${zone}_ac_queued_mode`];
-    const queuedTemp = this.hass?.states[`input_number.${zone}_ac_queued_temp`];
-    const queuedFan = this.hass?.states[`input_select.${zone}_ac_queued_fan`];
+    const resolved = this._resolveScheduleHelpers();
+    const queuedMode = resolved.modeHelper ? this.hass?.states[resolved.modeHelper] : undefined;
+    const queuedTemp = resolved.tempHelper ? this.hass?.states[resolved.tempHelper] : undefined;
+    const queuedFan = resolved.fanHelper ? this.hass?.states[resolved.fanHelper] : undefined;
 
     const fallbackMode =
-      entity?.state && entity.state !== 'unavailable' && entity.state !== 'unknown'
+      entity?.state && entity.state !== "unavailable" && entity.state !== "unknown"
         ? entity.state
-        : 'off';
+        : "off";
     const fallbackTemp =
-      typeof entity?.attributes?.temperature === 'number'
+      typeof entity?.attributes?.temperature === "number"
         ? entity.attributes.temperature
         : 21;
     const fallbackFan =
-      typeof entity?.attributes?.fan_mode === 'string'
+      typeof entity?.attributes?.fan_mode === "string"
         ? entity.attributes.fan_mode
         : Array.isArray(entity?.attributes?.fan_modes) && entity.attributes.fan_modes.length > 0
           ? entity.attributes.fan_modes[0]
-          : 'auto';
+          : "auto";
 
+    this._scheduleError = null;
     this._scheduleMinutes = 30;
     this._scheduleHvacMode =
-      queuedMode?.state && queuedMode.state !== 'unavailable' && queuedMode.state !== 'unknown'
+      queuedMode?.state && queuedMode.state !== "unavailable" && queuedMode.state !== "unknown"
         ? queuedMode.state
         : fallbackMode;
     const parsedTemp = queuedTemp?.state ? parseFloat(queuedTemp.state) : NaN;
     this._scheduleTemperature = !Number.isNaN(parsedTemp) ? parsedTemp : fallbackTemp;
     this._scheduleFanMode =
-      queuedFan?.state && queuedFan.state !== 'unavailable' && queuedFan.state !== 'unknown'
+      queuedFan?.state && queuedFan.state !== "unavailable" && queuedFan.state !== "unknown"
         ? queuedFan.state
         : fallbackFan;
 
@@ -740,18 +899,21 @@ export class MatteClimateCard extends LitElement {
   }
 
   private _closeScheduleDialog() {
+    this._scheduleError = null;
     this._scheduleDialogOpen = false;
   }
 
   private _cancelScheduledTimer() {
     if (!this.hass || !this._config?.entity) return;
-    const zone = this._config.entity.split('.').pop() || 'climate';
+    const resolved = this._resolveScheduleHelpers();
+    if (!resolved.timerEntity) return;
     this._feedback.callService(
       this.hass,
       "timer",
       "cancel",
-      { entity_id: `timer.${zone}_ac_delay` },
+      {},
       "warning",
+      { entity_id: resolved.timerEntity },
     );
   }
 
@@ -761,37 +923,100 @@ export class MatteClimateCard extends LitElement {
     temperature?: number,
     fanMode?: string,
   ) {
+    if (this._feedback.isInFlight) return;
     const entity = this.hass?.states[this._config.entity];
     if (!entity) return;
 
-    const zone = this._config.entity.split('.').pop() || 'climate';
+    const resolved = this._resolveScheduleHelpers();
     const clampedMinutes = Math.min(480, Math.max(1, Math.round(Number(minutes)) || 30));
+    const duration = formatTimerDuration(clampedMinutes);
+    this._scheduleError = null;
+
+    if (resolved.mode === "none") {
+      this._scheduleError = "Configure a Timer Entity, helper entities, or Script Entity in the card editor.";
+      return;
+    }
+
+    if (resolved.mode === "script" && resolved.scriptEntity) {
+      const scriptEntity = resolved.scriptEntity;
+      this._feedback.run(async () => {
+        await this.hass.callService(
+          "script",
+          "turn_on",
+          {
+            variables: {
+              entity_id: this._config.entity,
+              minutes: clampedMinutes,
+              duration,
+              hvac_mode: hvacMode,
+              temperature,
+              fan_mode: fanMode,
+            },
+          },
+          { entity_id: scriptEntity },
+        );
+        this._closeScheduleDialog();
+      });
+      return;
+    }
+
+    const steps: Array<{
+      domain: string;
+      service: string;
+      data: Record<string, any>;
+      target: Record<string, any>;
+    }> = [];
+
+    if (resolved.modeHelper) {
+      steps.push({
+        domain: "input_select",
+        service: "select_option",
+        data: { option: hvacMode },
+        target: { entity_id: resolved.modeHelper },
+      });
+    }
+
+    if (
+      resolved.tempHelper &&
+      hvacMode !== "off" &&
+      temperature !== undefined &&
+      !Number.isNaN(temperature)
+    ) {
+      steps.push({
+        domain: "input_number",
+        service: "set_value",
+        data: { value: temperature },
+        target: { entity_id: resolved.tempHelper },
+      });
+    }
+
+    if (resolved.fanHelper && hvacMode !== "off" && fanMode) {
+      steps.push({
+        domain: "input_select",
+        service: "select_option",
+        data: { option: fanMode },
+        target: { entity_id: resolved.fanHelper },
+      });
+    }
+
+    if (resolved.timerEntity) {
+      steps.push({
+        domain: "timer",
+        service: "start",
+        data: { duration },
+        target: { entity_id: resolved.timerEntity },
+      });
+    }
+
+    if (steps.length === 0) {
+      this._scheduleError = "No configured schedule helpers apply to this action. Configure a Timer Entity, Mode Helper, or Script Entity.";
+      return;
+    }
 
     this._feedback.run(async () => {
-      await this.hass.callService("input_select", "select_option", {
-        entity_id: `input_select.${zone}_ac_queued_mode`,
-        option: hvacMode,
-      });
-
-      if (hvacMode !== "off" && temperature !== undefined && !Number.isNaN(temperature)) {
-        await this.hass.callService("input_number", "set_value", {
-          entity_id: `input_number.${zone}_ac_queued_temp`,
-          value: temperature,
-        });
+      for (const step of steps) {
+        await this.hass.callService(step.domain, step.service, step.data, step.target);
       }
-
-      if (hvacMode !== "off" && fanMode) {
-        await this.hass.callService("input_select", "select_option", {
-          entity_id: `input_select.${zone}_ac_queued_fan`,
-          option: fanMode,
-        });
-      }
-
-      await this.hass.callService("timer", "start", {
-        entity_id: `timer.${zone}_ac_delay`,
-        duration: Math.round(clampedMinutes * 60),
-      });
-
       this._closeScheduleDialog();
     });
   }
@@ -1117,6 +1342,27 @@ export class MatteClimateCard extends LitElement {
             : "On"
           : actionLabel;
     const showSteppers = Boolean(this._config.show_steppers) && showTempSetting;
+
+    // HA climate target humidity attribute is `humidity` (not `target_humidity`)
+    const rawTargetHum = parseAttrNum(entity.attributes.humidity);
+    const supportsTargetHumidity =
+      (hasSf && (sf & CLIMATE_FEATURE_TARGET_HUMIDITY) !== 0) ||
+      rawTargetHum !== null;
+    const showTargetHumidity =
+      this._config.show_target_humidity !== false &&
+      supportsTargetHumidity &&
+      !isOff;
+    const minHum = parseAttrNum(entity.attributes.min_humidity) ?? 30;
+    const maxHum = parseAttrNum(entity.attributes.max_humidity) ?? 99;
+    const rawHumStep = parseAttrNum(entity.attributes.target_humidity_step);
+    const humStep = rawHumStep !== null && rawHumStep > 0 ? rawHumStep : 1;
+    const humSpan = maxHum - minHum > 0 ? maxHum - minHum : 1;
+    const targetHum =
+      this._draftHumidity ?? (rawTargetHum !== null ? rawTargetHum : minHum);
+    const clampedHum = Math.min(maxHum, Math.max(minHum, targetHum));
+    const humPct = ((clampedHum - minHum) / humSpan) * 100;
+    const humDisplay =
+      humStep < 1 ? clampedHum.toFixed(1) : String(Math.round(clampedHum));
 
     const secMode = this._config.secondary_info;
     const stateFallback = displayActionLabel;
@@ -1519,6 +1765,68 @@ export class MatteClimateCard extends LitElement {
               </div>
             `
           : ""}
+
+        ${showTargetHumidity
+          ? html`
+              <div class="humidity-control" role="group" aria-label="Target humidity">
+                <div class="humidity-header">
+                  <span class="fan-label mm-pill-label">
+                    <ha-icon icon="mdi:water-percent"></ha-icon>
+                    <span>Humidity</span>
+                  </span>
+                  <span class="humidity-value">${humDisplay}%</span>
+                </div>
+                <div class="humidity-slider-row">
+                  <button
+                    type="button"
+                    class="stepper-btn"
+                    aria-label="Decrease humidity"
+                    ?disabled=${readOnly || isUnavailable || clampedHum <= minHum}
+                    tabindex=${readOnly ? "-1" : nothing}
+                    @click=${readOnly
+                      ? nothing
+                      : () => this._stepHumidity(clampedHum, -humStep, minHum, maxHum, humStep)}
+                  >
+                    <ha-icon icon="mdi:minus"></ha-icon>
+                  </button>
+                  <div class="slider-track-wrap">
+                    <div class="slider-track">
+                      <div
+                        class="slider-fill"
+                        style="width:${sliderThumbPos(humPct)};opacity:1;background:${coldHex};"
+                      ></div>
+                    </div>
+                    <input
+                      type="range"
+                      ?disabled=${readOnly || isUnavailable}
+                      tabindex=${readOnly ? "-1" : nothing}
+                      min=${minHum}
+                      max=${maxHum}
+                      step=${humStep}
+                      .value=${String(clampedHum)}
+                      aria-label="Target humidity"
+                      aria-valuetext=${`${humDisplay}%`}
+                      style="--thumb-color:${coldHex};--thumb-glow:${rgba(coldRgb, 0.55)};"
+                      @input=${this._onHumidityInput}
+                      @change=${(e: Event) => this._onHumidityChange(e, minHum, maxHum, humStep)}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    class="stepper-btn"
+                    aria-label="Increase humidity"
+                    ?disabled=${readOnly || isUnavailable || clampedHum >= maxHum}
+                    tabindex=${readOnly ? "-1" : nothing}
+                    @click=${readOnly
+                      ? nothing
+                      : () => this._stepHumidity(clampedHum, humStep, minHum, maxHum, humStep)}
+                  >
+                    <ha-icon icon="mdi:plus"></ha-icon>
+                  </button>
+                </div>
+              </div>
+            `
+          : nothing}
       </div>
 
       ${this._scheduleDialogOpen ? this._renderScheduleDialog() : nothing}
@@ -1529,6 +1837,7 @@ export class MatteClimateCard extends LitElement {
     const entity = this.hass?.states[this._config.entity];
     if (!entity) return nothing;
 
+    const resolved = this._resolveScheduleHelpers();
     const unit = this.hass?.config?.unit_system?.temperature || "°C";
     const isFahrenheit = unit === "°F";
     const minTemp = this._config.min_temp ?? entity.attributes.min_temp ?? (isFahrenheit ? 60 : 16);
@@ -1543,6 +1852,7 @@ export class MatteClimateCard extends LitElement {
         ? entity.attributes.fan_modes
         : ["auto", "low", "medium", "high"];
     const remaining = this._getDelayTimerRemaining();
+    const unconfigured = resolved.mode === "none";
 
     return html`
       <div class="schedule-dialog-overlay" @click=${this._closeScheduleDialog}>
@@ -1577,6 +1887,13 @@ export class MatteClimateCard extends LitElement {
                     >
                       Cancel Timer
                     </button>
+                  </div>
+                `
+              : nothing}
+            ${unconfigured
+              ? html`
+                  <div class="schedule-error" role="status">
+                    Configure a Timer Entity, helper entities, or Script Entity in the card editor.
                   </div>
                 `
               : nothing}
@@ -1657,7 +1974,7 @@ export class MatteClimateCard extends LitElement {
               <button
                 type="button"
                 class="schedule-btn-primary"
-                ?disabled=${this._feedback.pending}
+                ?disabled=${this._feedback.isInFlight || unconfigured}
                 @click=${() =>
                   this._executeScheduledAction(
                     this._scheduleMinutes,
@@ -1677,9 +1994,11 @@ export class MatteClimateCard extends LitElement {
               </button>
             </div>
 
-            ${this._feedback.error
-              ? html`<div class="schedule-error" role="alert">Failed to schedule action</div>`
-              : nothing}
+            ${this._scheduleError
+              ? html`<div class="schedule-error" role="alert">${this._scheduleError}</div>`
+              : this._feedback.error
+                ? html`<div class="schedule-error" role="alert">Failed to schedule action</div>`
+                : nothing}
           </div>
         </div>
       </div>

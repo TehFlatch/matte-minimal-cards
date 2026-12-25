@@ -39,6 +39,7 @@ export interface VacuumRoomConfig {
   name: string;
   id: string | number;
   icon?: string;
+  area_id?: string;
 }
 
 export interface MatteVacuumCardConfig {
@@ -80,6 +81,7 @@ const VacuumFeature = {
   LOCATE: 512,
   CLEAN_SPOT: 1024,
   START: 8192,
+  CLEAN_AREA: 16384,
 } as const;
 
 const ACCENT_RGB: Record<string, [number, number, number]> = {
@@ -172,6 +174,7 @@ export class MatteVacuumCard extends LitElement {
   private _mapTimer: number | null = null;
   private _mapTimerIntervalMs = 0;
   private _feedback = new ServiceFeedbackController(this);
+  private _explicitCleanRoomsService = false;
   private _activePointers = new Map<number, { x: number; y: number }>();
   private _pinchStartDist = 0;
   private _pinchStartZoom = 1;
@@ -835,6 +838,11 @@ export class MatteVacuumCard extends LitElement {
       throw new Error("Vacuum entity is required");
     }
     const prevMapExpanded = this._config?.map_expanded;
+    const explicitCleanRoomsService =
+      typeof config.clean_rooms_service === "string"
+        ? config.clean_rooms_service.trim()
+        : "";
+    this._explicitCleanRoomsService = explicitCleanRoomsService.length > 0;
     this._config = {
       ...config,
       accent: config.accent || "cyan",
@@ -842,7 +850,7 @@ export class MatteVacuumCard extends LitElement {
       show_locate: config.show_locate !== false,
       show_stop: config.show_stop !== false,
       map_refresh_seconds: config.map_refresh_seconds ?? 10,
-      clean_rooms_service: config.clean_rooms_service || "vacuum.send_command",
+      clean_rooms_service: explicitCleanRoomsService || "vacuum.send_command",
       clean_rooms_command: config.clean_rooms_command || "app_segment_clean",
       compact_when_docked: config.compact_when_docked ?? false,
     };
@@ -852,6 +860,10 @@ export class MatteVacuumCard extends LitElement {
     this._selectedRooms = [];
     this._ticker.sync(this._config.secondary_info);
     this._syncMapRefreshTimer();
+  }
+
+  getCardSize() {
+    return 4;
   }
 
   getGridOptions() {
@@ -973,7 +985,8 @@ export class MatteVacuumCard extends LitElement {
       computeHelper: makeHelperComputer({
         map_refresh_seconds: "Set to 0 to disable live auto-refresh while cleaning.",
         dock_actions: "Buttons or scripts like Empty Bin, Wash Mop, or Dry Mop.",
-        clean_rooms_service: "Optional service called when cleaning YAML-configured rooms.",
+        clean_rooms_service:
+          "Optional service for YAML-configured rooms. Defaults to native vacuum.clean_area (HA 2026.3+) when supported and rooms set area_id, with vacuum.send_command fallback.",
         compact_when_docked: "Tucks extra pills behind an Options toggle while docked.",
       }),
     };
@@ -986,9 +999,8 @@ export class MatteVacuumCard extends LitElement {
   ) {
     fireHaptic(this, haptic);
     this._feedback.run(() =>
-      this.hass.callService("vacuum", service, {
+      this.hass.callService("vacuum", service, data, {
         entity_id: this._config.entity,
-        ...data,
       }),
     );
   }
@@ -998,19 +1010,19 @@ export class MatteVacuumCard extends LitElement {
     const domain = entityId.split(".")[0];
     if (domain === "script") {
       this._feedback.run(() =>
-        this.hass.callService("script", "turn_on", { entity_id: entityId }),
+        this.hass.callService("script", "turn_on", {}, { entity_id: entityId }),
       );
     } else if (domain === "button" || domain === "input_button") {
       this._feedback.run(() =>
-        this.hass.callService(domain, "press", { entity_id: entityId }),
+        this.hass.callService(domain, "press", {}, { entity_id: entityId }),
       );
     } else if (domain === "scene") {
       this._feedback.run(() =>
-        this.hass.callService("scene", "turn_on", { entity_id: entityId }),
+        this.hass.callService("scene", "turn_on", {}, { entity_id: entityId }),
       );
     } else if (domain === "switch" || domain === "input_boolean") {
       this._feedback.run(() =>
-        this.hass.callService(domain, "toggle", { entity_id: entityId }),
+        this.hass.callService(domain, "toggle", {}, { entity_id: entityId }),
       );
     } else {
       fireMoreInfo(this, entityId);
@@ -1034,27 +1046,74 @@ export class MatteVacuumCard extends LitElement {
       ? svcRaw.split(".", 2)
       : ["vacuum", "send_command"];
 
+    const configuredRooms = Array.isArray(this._config.rooms) ? this._config.rooms : [];
+    const selectedRoomConfigs = selected.map((roomId) =>
+      configuredRooms.find((r) => r && r.id === roomId),
+    );
+    const entity = this.hass?.states?.[this._config.entity];
+    const sf = entity?.attributes?.supported_features;
+    const supportsCleanArea =
+      typeof sf === "number" && (sf & VacuumFeature.CLEAN_AREA) !== 0;
+    const allSelectedHaveAreaId = selectedRoomConfigs.every(
+      (r) => typeof r?.area_id === "string" && r.area_id.trim().length > 0,
+    );
+    const isExplicitCleanArea =
+      this._explicitCleanRoomsService && domain === "vacuum" && service === "clean_area";
+    const useCleanArea =
+      isExplicitCleanArea ||
+      (!this._explicitCleanRoomsService && supportsCleanArea && allSelectedHaveAreaId);
+
+    let areaIds: string[] = [];
+    if (useCleanArea) {
+      areaIds = selected
+        .map((roomId, idx) => {
+          const areaId = selectedRoomConfigs[idx]?.area_id;
+          return typeof areaId === "string" && areaId.trim().length > 0
+            ? areaId.trim()
+            : String(roomId).trim();
+        })
+        .filter((id) => id.length > 0);
+      if (areaIds.length === 0) {
+        this._feedback.triggerError();
+        return;
+      }
+    }
+
     fireHaptic(this, "medium");
     this._selectedRooms = [];
 
     let res: Promise<void> | void;
     try {
-      if (domain === "vacuum" && service === "send_command") {
-        res = this.hass.callService("vacuum", "send_command", {
-          entity_id: this._config.entity,
-          command: this._config.clean_rooms_command || "app_segment_clean",
-          params: selected,
-        });
+      if (useCleanArea) {
+        res = this.hass.callService(
+          "vacuum",
+          "clean_area",
+          { cleaning_area_id: areaIds },
+          { entity_id: this._config.entity },
+        );
+      } else if (domain === "vacuum" && service === "send_command") {
+        res = this.hass.callService(
+          "vacuum",
+          "send_command",
+          {
+            command: this._config.clean_rooms_command || "app_segment_clean",
+            params: selected,
+          },
+          { entity_id: this._config.entity },
+        );
       } else if (domain === "script" && service !== "turn_on") {
+        // Custom script service call targets the script itself, not the vacuum entity.
         res = this.hass.callService("script", service, {
           segments: selected,
           rooms: selected,
         });
       } else {
-        res = this.hass.callService(domain, service, {
-          entity_id: this._config.entity,
-          segments: selected,
-        });
+        res = this.hass.callService(
+          domain,
+          service,
+          { segments: selected },
+          { entity_id: this._config.entity },
+        );
       }
     } catch {
       this._selectedRooms = selected;
@@ -1680,10 +1739,12 @@ export class MatteVacuumCard extends LitElement {
                           if (useFanEntity) {
                             fireHaptic(this, "selection");
                             this._feedback.run(() =>
-                              this.hass.callService("select", "select_option", {
-                                entity_id: this._config.fan_speed_entity!,
-                                option: opt,
-                              }),
+                              this.hass.callService(
+                                "select",
+                                "select_option",
+                                { option: opt },
+                                { entity_id: this._config.fan_speed_entity! },
+                              ),
                             );
                           } else {
                             this._callVacuum(
@@ -1725,10 +1786,12 @@ export class MatteVacuumCard extends LitElement {
                         @click=${() => {
                           fireHaptic(this, "selection");
                           this._feedback.run(() =>
-                            this.hass.callService("select", "select_option", {
-                              entity_id: this._config.mop_entity!,
-                              option: opt,
-                            }),
+                            this.hass.callService(
+                              "select",
+                              "select_option",
+                              { option: opt },
+                              { entity_id: this._config.mop_entity! },
+                            ),
                           );
                         }}
                       >

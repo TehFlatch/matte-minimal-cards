@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing, PropertyValues } from 'lit';
 import { matteTokens } from '../styles/tokens';
-import { scheduleDialogStyles } from '../styles/shared';
+import { labeledPillSectionStyles, scheduleDialogStyles } from '../styles/shared';
 import {
   accentTextColor,
   ACCENTS,
@@ -25,7 +25,11 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
-import { ScheduleTimerController } from '../utils/schedule';
+import {
+  getScheduleHelperSchema,
+  resolveHaTimerEntity,
+  ScheduleTimerController,
+} from '../utils/schedule';
 import { defineCustomElement } from '../utils/entities';
 import {
   ACCENT_OPTIONS,
@@ -45,7 +49,9 @@ export interface MatteCoverCardConfig {
   accent?: string;
   show_position?: boolean;
   show_tilt?: boolean;
+  show_speed?: boolean;
   show_schedule?: boolean;
+  timer_entity?: string;
   secondary_info?: SecondaryInfoMode;
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
@@ -96,12 +102,14 @@ export class MatteCoverCard extends LitElement {
     _config: { state: true },
     _draftPos: { state: true },
     _draftTilt: { state: true },
+    _selectedSpeed: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare private _config: MatteCoverCardConfig;
   declare private _draftPos: number | null;
   declare private _draftTilt: number | null;
+  declare private _selectedSpeed: string | null;
 
   private _isDraggingPos = false;
   private _isDraggingTilt = false;
@@ -165,10 +173,12 @@ export class MatteCoverCard extends LitElement {
     super();
     this._draftPos = null;
     this._draftTilt = null;
+    this._selectedSpeed = null;
   }
 
   static styles = [
     matteTokens,
+    labeledPillSectionStyles,
     scheduleDialogStyles,
     css`
       .card {
@@ -406,6 +416,37 @@ export class MatteCoverCard extends LitElement {
       .action-btn.moving {
         animation: mm-cover-pulse 1.8s var(--mm-ease) infinite;
       }
+      .speed-pill {
+        appearance: none;
+        font-family: inherit;
+        padding: 5px 10px;
+        border-radius: 999px;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-muted);
+        font-size: 11.5px;
+        font-weight: 600;
+        line-height: 1.2;
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          box-shadow var(--mm-dur-glow) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+      .speed-pill:not(:disabled):hover {
+        color: var(--mm-text);
+      }
+      .speed-pill:not(:disabled):active {
+        transform: scale(0.95);
+      }
+      .speed-pill:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
       @keyframes mm-cover-pulse {
         0%,
         100% {
@@ -458,18 +499,32 @@ export class MatteCoverCard extends LitElement {
       if (!this._isDraggingTilt && this._draftTilt !== null && currRef !== this._lastEntityRefTilt) {
         this._draftTilt = null;
       }
+      if (
+        this._selectedSpeed !== null &&
+        !this._getSupportedSpeeds().includes(this._selectedSpeed)
+      ) {
+        this._selectedSpeed = null;
+      }
     }
   }
 
   setConfig(config: MatteCoverCardConfig) {
     if (!config.entity) throw new Error('Cover entity is required');
+    if (this._config?.entity !== config.entity || config.show_speed === false) {
+      this._selectedSpeed = null;
+    }
     this._config = {
       ...config,
       accent: config.accent || 'blue',
       show_position: config.show_position ?? true,
       show_tilt: config.show_tilt ?? false,
+      show_speed: config.show_speed ?? true,
     };
     this._ticker.sync(this._config.secondary_info);
+  }
+
+  public getCardSize(): number {
+    return 3;
   }
 
   getGridOptions() {
@@ -489,6 +544,7 @@ export class MatteCoverCard extends LitElement {
 
   updated() {
     this._schedule.syncSelects(this.shadowRoot);
+    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity);
   }
 
   static getConfigForm() {
@@ -508,7 +564,11 @@ export class MatteCoverCard extends LitElement {
             { name: 'show_position', selector: { boolean: {} } },
             { name: 'show_tilt', selector: { boolean: {} } },
           ),
-          { name: 'show_schedule', selector: { boolean: {} } },
+          gridRow(
+            { name: 'show_speed', selector: { boolean: {} } },
+            { name: 'show_schedule', selector: { boolean: {} } },
+          ),
+          getScheduleHelperSchema(),
         ]),
         expandableSection('Appearance', 'mdi:palette-outline', [
           gridRow(
@@ -538,21 +598,54 @@ export class MatteCoverCard extends LitElement {
         entity: 'Cover Entity',
         show_position: 'Show Position Slider',
         show_tilt: 'Show Tilt Slider',
+        show_speed: 'Show Speed Selector',
         show_schedule: 'Show Schedule Button',
+        timer_entity: 'Timer Entity (Optional)',
       }),
       computeHelper: makeHelperComputer({
         show_tilt: 'Shown only when the cover reports a tilt position.',
+        show_speed: 'Shown only when the cover exposes supported_speeds (HA 2026.9+).',
+        timer_entity:
+          'Optional native HA timer.* helper (enable restore: true and use a timer.finished automation for cross-device scheduling). Leave blank for browser fallback.',
       }),
     };
   }
 
+  private _getSupportedSpeeds(): string[] {
+    const raw = this.hass?.states?.[this._config?.entity ?? '']?.attributes?.supported_speeds;
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((s): s is string => typeof s === 'string')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+  }
+
+  private _getActiveSpeed(supportedSpeeds?: string[]): string | null {
+    if (this._config?.show_speed === false) return null;
+    const speeds = supportedSpeeds ?? this._getSupportedSpeeds();
+    return this._selectedSpeed && speeds.includes(this._selectedSpeed)
+      ? this._selectedSpeed
+      : null;
+  }
+
+  private _toggleSpeed(speed: string) {
+    this._selectedSpeed = this._selectedSpeed === speed ? null : speed;
+    fireHaptic(this, 'selection');
+  }
+
   private _callCoverAction(service: 'open_cover' | 'stop_cover' | 'close_cover') {
+    const data: Record<string, any> = {};
+    if (service === 'open_cover' || service === 'close_cover') {
+      const activeSpeed = this._getActiveSpeed();
+      if (activeSpeed !== null) data.speed = activeSpeed;
+    }
     this._feedback.callService(
       this.hass,
       'cover',
       service,
-      { entity_id: this._config.entity },
+      data,
       'light',
+      { entity_id: this._config.entity },
     );
   }
 
@@ -576,10 +669,15 @@ export class MatteCoverCard extends LitElement {
     }, 1500);
 
     fireHaptic(this, 'light');
-    const res = this.hass.callService('cover', 'set_cover_position', {
-      entity_id: this._config.entity,
-      position: pct,
-    });
+    const data: Record<string, any> = { position: pct };
+    const activeSpeed = this._getActiveSpeed();
+    if (activeSpeed !== null) data.speed = activeSpeed;
+    const res = this.hass.callService(
+      'cover',
+      'set_cover_position',
+      data,
+      { entity_id: this._config.entity },
+    );
     if (res && typeof (res as Promise<any>).catch === 'function') {
       (res as Promise<any>).catch(() => {
         this._draftPos = null;
@@ -608,10 +706,12 @@ export class MatteCoverCard extends LitElement {
     }, 1500);
 
     fireHaptic(this, 'light');
-    const res = this.hass.callService('cover', 'set_cover_tilt_position', {
-      entity_id: this._config.entity,
-      tilt_position: pct,
-    });
+    const res = this.hass.callService(
+      'cover',
+      'set_cover_tilt_position',
+      { tilt_position: pct },
+      { entity_id: this._config.entity },
+    );
     if (res && typeof (res as Promise<any>).catch === 'function') {
       (res as Promise<any>).catch(() => {
         this._draftTilt = null;
@@ -882,6 +982,9 @@ export class MatteCoverCard extends LitElement {
           ${this._config.show_schedule
             ? this._schedule.renderButton({
                 disabled: isUnavailable,
+                hass: this.hass,
+                timerEntity: this._config.timer_entity,
+                feedback: this._feedback,
                 onOpen: () =>
                   this._schedule.openDialog({
                     minutes: 30,
@@ -922,6 +1025,38 @@ export class MatteCoverCard extends LitElement {
             })
           : ''}
 
+        ${(() => {
+          const supportedSpeeds = this._getSupportedSpeeds();
+          const showSpeeds = this._config.show_speed !== false && supportedSpeeds.length > 0;
+          if (!showSpeeds) return nothing;
+          const activeSpeed = this._getActiveSpeed(supportedSpeeds);
+          return html`
+            <div class="mm-pill-section" role="group" aria-label="Cover speed">
+              <span class="mm-pill-label">
+                <ha-icon icon="mdi:speedometer"></ha-icon>
+                <span>Speed</span>
+              </span>
+              <div class="mm-pill-list">
+                ${supportedSpeeds.map((speed) => {
+                  const selected = activeSpeed === speed;
+                  return html`
+                    <button
+                      type="button"
+                      class="speed-pill"
+                      ?disabled=${isUnavailable}
+                      aria-pressed=${selected ? 'true' : 'false'}
+                      style=${selected ? activeBtnStyle : ''}
+                      @click=${() => this._toggleSpeed(speed)}
+                    >
+                      ${speed}
+                    </button>
+                  `;
+                })}
+              </div>
+            </div>
+          `;
+        })()}
+
         ${actionButtons.length > 0
           ? html`
               <div
@@ -952,6 +1087,7 @@ export class MatteCoverCard extends LitElement {
             hass: this.hass,
             entity,
             feedback: this._feedback,
+            timerEntity: this._config.timer_entity,
             title: `Schedule ${name}`,
             actions: [
               { value: 'close', label: 'Close' },
@@ -965,6 +1101,11 @@ export class MatteCoverCard extends LitElement {
             levelStep: 1,
             showLevelForActions: ['set_position'],
             onSubmit: ({ minutes, action, level }) => {
+              const haTimerEntity = resolveHaTimerEntity(this.hass, this._config.timer_entity);
+              if (haTimerEntity) {
+                this._schedule.startHaTimer(this.hass, haTimerEntity, minutes, this._feedback);
+                return;
+              }
               const label =
                 action === 'set_position'
                   ? `Position ${Math.round(level)}%`
@@ -974,11 +1115,18 @@ export class MatteCoverCard extends LitElement {
                       ? 'Stop'
                       : 'Close';
               this._schedule.scheduleDelayed(minutes, label, this._feedback, () => {
+                const activeSpeed = this._getActiveSpeed();
                 if (action === 'set_position') {
-                  return this.hass.callService('cover', 'set_cover_position', {
-                    entity_id: this._config.entity,
+                  const data: Record<string, any> = {
                     position: Math.min(100, Math.max(0, Math.round(level))),
-                  });
+                  };
+                  if (activeSpeed !== null) data.speed = activeSpeed;
+                  return this.hass.callService(
+                    'cover',
+                    'set_cover_position',
+                    data,
+                    { entity_id: this._config.entity },
+                  );
                 }
                 const service =
                   action === 'open'
@@ -986,7 +1134,14 @@ export class MatteCoverCard extends LitElement {
                     : action === 'stop'
                       ? 'stop_cover'
                       : 'close_cover';
-                return this.hass.callService('cover', service, {
+                const data: Record<string, any> = {};
+                if (
+                  activeSpeed !== null &&
+                  (service === 'open_cover' || service === 'close_cover')
+                ) {
+                  data.speed = activeSpeed;
+                }
+                return this.hass.callService('cover', service, data, {
                   entity_id: this._config.entity,
                 });
               });

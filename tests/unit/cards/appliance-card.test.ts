@@ -55,9 +55,10 @@ describe('matte-appliance-card', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'switch',
       service: 'toggle',
-      data: { entity_id: 'switch.washer_extra' },
-      target: undefined,
+      data: {},
+      target: { entity_id: 'switch.washer_extra' },
     });
+    expect((el as any).getCardSize()).toBe(3);
   });
 
   it('renders idle text and unavailable styling', async () => {

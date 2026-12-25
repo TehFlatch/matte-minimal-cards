@@ -651,6 +651,10 @@ export class MattePillBar extends LitElement {
     this._expandedCountKey = null;
   }
 
+  getCardSize() {
+    return 1;
+  }
+
   getGridOptions() {
     return { columns: 12, rows: 'auto' as const, min_columns: 6 };
   }
@@ -1129,7 +1133,10 @@ export class MattePillBar extends LitElement {
         return {
           label: 'Lock all',
           icon: 'mdi:lock',
-          run: () => this._feedback.callService(this.hass, 'lock', 'lock', { entity_id: ids }),
+          run: () =>
+            this._feedback.callService(this.hass, 'lock', 'lock', {}, undefined, {
+              entity_id: ids,
+            }),
         };
       }
       if (only === 'cover') {
@@ -1140,7 +1147,9 @@ export class MattePillBar extends LitElement {
           label: 'Close all',
           icon: 'mdi:blinds',
           run: () =>
-            this._feedback.callService(this.hass, 'cover', 'close_cover', { entity_id: ids }),
+            this._feedback.callService(this.hass, 'cover', 'close_cover', {}, undefined, {
+              entity_id: ids,
+            }),
         };
       }
       if (only === 'valve') {
@@ -1151,7 +1160,9 @@ export class MattePillBar extends LitElement {
           label: 'Close all',
           icon: 'mdi:valve-closed',
           run: () =>
-            this._feedback.callService(this.hass, 'valve', 'close_valve', { entity_id: ids }),
+            this._feedback.callService(this.hass, 'valve', 'close_valve', {}, undefined, {
+              entity_id: ids,
+            }),
         };
       }
       if (only === 'vacuum') {
@@ -1162,7 +1173,9 @@ export class MattePillBar extends LitElement {
           label: 'Dock all',
           icon: 'mdi:home',
           run: () =>
-            this._feedback.callService(this.hass, 'vacuum', 'return_to_base', { entity_id: ids }),
+            this._feedback.callService(this.hass, 'vacuum', 'return_to_base', {}, undefined, {
+              entity_id: ids,
+            }),
         };
       }
       if (TURN_OFF_DOMAINS.has(only)) {
@@ -1172,7 +1185,10 @@ export class MattePillBar extends LitElement {
         return {
           label: 'Turn all off',
           icon: only === 'light' ? 'mdi:lightbulb-off-outline' : 'mdi:power',
-          run: () => this._feedback.callService(this.hass, only, 'turn_off', { entity_id: ids }),
+          run: () =>
+            this._feedback.callService(this.hass, only, 'turn_off', {}, undefined, {
+              entity_id: ids,
+            }),
         };
       }
     }
@@ -1190,7 +1206,9 @@ export class MattePillBar extends LitElement {
         label: 'Turn all off',
         icon: 'mdi:power',
         run: () =>
-          this._feedback.callService(this.hass, 'homeassistant', 'turn_off', { entity_id: offIds }),
+          this._feedback.callService(this.hass, 'homeassistant', 'turn_off', {}, undefined, {
+            entity_id: offIds,
+          }),
       };
     }
 

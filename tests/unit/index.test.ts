@@ -37,7 +37,24 @@ describe('card registration (src/index.ts)', () => {
     for (const tag of EXPECTED_CARDS) {
       expect(types).toContain(tag);
     }
-    expect(window.customCards?.length).toBeGreaterThanOrEqual(18);
+    expect(window.customCards?.length).toBe(18);
     expect((window.customBadges || []).map((b) => b.type)).toContain('matte-pill-badge');
+  });
+
+  it('defines getGridOptions and getCardSize on every card registered in window.customCards', () => {
+    const registered = window.customCards || [];
+    expect(registered.length).toBe(EXPECTED_CARDS.length);
+    for (const card of registered) {
+      const Ctor = customElements.get(card.type);
+      expect(Ctor, `Expected custom element constructor for ${card.type}`).toBeDefined();
+      expect(
+        typeof Ctor?.prototype?.getGridOptions,
+        `Expected ${card.type}.prototype.getGridOptions to be a function`,
+      ).toBe('function');
+      expect(
+        typeof Ctor?.prototype?.getCardSize,
+        `Expected ${card.type}.prototype.getCardSize to be a function`,
+      ).toBe('function');
+    }
   });
 });

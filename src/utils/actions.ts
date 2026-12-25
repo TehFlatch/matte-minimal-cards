@@ -56,33 +56,39 @@ export function toggleEntity(
   const entity = hass.states[entityId];
   if (domain === 'lock') {
     const service = entity?.state === 'locked' ? 'unlock' : 'lock';
-    return hass.callService('lock', service, { entity_id: entityId });
+    return hass.callService('lock', service, {}, { entity_id: entityId });
   }
   if (domain === 'cover') {
-    return hass.callService('cover', 'toggle', { entity_id: entityId });
+    return hass.callService('cover', 'toggle', {}, { entity_id: entityId });
   }
   if (domain === 'vacuum') {
     const isActive = entity?.state === 'cleaning' || entity?.state === 'returning';
-    return hass.callService('vacuum', isActive ? 'return_to_base' : 'start', {
-      entity_id: entityId,
-    });
+    return hass.callService(
+      'vacuum',
+      isActive ? 'return_to_base' : 'start',
+      {},
+      { entity_id: entityId },
+    );
   }
   if (domain === 'scene' || domain === 'script') {
-    return hass.callService(domain, 'turn_on', { entity_id: entityId });
+    return hass.callService(domain, 'turn_on', {}, { entity_id: entityId });
   }
   if (domain === 'button' || domain === 'input_button') {
-    return hass.callService(domain, 'press', { entity_id: entityId });
+    return hass.callService(domain, 'press', {}, { entity_id: entityId });
   }
   if (domain === 'climate' || domain === 'water_heater') {
     const isOff = !entity || entity.state === 'off';
-    return hass.callService(domain, isOff ? 'turn_on' : 'turn_off', {
-      entity_id: entityId,
-    });
+    return hass.callService(
+      domain,
+      isOff ? 'turn_on' : 'turn_off',
+      {},
+      { entity_id: entityId },
+    );
   }
   if (['light', 'switch', 'fan', 'input_boolean', 'media_player'].includes(domain)) {
-    return hass.callService(domain, 'toggle', { entity_id: entityId });
+    return hass.callService(domain, 'toggle', {}, { entity_id: entityId });
   }
-  return hass.callService('homeassistant', 'toggle', { entity_id: entityId });
+  return hass.callService('homeassistant', 'toggle', {}, { entity_id: entityId });
 }
 
 export interface ExecuteActionCallbacks {
@@ -145,19 +151,24 @@ export function executeAction(
         const actionName = cfg.perform_action || cfg.service;
         if (!actionName || !actionName.includes('.')) break;
         const [domain, service] = actionName.split('.', 2);
-        const hasTarget = Boolean(cfg.target && Object.keys(cfg.target).length > 0);
+        const hasExplicitTarget = Boolean(
+          cfg.target && Object.keys(cfg.target).length > 0,
+        );
         const data: Record<string, any> = {
           ...(cfg.service_data || {}),
           ...(cfg.data || {}),
         };
-        if (!hasTarget && !data.entity_id && targetEntity) {
-          data.entity_id = targetEntity;
-        }
+        const target: Record<string, any> | undefined = hasExplicitTarget
+          ? cfg.target
+          : !data.entity_id && targetEntity
+            ? { entity_id: targetEntity }
+            : undefined;
         fireHaptic(node, haptic);
         try {
-          const res = hasTarget
-            ? hass.callService(domain, service, data, cfg.target)
-            : hass.callService(domain, service, data);
+          const res =
+            target !== undefined
+              ? hass.callService(domain, service, data, target)
+              : hass.callService(domain, service, data);
           if (callbacks?.onServiceResult) {
             callbacks.onServiceResult(res);
           } else if (res && typeof res.catch === 'function') {

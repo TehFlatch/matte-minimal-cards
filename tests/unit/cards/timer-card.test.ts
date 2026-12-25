@@ -15,16 +15,29 @@ describe('matte-timer-card', () => {
     expect(() => el.setConfig({ type: 'custom:matte-timer-card' })).toThrow('Entity is required');
   });
 
-  it('exposes stub config, grid options, and config form', () => {
+  it('exposes stub config, grid options, card size, and explicit helper selectors in config form', () => {
     const ctor = customElements.get('matte-timer-card') as any;
     expect(ctor.getStubConfig().type).toBe('custom:matte-timer-card');
-    expect(ctor.getConfigForm().schema.length).toBeGreaterThan(0);
+
+    const flatten = (items: any[]): any[] =>
+      items.flatMap((item) => (Array.isArray(item.schema) ? flatten(item.schema) : [item]));
+    const fields = flatten(ctor.getConfigForm().schema);
+    const byName = new Map(fields.map((f) => [f.name, f]));
+
+    expect(byName.get('entity')?.selector).toEqual({ entity: { domain: 'climate' } });
+    expect(byName.get('timer_entity')?.selector).toEqual({ entity: { domain: 'timer' } });
+    expect(byName.get('mode_helper')?.selector).toEqual({ entity: { domain: 'input_select' } });
+    expect(byName.get('temp_helper')?.selector).toEqual({ entity: { domain: 'input_number' } });
+    expect(byName.get('fan_helper')?.selector).toEqual({ entity: { domain: 'input_select' } });
+    expect(byName.get('script_entity')?.selector).toEqual({ entity: { domain: 'script' } });
 
     const el = document.createElement('matte-timer-card') as any;
     expect(el.getGridOptions()).toEqual({ columns: 12, rows: 'auto', min_columns: 6 });
+    expect(Number.isInteger(el.getCardSize())).toBe(true);
+    expect(el.getCardSize()).toBeGreaterThan(0);
   });
 
-  it('opens dialog, loads queued helper values, and schedules calls sequentially', async () => {
+  it('opens dialog, loads queued legacy helper values, and schedules calls sequentially', async () => {
     const hass = createMockHass({
       states: {
         'input_select.living_room_ac_queued_mode': {
@@ -40,6 +53,11 @@ describe('matte-timer-card', () => {
         'input_select.living_room_ac_queued_fan': {
           entity_id: 'input_select.living_room_ac_queued_fan',
           state: 'high',
+          attributes: {},
+        },
+        'timer.living_room_ac_delay': {
+          entity_id: 'timer.living_room_ac_delay',
+          state: 'idle',
           attributes: {},
         },
       },
@@ -80,26 +98,26 @@ describe('matte-timer-card', () => {
       {
         domain: 'input_select',
         service: 'select_option',
-        data: { entity_id: 'input_select.living_room_ac_queued_mode', option: 'cool' },
-        target: undefined,
+        data: { option: 'cool' },
+        target: { entity_id: 'input_select.living_room_ac_queued_mode' },
       },
       {
         domain: 'input_number',
         service: 'set_value',
-        data: { entity_id: 'input_number.living_room_ac_queued_temp', value: 22.5 },
-        target: undefined,
+        data: { value: 22.5 },
+        target: { entity_id: 'input_number.living_room_ac_queued_temp' },
       },
       {
         domain: 'input_select',
         service: 'select_option',
-        data: { entity_id: 'input_select.living_room_ac_queued_fan', option: 'high' },
-        target: undefined,
+        data: { option: 'high' },
+        target: { entity_id: 'input_select.living_room_ac_queued_fan' },
       },
       {
         domain: 'timer',
         service: 'start',
-        data: { entity_id: 'timer.living_room_ac_delay', duration: 2700 },
-        target: undefined,
+        data: { duration: '00:45:00' },
+        target: { entity_id: 'timer.living_room_ac_delay' },
       },
     ]);
 
@@ -108,7 +126,20 @@ describe('matte-timer-card', () => {
   });
 
   it('skips temp and fan services when mode is off', async () => {
-    const hass = createMockHass();
+    const hass = createMockHass({
+      states: {
+        'input_select.bedroom_ac_queued_mode': {
+          entity_id: 'input_select.bedroom_ac_queued_mode',
+          state: 'off',
+          attributes: {},
+        },
+        'timer.bedroom_ac_delay': {
+          entity_id: 'timer.bedroom_ac_delay',
+          state: 'idle',
+          attributes: {},
+        },
+      },
+    });
     const el = await mountCard(
       'matte-timer-card',
       { type: 'custom:matte-timer-card', entity: 'bedroom' },
@@ -122,27 +153,184 @@ describe('matte-timer-card', () => {
     await flushMicrotasks();
     await el.updateComplete;
 
-    expect(hass.serviceCalls.map((c) => `${c.domain}.${c.service}`)).toEqual([
-      'input_select.select_option',
-      'timer.start',
+    expect(hass.serviceCalls).toEqual([
+      {
+        domain: 'input_select',
+        service: 'select_option',
+        data: { option: 'off' },
+        target: { entity_id: 'input_select.bedroom_ac_queued_mode' },
+      },
+      {
+        domain: 'timer',
+        service: 'start',
+        data: { duration: '00:30:00' },
+        target: { entity_id: 'timer.bedroom_ac_delay' },
+      },
     ]);
-    expect(hass.serviceCalls[0].data).toEqual({
-      entity_id: 'input_select.bedroom_ac_queued_mode',
-      option: 'off',
+  });
+
+  it('shows guidance and does not call blind services when mode is none', async () => {
+    const hass = createMockHass();
+    const el = await mountCard(
+      'matte-timer-card',
+      { type: 'custom:matte-timer-card', entity: 'unconfigured_room' },
+      hass,
+    );
+
+    (el.shadowRoot!.querySelector('.card') as HTMLElement).click();
+    await el.updateComplete;
+
+    const dialog = el.shadowRoot!.querySelector('.dialog')!;
+    expect(dialog.textContent).toContain(
+      'Configure a Timer Entity, helper entities, or Script Entity in the card editor.',
+    );
+    expect(dialog.textContent).not.toContain('Enter zone slug matching your helper names');
+    const submitBtn = dialog.querySelector('.btn-primary') as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+    submitBtn.click();
+    await flushMicrotasks();
+    expect(hass.serviceCalls).toEqual([]);
+  });
+
+  it('works without entity when timer_entity or script_entity is set and hides Zone input', async () => {
+    const hass = createMockHass({
+      states: {
+        'timer.main_hvac': {
+          entity_id: 'timer.main_hvac',
+          state: 'idle',
+          attributes: {},
+        },
+        'script.run_hvac_delay': {
+          entity_id: 'script.run_hvac_delay',
+          state: 'off',
+          attributes: {},
+        },
+      },
     });
-    expect(hass.serviceCalls[1].data).toEqual({
-      entity_id: 'timer.bedroom_ac_delay',
-      duration: 1800,
+
+    const timerEl = await mountCard(
+      'matte-timer-card',
+      { type: 'custom:matte-timer-card', timer_entity: 'timer.main_hvac', name: 'Main Timer' },
+      hass,
+    );
+    (timerEl.shadowRoot!.querySelector('.card') as HTMLElement).click();
+    await timerEl.updateComplete;
+    expect(timerEl.shadowRoot!.textContent).not.toContain('Enter zone slug matching your helper names');
+    (timerEl.shadowRoot!.querySelector('.btn-primary') as HTMLButtonElement).click();
+    await flushMicrotasks();
+
+    expect(hass.serviceCalls).toEqual([
+      {
+        domain: 'timer',
+        service: 'start',
+        data: { duration: '00:30:00' },
+        target: { entity_id: 'timer.main_hvac' },
+      },
+    ]);
+
+    hass.serviceCalls.length = 0;
+    const scriptEl = await mountCard(
+      'matte-timer-card',
+      { type: 'custom:matte-timer-card', script_entity: 'script.run_hvac_delay', name: 'Script Timer' },
+      hass,
+    );
+    (scriptEl.shadowRoot!.querySelector('.card') as HTMLElement).click();
+    await scriptEl.updateComplete;
+    expect(scriptEl.shadowRoot!.textContent).not.toContain('Enter zone slug matching your helper names');
+    (scriptEl.shadowRoot!.querySelector('.btn-primary') as HTMLButtonElement).click();
+    await flushMicrotasks();
+
+    expect(hass.serviceCalls).toEqual([
+      {
+        domain: 'script',
+        service: 'turn_on',
+        data: {
+          variables: {
+            entity_id: undefined,
+            minutes: 30,
+            duration: '00:30:00',
+            hvac_mode: 'off',
+            temperature: 21,
+            fan_mode: 'auto',
+          },
+        },
+        target: { entity_id: 'script.run_hvac_delay' },
+      },
+    ]);
+  });
+
+  it('populates HVAC and fan options from climate entity or helper attributes.options', async () => {
+    const hass = createMockHass({
+      states: {
+        'climate.den': {
+          entity_id: 'climate.den',
+          state: 'heat',
+          attributes: {
+            temperature: 20,
+            hvac_modes: ['off', 'heat'],
+            fan_mode: 'quiet',
+            fan_modes: ['quiet', 'turbo'],
+          },
+        },
+        'timer.den_timer': { entity_id: 'timer.den_timer', state: 'idle', attributes: {} },
+        'input_select.custom_mode': {
+          entity_id: 'input_select.custom_mode',
+          state: 'eco',
+          attributes: { options: ['off', 'eco', 'boost'] },
+        },
+        'input_select.custom_fan': {
+          entity_id: 'input_select.custom_fan',
+          state: 'silent',
+          attributes: { options: ['silent', 'max'] },
+        },
+      },
     });
+
+    const climateEl = await mountCard(
+      'matte-timer-card',
+      { type: 'custom:matte-timer-card', entity: 'climate.den', timer_entity: 'timer.den_timer' },
+      hass,
+    );
+    (climateEl.shadowRoot!.querySelector('.card') as HTMLElement).click();
+    await climateEl.updateComplete;
+    const climateSelects = climateEl.shadowRoot!.querySelectorAll<HTMLSelectElement>('select');
+    expect(Array.from(climateSelects[0].options).map((o) => o.value)).toEqual(['off', 'heat']);
+    expect(Array.from(climateSelects[1].options).map((o) => o.value)).toEqual(['quiet', 'turbo']);
+    expect(climateSelects[0].value).toBe('heat');
+    expect(climateSelects[1].value).toBe('quiet');
+
+    const helperEl = await mountCard(
+      'matte-timer-card',
+      {
+        type: 'custom:matte-timer-card',
+        timer_entity: 'timer.den_timer',
+        mode_helper: 'input_select.custom_mode',
+        fan_helper: 'input_select.custom_fan',
+      },
+      hass,
+    );
+    (helperEl.shadowRoot!.querySelector('.card') as HTMLElement).click();
+    await helperEl.updateComplete;
+    const helperSelects = helperEl.shadowRoot!.querySelectorAll<HTMLSelectElement>('select');
+    expect(Array.from(helperSelects[0].options).map((o) => o.value)).toEqual(['off', 'eco', 'boost']);
+    expect(Array.from(helperSelects[1].options).map((o) => o.value)).toEqual(['silent', 'max']);
   });
 
   it('keeps dialog open and shows error when service call fails', async () => {
-    const hass = createMockHass();
+    const hass = createMockHass({
+      states: {
+        'timer.office_custom': {
+          entity_id: 'timer.office_custom',
+          state: 'idle',
+          attributes: {},
+        },
+      },
+    });
     hass.callService = vi.fn().mockRejectedValue(new Error('Service unavailable'));
 
     const el = await mountCard(
       'matte-timer-card',
-      { type: 'custom:matte-timer-card', entity: 'office' },
+      { type: 'custom:matte-timer-card', timer_entity: 'timer.office_custom' },
       hass,
     );
 
@@ -184,10 +372,68 @@ describe('matte-timer-card', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'timer',
       service: 'cancel',
-      data: { entity_id: 'timer.living_room_ac_delay' },
-      target: undefined,
+      data: {},
+      target: { entity_id: 'timer.living_room_ac_delay' },
     });
     // Clicking cancel must not open the dialog
     expect(el.shadowRoot!.querySelector('.dialog')).toBeNull();
+  });
+
+  it('keeps legacy Zone input mounted mid-keystroke and targets updated zone on submit', async () => {
+    const hass = createMockHass({
+      states: {
+        'timer.living_room_ac_delay': {
+          entity_id: 'timer.living_room_ac_delay',
+          state: 'idle',
+          attributes: {},
+        },
+        'timer.bedroom_ac_delay': {
+          entity_id: 'timer.bedroom_ac_delay',
+          state: 'idle',
+          attributes: {},
+        },
+      },
+    });
+
+    const el = await mountCard(
+      'matte-timer-card',
+      { type: 'custom:matte-timer-card', entity: 'climate.living_room', name: 'AC Timer' },
+      hass,
+    );
+
+    (el.shadowRoot!.querySelector('.card') as HTMLElement).click();
+    await el.updateComplete;
+
+    const getZoneInput = () =>
+      el.shadowRoot!.querySelector('input[placeholder="e.g., living_room"]') as HTMLInputElement | null;
+
+    const zoneInput = getZoneInput();
+    expect(zoneInput).not.toBeNull();
+    expect(zoneInput!.value).toBe('living_room');
+
+    // Intermediate non-matching slug must NOT unmount Zone input
+    zoneInput!.value = 'living_roo';
+    zoneInput!.dispatchEvent(new Event('input', { bubbles: true }));
+    await el.updateComplete;
+    expect(getZoneInput()).not.toBeNull();
+    expect(getZoneInput()!.value).toBe('living_roo');
+
+    // Complete second valid legacy zone slug and submit
+    getZoneInput()!.value = 'bedroom';
+    getZoneInput()!.dispatchEvent(new Event('input', { bubbles: true }));
+    await el.updateComplete;
+
+    (el.shadowRoot!.querySelector('.btn-primary') as HTMLButtonElement).click();
+    await flushMicrotasks();
+    await el.updateComplete;
+
+    expect(hass.serviceCalls).toEqual([
+      {
+        domain: 'timer',
+        service: 'start',
+        data: { duration: '00:30:00' },
+        target: { entity_id: 'timer.bedroom_ac_delay' },
+      },
+    ]);
   });
 });

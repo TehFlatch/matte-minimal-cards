@@ -1086,7 +1086,7 @@ export class MatteAlarmCard extends LitElement {
     hadCode: boolean,
   ) {
     fireHaptic(this, 'medium');
-    const payload: Record<string, unknown> = { entity_id: this._config.entity };
+    const payload: Record<string, unknown> = {};
     if (this._code.length > 0) {
       payload.code = this._code;
     }
@@ -1098,7 +1098,9 @@ export class MatteAlarmCard extends LitElement {
 
     let res: Promise<void> | void;
     try {
-      res = this.hass.callService('alarm_control_panel', service, payload);
+      res = this.hass.callService('alarm_control_panel', service, payload, {
+        entity_id: this._config.entity,
+      });
     } catch {
       this._feedback.triggerError();
       if (hadCode) {

@@ -94,23 +94,23 @@ describe('actions utilities', () => {
     toggleEntity(hass, 'custom_domain.thing');
 
     expect(hass.serviceCalls).toEqual([
-      { domain: 'lock', service: 'unlock', data: { entity_id: 'lock.front' }, target: undefined },
-      { domain: 'lock', service: 'lock', data: { entity_id: 'lock.back' }, target: undefined },
-      { domain: 'cover', service: 'toggle', data: { entity_id: 'cover.blind' }, target: undefined },
-      { domain: 'vacuum', service: 'return_to_base', data: { entity_id: 'vacuum.bot' }, target: undefined },
-      { domain: 'vacuum', service: 'start', data: { entity_id: 'vacuum.idle' }, target: undefined },
-      { domain: 'scene', service: 'turn_on', data: { entity_id: 'scene.movie' }, target: undefined },
-      { domain: 'script', service: 'turn_on', data: { entity_id: 'script.bedtime' }, target: undefined },
-      { domain: 'button', service: 'press', data: { entity_id: 'button.reboot' }, target: undefined },
-      { domain: 'input_button', service: 'press', data: { entity_id: 'input_button.ping' }, target: undefined },
-      { domain: 'climate', service: 'turn_on', data: { entity_id: 'climate.ac' }, target: undefined },
-      { domain: 'water_heater', service: 'turn_off', data: { entity_id: 'water_heater.boiler' }, target: undefined },
-      { domain: 'light', service: 'toggle', data: { entity_id: 'light.desk' }, target: undefined },
-      { domain: 'switch', service: 'toggle', data: { entity_id: 'switch.plug' }, target: undefined },
-      { domain: 'fan', service: 'toggle', data: { entity_id: 'fan.ceiling' }, target: undefined },
-      { domain: 'input_boolean', service: 'toggle', data: { entity_id: 'input_boolean.guest' }, target: undefined },
-      { domain: 'media_player', service: 'toggle', data: { entity_id: 'media_player.tv' }, target: undefined },
-      { domain: 'homeassistant', service: 'toggle', data: { entity_id: 'custom_domain.thing' }, target: undefined },
+      { domain: 'lock', service: 'unlock', data: {}, target: { entity_id: 'lock.front' } },
+      { domain: 'lock', service: 'lock', data: {}, target: { entity_id: 'lock.back' } },
+      { domain: 'cover', service: 'toggle', data: {}, target: { entity_id: 'cover.blind' } },
+      { domain: 'vacuum', service: 'return_to_base', data: {}, target: { entity_id: 'vacuum.bot' } },
+      { domain: 'vacuum', service: 'start', data: {}, target: { entity_id: 'vacuum.idle' } },
+      { domain: 'scene', service: 'turn_on', data: {}, target: { entity_id: 'scene.movie' } },
+      { domain: 'script', service: 'turn_on', data: {}, target: { entity_id: 'script.bedtime' } },
+      { domain: 'button', service: 'press', data: {}, target: { entity_id: 'button.reboot' } },
+      { domain: 'input_button', service: 'press', data: {}, target: { entity_id: 'input_button.ping' } },
+      { domain: 'climate', service: 'turn_on', data: {}, target: { entity_id: 'climate.ac' } },
+      { domain: 'water_heater', service: 'turn_off', data: {}, target: { entity_id: 'water_heater.boiler' } },
+      { domain: 'light', service: 'toggle', data: {}, target: { entity_id: 'light.desk' } },
+      { domain: 'switch', service: 'toggle', data: {}, target: { entity_id: 'switch.plug' } },
+      { domain: 'fan', service: 'toggle', data: {}, target: { entity_id: 'fan.ceiling' } },
+      { domain: 'input_boolean', service: 'toggle', data: {}, target: { entity_id: 'input_boolean.guest' } },
+      { domain: 'media_player', service: 'toggle', data: {}, target: { entity_id: 'media_player.tv' } },
+      { domain: 'homeassistant', service: 'toggle', data: {}, target: { entity_id: 'custom_domain.thing' } },
     ]);
   });
 
@@ -135,7 +135,12 @@ describe('actions utilities', () => {
     expect(moreInfoSpy).toHaveBeenCalledTimes(1);
 
     executeAction(node, hass, { action: 'toggle' }, 'light.a');
-    expect(hass.serviceCalls[0]).toMatchObject({ domain: 'light', service: 'toggle', data: { entity_id: 'light.a' } });
+    expect(hass.serviceCalls[0]).toEqual({
+      domain: 'light',
+      service: 'toggle',
+      data: {},
+      target: { entity_id: 'light.a' },
+    });
 
     executeAction(node, hass, { action: 'url', url_path: 'https://example.com' });
     expect(openSpy).toHaveBeenCalledWith('https://example.com', '_blank', 'noopener');
@@ -146,10 +151,11 @@ describe('actions utilities', () => {
       { action: 'perform-action', perform_action: 'notify.mobile', data: { message: 'hi' } },
       'light.a',
     );
-    expect(hass.serviceCalls[1]).toMatchObject({
+    expect(hass.serviceCalls[1]).toEqual({
       domain: 'notify',
       service: 'mobile',
-      data: { message: 'hi', entity_id: 'light.a' },
+      data: { message: 'hi' },
+      target: { entity_id: 'light.a' },
     });
 
     executeAction(
@@ -157,7 +163,7 @@ describe('actions utilities', () => {
       hass,
       { action: 'call-service', service: 'light.turn_on', target: { area_id: 'living' } },
     );
-    expect(hass.serviceCalls[2]).toMatchObject({
+    expect(hass.serviceCalls[2]).toEqual({
       domain: 'light',
       service: 'turn_on',
       data: {},
@@ -183,6 +189,67 @@ describe('actions utilities', () => {
     expect(onConfirm.mock.calls[0][0]).toBe('Toggle it?');
     onConfirm.mock.calls[0][1]();
     expect(hass.serviceCalls).toHaveLength(4);
+  });
+
+  it('executeAction perform-action moves defaultEntityId to target, preserves explicit target, and leaves cleaning_area_id untouched', () => {
+    const node = document.createElement('div');
+    document.body.appendChild(node);
+    const hass = createMockHass();
+
+    // Without explicit target: defaultEntityId goes to target, data.cleaning_area_id stays untouched
+    executeAction(
+      node,
+      hass,
+      {
+        action: 'perform-action',
+        perform_action: 'vacuum.clean_area',
+        data: { cleaning_area_id: ['kitchen', 'hall'] },
+      },
+      'vacuum.roborock',
+    );
+    expect(hass.serviceCalls[0]).toEqual({
+      domain: 'vacuum',
+      service: 'clean_area',
+      data: { cleaning_area_id: ['kitchen', 'hall'] },
+      target: { entity_id: 'vacuum.roborock' },
+    });
+
+    // With explicit cfg.target: preserve cfg.target instead of defaultEntityId
+    executeAction(
+      node,
+      hass,
+      {
+        action: 'perform-action',
+        perform_action: 'vacuum.clean_area',
+        data: { cleaning_area_id: ['office'] },
+        target: { entity_id: 'vacuum.upstairs' },
+      },
+      'vacuum.roborock',
+    );
+    expect(hass.serviceCalls[1]).toEqual({
+      domain: 'vacuum',
+      service: 'clean_area',
+      data: { cleaning_area_id: ['office'] },
+      target: { entity_id: 'vacuum.upstairs' },
+    });
+
+    // Legacy data.entity_id without explicit target is left untouched (no duplicate target added)
+    executeAction(
+      node,
+      hass,
+      {
+        action: 'call-service',
+        service: 'light.turn_on',
+        data: { entity_id: 'light.legacy', brightness: 120 },
+      },
+      'light.default',
+    );
+    expect(hass.serviceCalls[2]).toEqual({
+      domain: 'light',
+      service: 'turn_on',
+      data: { entity_id: 'light.legacy', brightness: 120 },
+      target: undefined,
+    });
   });
 
   it('ActionGestureController supports tap, hold, move cancel, double-tap, contextmenu, and keyboard', () => {

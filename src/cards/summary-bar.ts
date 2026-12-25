@@ -119,6 +119,10 @@ export class MatteSummaryBar extends LitElement {
     };
   }
 
+  getCardSize() {
+    return 1;
+  }
+
   getGridOptions() {
     return { columns: 12, rows: "auto" as const, min_columns: 12 };
   }

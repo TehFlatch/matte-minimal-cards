@@ -27,7 +27,12 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
-import { isSchedulableDomain, ScheduleTimerController } from "../utils/schedule";
+import {
+  getScheduleHelperSchema,
+  isSchedulableDomain,
+  resolveHaTimerEntity,
+  ScheduleTimerController,
+} from "../utils/schedule";
 import { defineCustomElement, isEntityUnavailable } from "../utils/entities";
 import { SparklineController } from "../utils/history";
 import {
@@ -51,6 +56,7 @@ export interface MatteControlTileConfig {
   auto_color?: boolean;
   thresholds?: ThresholdStop[];
   show_schedule?: boolean;
+  timer_entity?: string;
   show_sparkline?: boolean;
   sparkline_layout?: SparklineLayout;
   sparkline_hours?: number;
@@ -432,12 +438,19 @@ export class MatteControlTile extends LitElement {
 
   updated() {
     this._schedule.syncSelects(this.shadowRoot);
+    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity);
     if (!this.hass || !this._config || !this._config.show_sparkline) return;
     void this._sparkline.maybeFetch(
       this.hass,
       this._config.entity,
       this._config.sparkline_hours || 12,
     );
+  }
+
+  public getCardSize(): number {
+    return this._config?.show_sparkline && this._config?.sparkline_layout === "bottom"
+      ? 2
+      : 1;
   }
 
   getGridOptions() {
@@ -489,6 +502,7 @@ export class MatteControlTile extends LitElement {
             },
             { name: "show_schedule", selector: { boolean: {} } },
           ),
+          getScheduleHelperSchema(),
         ]),
         expandableSection("Sparkline", "mdi:chart-line", [
           { name: "show_sparkline", selector: { boolean: {} } },
@@ -517,11 +531,14 @@ export class MatteControlTile extends LitElement {
       computeLabel: makeLabelComputer({
         sparkline_layout: "Sparkline Layout",
         show_schedule: "Show Schedule Button",
+        timer_entity: "Timer Entity (Optional)",
       }),
       computeHelper: makeHelperComputer({
         show_sparkline: "Displays a subtle history curve for numeric sensors.",
         sparkline_layout: "Right automatically falls back to Background on narrow tiles.",
         sparkline_hours: "History lookback window (1–72 hours).",
+        timer_entity:
+          "Optional native HA timer.* helper (enable restore: true and use a timer.finished automation for cross-device scheduling). Leave blank for browser fallback.",
       }),
     };
   }
@@ -729,6 +746,9 @@ export class MatteControlTile extends LitElement {
         ${this._config.show_schedule && isSchedulableDomain(domain)
           ? this._schedule.renderButton({
               disabled: isUnavailable,
+              hass: this.hass,
+              timerEntity: this._config.timer_entity,
+              feedback: this._feedback,
               onOpen: () =>
                 this._schedule.openDialog({
                   minutes: 30,
@@ -742,6 +762,7 @@ export class MatteControlTile extends LitElement {
             hass: this.hass,
             entity,
             feedback: this._feedback,
+            timerEntity: this._config.timer_entity,
             title: `Schedule ${name}`,
             actions: [
               { value: "turn_off", label: "Turn Off" },
@@ -749,6 +770,11 @@ export class MatteControlTile extends LitElement {
               { value: "toggle", label: "Toggle" },
             ],
             onSubmit: ({ minutes, action }) => {
+              const haTimerEntity = resolveHaTimerEntity(this.hass, this._config.timer_entity);
+              if (haTimerEntity) {
+                this._schedule.startHaTimer(this.hass, haTimerEntity, minutes, this._feedback);
+                return;
+              }
               const label =
                 action === "turn_on"
                   ? "Turn on"
@@ -756,9 +782,12 @@ export class MatteControlTile extends LitElement {
                     ? "Toggle"
                     : "Turn off";
               this._schedule.scheduleDelayed(minutes, label, this._feedback, () =>
-                this.hass.callService("homeassistant", action, {
-                  entity_id: this._config.entity,
-                }),
+                this.hass.callService(
+                  "homeassistant",
+                  action,
+                  {},
+                  { entity_id: this._config.entity },
+                ),
               );
             },
           })

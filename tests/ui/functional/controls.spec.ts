@@ -36,7 +36,12 @@ test.describe('Control cards UI interactions', () => {
     await page.locator('matte-light-card .power-btn').click();
     let calls = await getCalls(page);
     expect(calls).toContainEqual(
-      expect.objectContaining({ domain: 'light', service: 'toggle' }),
+      expect.objectContaining({
+        domain: 'light',
+        service: 'toggle',
+        data: {},
+        target: { entity_id: 'light.living' },
+      }),
     );
 
     await page.locator('matte-light-card .preset-pill', { hasText: 'Movie' }).click();
@@ -46,6 +51,7 @@ test.describe('Control cards UI interactions', () => {
         domain: 'light',
         service: 'turn_on',
         data: expect.objectContaining({ rgb_color: [96, 165, 250], brightness_pct: 25 }),
+        target: { entity_id: 'light.living' },
       }),
     );
 
@@ -58,6 +64,7 @@ test.describe('Control cards UI interactions', () => {
         domain: 'light',
         service: 'turn_on',
         data: expect.objectContaining({ brightness_pct: 80 }),
+        target: { entity_id: 'light.living' },
       }),
     );
   });
@@ -105,21 +112,24 @@ test.describe('Control cards UI interactions', () => {
       expect.objectContaining({
         domain: 'climate',
         service: 'set_swing_horizontal_mode',
-        data: { entity_id: 'climate.living', swing_horizontal_mode: 'horizontal' },
+        data: { swing_horizontal_mode: 'horizontal' },
+        target: { entity_id: 'climate.living' },
       }),
     );
     expect(calls).toContainEqual(
       expect.objectContaining({
         domain: 'climate',
         service: 'set_hvac_mode',
-        data: { entity_id: 'climate.living', hvac_mode: 'heat' },
+        data: { hvac_mode: 'heat' },
+        target: { entity_id: 'climate.living' },
       }),
     );
     expect(calls).toContainEqual(
       expect.objectContaining({
         domain: 'climate',
         service: 'set_fan_mode',
-        data: { entity_id: 'climate.living', fan_mode: 'high' },
+        data: { fan_mode: 'high' },
+        target: { entity_id: 'climate.living' },
       }),
     );
   });
@@ -161,13 +171,19 @@ test.describe('Control cards UI interactions', () => {
     await page.locator('matte-water-heater-card button', { hasText: /eco/i }).click();
     const calls = await getCalls(page);
     expect(calls).toContainEqual(
-      expect.objectContaining({ domain: 'switch', service: 'toggle' }),
+      expect.objectContaining({
+        domain: 'switch',
+        service: 'toggle',
+        data: {},
+        target: { entity_id: 'switch.boost' },
+      }),
     );
     expect(calls).toContainEqual(
       expect.objectContaining({
         domain: 'water_heater',
         service: 'set_operation_mode',
-        data: { entity_id: 'water_heater.boiler', operation_mode: 'eco' },
+        data: { operation_mode: 'eco' },
+        target: { entity_id: 'water_heater.boiler' },
       }),
     );
   });
@@ -211,23 +227,35 @@ test.describe('Control cards UI interactions', () => {
 
     const calls = await getCalls(page);
     expect(calls).toContainEqual(
-      expect.objectContaining({ domain: 'fan', service: 'toggle' }),
+      expect.objectContaining({
+        domain: 'fan',
+        service: 'toggle',
+        data: {},
+        target: { entity_id: 'fan.living' },
+      }),
     );
     expect(calls).toContainEqual(
       expect.objectContaining({
         domain: 'fan',
         service: 'set_percentage',
-        data: { entity_id: 'fan.living', percentage: 75 },
+        data: { percentage: 75 },
+        target: { entity_id: 'fan.living' },
       }),
     );
     expect(calls).toContainEqual(
-      expect.objectContaining({ domain: 'fan', service: 'oscillate' }),
+      expect.objectContaining({
+        domain: 'fan',
+        service: 'oscillate',
+        data: { oscillating: true },
+        target: { entity_id: 'fan.living' },
+      }),
     );
     expect(calls).toContainEqual(
       expect.objectContaining({
         domain: 'fan',
         service: 'set_preset_mode',
-        data: { entity_id: 'fan.living', preset_mode: 'breeze' },
+        data: { preset_mode: 'breeze' },
+        target: { entity_id: 'fan.living' },
       }),
     );
   });
@@ -271,14 +299,16 @@ test.describe('Control cards UI interactions', () => {
       expect.objectContaining({
         domain: 'cover',
         service: 'set_cover_position',
-        data: { entity_id: 'cover.blinds', position: 30 },
+        data: { position: 30 },
+        target: { entity_id: 'cover.blinds' },
       }),
     );
     expect(calls).toContainEqual(
       expect.objectContaining({
         domain: 'cover',
         service: 'set_cover_tilt_position',
-        data: { entity_id: 'cover.blinds', tilt_position: 80 },
+        data: { tilt_position: 80 },
+        target: { entity_id: 'cover.blinds' },
       }),
     );
   });
@@ -330,34 +360,39 @@ test.describe('Control cards UI interactions', () => {
       expect.objectContaining({
         domain: 'media_player',
         service: 'select_sound_mode',
-        data: { entity_id: 'media_player.living', sound_mode: 'Music' },
+        data: { sound_mode: 'Music' },
+        target: { entity_id: 'media_player.living' },
       }),
     );
     expect(calls).toContainEqual(
       expect.objectContaining({
         domain: 'media_player',
         service: 'shuffle_set',
-        data: { entity_id: 'media_player.living', shuffle: true },
+        data: { shuffle: true },
+        target: { entity_id: 'media_player.living' },
       }),
     );
     expect(calls).toContainEqual(
       expect.objectContaining({
         domain: 'media_player',
         service: 'repeat_set',
-        data: { entity_id: 'media_player.living', repeat: 'all' },
+        data: { repeat: 'all' },
+        target: { entity_id: 'media_player.living' },
       }),
     );
     expect(calls).toContainEqual(
       expect.objectContaining({
         domain: 'media_player',
         service: 'select_source',
-        data: { entity_id: 'media_player.living', source: 'AirPlay' },
+        data: { source: 'AirPlay' },
+        target: { entity_id: 'media_player.living' },
       }),
     );
     expect(calls).toContainEqual(
       expect.objectContaining({
         domain: 'media_player',
         service: 'volume_set',
+        target: { entity_id: 'media_player.living' },
       }),
     );
   });

@@ -402,6 +402,13 @@ export class MatteTrendCard extends LitElement {
     }
   }
 
+  getCardSize() {
+    const hasExtraRows = Boolean(
+      this._config?.show_extrema || this._config?.show_range_selector,
+    );
+    return hasExtraRows ? 3 : 2;
+  }
+
   getGridOptions() {
     const hasExtraRows = Boolean(
       this._config?.show_extrema || this._config?.show_range_selector,

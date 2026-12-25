@@ -43,6 +43,7 @@ export type SecondaryInfoMode =
 
 export interface HassEntityRegistryDisplayEntry {
   entity_id: string;
+  /** Ephemeral (changes on device re-add in HA). Use only for read-only runtime lookup — never store in config, editors, service calls, or triggers. */
   device_id?: string | null;
   name?: string | null;
   area_id?: string | null;

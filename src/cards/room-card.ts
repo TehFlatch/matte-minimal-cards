@@ -569,6 +569,8 @@ export class MatteRoomCard extends LitElement {
         if (excludeSet.has(reg.entity_id)) continue;
         if (reg.hidden || reg.disabled) continue;
         if (reg.entity_category === 'diagnostic' || reg.entity_category === 'config') continue;
+        // device_id is ephemeral (changes on device re-add in HA); read-only runtime lookup only,
+        // never stored in config, editors, service calls, or triggers.
         const resolvedArea =
           reg.area_id || (reg.device_id ? this.hass.devices?.[reg.device_id]?.area_id : null);
         if (resolvedArea !== areaId) continue;
@@ -730,6 +732,10 @@ export class MatteRoomCard extends LitElement {
     `;
   }
 
+  getCardSize() {
+    return this._config?.layout === 'horizontal' ? 2 : 3;
+  }
+
   getGridOptions() {
     if (this._config?.layout === 'horizontal') {
       return { columns: 12, rows: 'auto' as const, min_columns: 6 };
@@ -844,6 +850,8 @@ export class MatteRoomCard extends LitElement {
 
   private _getStatusDeviceName(entityId: string, entity: HassEntity): string {
     const regEntry = this.hass.entities?.[entityId];
+    // device_id is ephemeral (changes on device re-add in HA); read-only runtime lookup only,
+    // never stored in config, editors, service calls, or triggers.
     const device = regEntry?.device_id
       ? this.hass.devices?.[regEntry.device_id]
       : undefined;

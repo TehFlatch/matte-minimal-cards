@@ -3,12 +3,18 @@ import { matteTokens } from '../styles/tokens';
 import type { HomeAssistant } from '../types';
 import { defineCustomElement } from '../utils/entities';
 import { ServiceFeedbackController } from '../utils/feedback';
-import { getHaTimerRemaining } from '../utils/schedule';
-import { gridRow, makeHelperComputer, makeLabelComputer } from '../utils/editor';
+import {
+  formatTimerDuration,
+  getHaTimerRemaining,
+  hasExplicitHvacHelpers,
+  resolveHvacHelpers,
+  type ScheduleHelperConfig,
+} from '../utils/schedule';
+import { expandableSection, gridRow, makeHelperComputer, makeLabelComputer } from '../utils/editor';
 
-export interface MatteTimerCardConfig {
+export interface MatteTimerCardConfig extends ScheduleHelperConfig {
   type: string;
-  entity: string;
+  entity?: string;
   name?: string;
   icon?: string;
 }
@@ -36,6 +42,7 @@ export class MatteTimerCard extends LitElement {
     _temperature: { state: true },
     _fanMode: { state: true },
     _zone: { state: true },
+    _scheduleError: { state: true },
   };
 
   declare hass: HomeAssistant;
@@ -46,9 +53,11 @@ export class MatteTimerCard extends LitElement {
   declare private _temperature: number;
   declare private _fanMode: string;
   declare private _zone: string;
+  declare private _scheduleError: string | null;
 
   private _feedback = new ServiceFeedbackController(this);
   private _tickId: number | null = null;
+  private _openedInLegacyMode = false;
 
   constructor() {
     super();
@@ -58,6 +67,7 @@ export class MatteTimerCard extends LitElement {
     this._temperature = 21;
     this._fanMode = 'auto';
     this._zone = '';
+    this._scheduleError = null;
   }
 
   static styles = [
@@ -345,11 +355,46 @@ export class MatteTimerCard extends LitElement {
     }
   }
 
+  private _resolveHelpers() {
+    const fallbackZone = resolveZoneSlug(this._zone) || resolveZoneSlug(this._config?.entity || '');
+    return resolveHvacHelpers(this._config || {}, this.hass, fallbackZone);
+  }
+
+  private _getClimateEntity() {
+    const entityId = this._config?.entity?.trim();
+    if (!entityId || !this.hass?.states) return undefined;
+    return this.hass.states[entityId];
+  }
+
+  private _getHvacModes(resolved: ReturnType<MatteTimerCard['_resolveHelpers']>): string[] {
+    const climate = this._getClimateEntity();
+    if (Array.isArray(climate?.attributes?.hvac_modes) && climate.attributes.hvac_modes.length > 0) {
+      return climate.attributes.hvac_modes;
+    }
+    const modeHelper = resolved.modeHelper ? this.hass?.states?.[resolved.modeHelper] : undefined;
+    if (Array.isArray(modeHelper?.attributes?.options) && modeHelper.attributes.options.length > 0) {
+      return modeHelper.attributes.options;
+    }
+    return DEFAULT_HVAC_MODES;
+  }
+
+  private _getFanModes(resolved: ReturnType<MatteTimerCard['_resolveHelpers']>): string[] {
+    const climate = this._getClimateEntity();
+    if (Array.isArray(climate?.attributes?.fan_modes) && climate.attributes.fan_modes.length > 0) {
+      return climate.attributes.fan_modes;
+    }
+    const fanHelper = resolved.fanHelper ? this.hass?.states?.[resolved.fanHelper] : undefined;
+    if (Array.isArray(fanHelper?.attributes?.options) && fanHelper.attributes.options.length > 0) {
+      return fanHelper.attributes.options;
+    }
+    return DEFAULT_FAN_MODES;
+  }
+
   private _getTimerRemaining(): string | null {
     if (!this.hass || !this._config) return null;
-    const zone = resolveZoneSlug(this._zone) || resolveZoneSlug(this._config.entity);
-    if (!zone) return null;
-    return getHaTimerRemaining(this.hass.states[`timer.${zone}_ac_delay`]);
+    const resolved = this._resolveHelpers();
+    if (!resolved.timerEntity) return null;
+    return getHaTimerRemaining(this.hass.states[resolved.timerEntity]);
   }
 
   private _syncTicker() {
@@ -376,11 +421,18 @@ export class MatteTimerCard extends LitElement {
   }
 
   setConfig(config: MatteTimerCardConfig) {
-    if (!config.entity) {
-      throw new Error('Entity is required');
+    const hasEntity = typeof config.entity === 'string' && config.entity.trim().length > 0;
+    const hasTimer = typeof config.timer_entity === 'string' && config.timer_entity.trim().length > 0;
+    const hasScript = typeof config.script_entity === 'string' && config.script_entity.trim().length > 0;
+    if (!hasEntity && !hasTimer && !hasScript) {
+      throw new Error('Entity is required unless timer_entity or script_entity is set');
     }
     this._config = { ...config };
-    this._zone = resolveZoneSlug(config.entity);
+    this._zone = hasEntity ? resolveZoneSlug(config.entity!) : '';
+  }
+
+  public getCardSize(): number {
+    return 2;
   }
 
   getGridOptions() {
@@ -390,7 +442,7 @@ export class MatteTimerCard extends LitElement {
   static getStubConfig(): MatteTimerCardConfig {
     return {
       type: 'custom:matte-timer-card',
-      entity: 'living_room',
+      entity: 'climate.living_room',
       name: 'Timer Settings',
     };
   }
@@ -398,19 +450,36 @@ export class MatteTimerCard extends LitElement {
   static getConfigForm() {
     return {
       schema: [
-        { name: 'entity', required: true, selector: { text: {} } },
+        { name: 'entity', selector: { entity: { domain: 'climate' } } },
         gridRow(
           { name: 'name', selector: { text: {} } },
           { name: 'icon', selector: { icon: {} } },
         ),
+        expandableSection('Schedule Helpers', 'mdi:timer-cog-outline', [
+          { name: 'timer_entity', selector: { entity: { domain: 'timer' } } },
+          { name: 'mode_helper', selector: { entity: { domain: 'input_select' } } },
+          { name: 'temp_helper', selector: { entity: { domain: 'input_number' } } },
+          { name: 'fan_helper', selector: { entity: { domain: 'input_select' } } },
+          { name: 'script_entity', selector: { entity: { domain: 'script' } } },
+        ]),
       ],
       computeLabel: makeLabelComputer({
-        entity: 'Zone Slug / Entity',
+        entity: 'Climate Entity',
         name: 'Title',
         icon: 'Icon',
+        timer_entity: 'Timer Entity',
+        mode_helper: 'Queued Mode Helper',
+        temp_helper: 'Queued Temperature Helper',
+        fan_helper: 'Queued Fan Helper',
+        script_entity: 'Schedule Script Entity',
       }),
       computeHelper: makeHelperComputer({
-        entity: 'Zone slug (e.g., living_room) or climate entity matching your helper names.',
+        entity: 'Optional climate entity providing live modes and defaults (optional when Timer Entity or Script Entity is set).',
+        timer_entity: 'HA timer.* helper used for cross-device countdowns and cancellation (enable Restore in HA).',
+        mode_helper: 'Optional input_select helper storing the queued HVAC mode.',
+        temp_helper: 'Optional input_number helper storing the queued target temperature.',
+        fan_helper: 'Optional input_select helper storing the queued fan mode.',
+        script_entity: 'Optional script.* called with delay/mode/temp/fan variables; supersedes individual queued helpers. Leave all Schedule Helpers blank to fall back only if legacy <zone>_ac_* entities exist.',
       }),
     };
   }
@@ -423,73 +492,137 @@ export class MatteTimerCard extends LitElement {
 
   private _openDialog() {
     if (!this._config) return;
-    const zone = resolveZoneSlug(this._config.entity);
-    this._zone = zone;
+    this._scheduleError = null;
+    const initialZone = resolveZoneSlug(this._config.entity || '');
+    this._zone = initialZone;
+    this._openedInLegacyMode =
+      resolveHvacHelpers(this._config, this.hass, initialZone).mode === 'legacy';
     this._dialogOpen = true;
 
-    if (this.hass && zone) {
-      const tempEntity = this.hass.states[`input_number.${zone}_ac_queued_temp`];
-      const fanEntity = this.hass.states[`input_select.${zone}_ac_queued_fan`];
-      const modeEntity = this.hass.states[`input_select.${zone}_ac_queued_mode`];
+    const resolved = this._resolveHelpers();
+    const climate = this._getClimateEntity();
 
-      if (tempEntity?.state) {
-        const parsed = parseFloat(tempEntity.state);
-        if (!Number.isNaN(parsed)) {
-          this._temperature = parsed;
-        }
-      }
-      if (fanEntity?.state && fanEntity.state !== 'unavailable' && fanEntity.state !== 'unknown') {
-        this._fanMode = fanEntity.state;
-      }
-      if (modeEntity?.state && modeEntity.state !== 'unavailable' && modeEntity.state !== 'unknown') {
-        this._hvacMode = modeEntity.state;
-      }
+    const tempEntity = resolved.tempHelper ? this.hass?.states?.[resolved.tempHelper] : undefined;
+    const fanEntity = resolved.fanHelper ? this.hass?.states?.[resolved.fanHelper] : undefined;
+    const modeEntity = resolved.modeHelper ? this.hass?.states?.[resolved.modeHelper] : undefined;
+
+    const parsedTemp = tempEntity?.state ? parseFloat(tempEntity.state) : NaN;
+    if (!Number.isNaN(parsedTemp)) {
+      this._temperature = parsedTemp;
+    } else if (typeof climate?.attributes?.temperature === 'number') {
+      this._temperature = climate.attributes.temperature;
+    }
+
+    if (fanEntity?.state && fanEntity.state !== 'unavailable' && fanEntity.state !== 'unknown') {
+      this._fanMode = fanEntity.state;
+    } else if (typeof climate?.attributes?.fan_mode === 'string') {
+      this._fanMode = climate.attributes.fan_mode;
+    }
+
+    if (modeEntity?.state && modeEntity.state !== 'unavailable' && modeEntity.state !== 'unknown') {
+      this._hvacMode = modeEntity.state;
+    } else if (climate?.state && climate.state !== 'unavailable' && climate.state !== 'unknown') {
+      this._hvacMode = climate.state;
     }
   }
 
   private _closeDialog() {
+    this._scheduleError = null;
+    this._openedInLegacyMode = false;
     this._dialogOpen = false;
   }
 
   private _executeTimer() {
-    if (!this.hass || !this._config) return;
+    if (this._feedback.isInFlight || !this.hass || !this._config) return;
 
-    const zone = resolveZoneSlug(this._zone) || resolveZoneSlug(this._config.entity);
-    if (!zone) {
-      this._feedback.triggerError();
-      return;
-    }
-
+    const resolved = this._resolveHelpers();
     const minutes = Math.min(480, Math.max(1, Math.round(Number(this._minutes)) || 30));
+    const duration = formatTimerDuration(minutes);
     const hvacMode = this._hvacMode;
     const temperature = this._temperature;
     const fanMode = this._fanMode;
+    this._scheduleError = null;
+
+    if (resolved.mode === 'none') {
+      this._scheduleError = 'Configure a Timer Entity, helper entities, or Script Entity in the card editor.';
+      return;
+    }
+
+    if (resolved.mode === 'script' && resolved.scriptEntity) {
+      const scriptEntity = resolved.scriptEntity;
+      this._feedback.run(async () => {
+        await this.hass.callService(
+          'script',
+          'turn_on',
+          {
+            variables: {
+              entity_id: this._config.entity,
+              minutes,
+              duration,
+              hvac_mode: hvacMode,
+              temperature,
+              fan_mode: fanMode,
+            },
+          },
+          { entity_id: scriptEntity },
+        );
+        this._closeDialog();
+      });
+      return;
+    }
+
+    const steps: Array<{
+      domain: string;
+      service: string;
+      data: Record<string, any>;
+      target: Record<string, any>;
+    }> = [];
+
+    if (resolved.modeHelper) {
+      steps.push({
+        domain: 'input_select',
+        service: 'select_option',
+        data: { option: hvacMode },
+        target: { entity_id: resolved.modeHelper },
+      });
+    }
+
+    if (resolved.tempHelper && hvacMode !== 'off' && !Number.isNaN(temperature)) {
+      steps.push({
+        domain: 'input_number',
+        service: 'set_value',
+        data: { value: temperature },
+        target: { entity_id: resolved.tempHelper },
+      });
+    }
+
+    if (resolved.fanHelper && hvacMode !== 'off' && fanMode) {
+      steps.push({
+        domain: 'input_select',
+        service: 'select_option',
+        data: { option: fanMode },
+        target: { entity_id: resolved.fanHelper },
+      });
+    }
+
+    if (resolved.timerEntity) {
+      steps.push({
+        domain: 'timer',
+        service: 'start',
+        data: { duration },
+        target: { entity_id: resolved.timerEntity },
+      });
+    }
+
+    if (steps.length === 0) {
+      this._scheduleError = 'No configured schedule helpers apply to this action. Configure a Timer Entity, Mode Helper, or Script Entity.';
+      return;
+    }
 
     this._feedback.run(async () => {
-      await this.hass.callService('input_select', 'select_option', {
-        entity_id: `input_select.${zone}_ac_queued_mode`,
-        option: hvacMode,
-      });
-
-      if (hvacMode !== 'off' && !Number.isNaN(temperature)) {
-        await this.hass.callService('input_number', 'set_value', {
-          entity_id: `input_number.${zone}_ac_queued_temp`,
-          value: temperature,
-        });
+      for (const step of steps) {
+        await this.hass.callService(step.domain, step.service, step.data, step.target);
       }
-
-      if (hvacMode !== 'off' && fanMode) {
-        await this.hass.callService('input_select', 'select_option', {
-          entity_id: `input_select.${zone}_ac_queued_fan`,
-          option: fanMode,
-        });
-      }
-
-      await this.hass.callService('timer', 'start', {
-        entity_id: `timer.${zone}_ac_delay`,
-        duration: Math.round(minutes * 60),
-      });
-
       this._closeDialog();
     });
   }
@@ -497,14 +630,15 @@ export class MatteTimerCard extends LitElement {
   private _cancelTimer(e?: Event) {
     e?.stopPropagation();
     if (!this.hass || !this._config) return;
-    const zone = resolveZoneSlug(this._zone) || resolveZoneSlug(this._config.entity);
-    if (!zone) return;
+    const resolved = this._resolveHelpers();
+    if (!resolved.timerEntity) return;
     this._feedback.callService(
       this.hass,
       'timer',
       'cancel',
-      { entity_id: `timer.${zone}_ac_delay` },
+      {},
       'warning',
+      { entity_id: resolved.timerEntity },
     );
   }
 
@@ -562,11 +696,17 @@ export class MatteTimerCard extends LitElement {
   }
 
   private _renderDialog() {
+    const resolved = this._resolveHelpers();
+    const climate = this._getClimateEntity();
     const unit = this.hass?.config?.unit_system?.temperature || '°C';
     const isFahrenheit = unit === '°F';
-    const minTemp = isFahrenheit ? 60 : 16;
-    const maxTemp = isFahrenheit ? 86 : 30;
+    const minTemp = climate?.attributes?.min_temp ?? (isFahrenheit ? 60 : 16);
+    const maxTemp = climate?.attributes?.max_temp ?? (isFahrenheit ? 86 : 30);
+    const step = climate?.attributes?.target_temp_step ?? 0.5;
+    const hvacModes = this._getHvacModes(resolved);
+    const fanModes = this._getFanModes(resolved);
     const remaining = this._getTimerRemaining();
+    const unconfigured = resolved.mode === 'none';
 
     return html`
       <div class="dialog-container" @click=${this._closeDialog}>
@@ -604,19 +744,31 @@ export class MatteTimerCard extends LitElement {
               `
             : nothing}
 
-          <div class="form-group">
-            <label class="form-label">Zone</label>
-            <input
-              type="text"
-              class="form-input"
-              .value=${this._zone}
-              @input=${(e: Event) => {
-                this._zone = (e.target as HTMLInputElement).value;
-              }}
-              placeholder="e.g., living_room"
-            />
-            <div class="form-hint">Enter zone slug matching your helper names</div>
-          </div>
+          ${unconfigured
+            ? html`
+                <div class="error" role="status">
+                  Configure a Timer Entity, helper entities, or Script Entity in the card editor.
+                </div>
+              `
+            : nothing}
+
+          ${this._openedInLegacyMode && !hasExplicitHvacHelpers(this._config || {})
+            ? html`
+                <div class="form-group">
+                  <label class="form-label">Zone</label>
+                  <input
+                    type="text"
+                    class="form-input"
+                    .value=${this._zone}
+                    @input=${(e: Event) => {
+                      this._zone = (e.target as HTMLInputElement).value;
+                    }}
+                    placeholder="e.g., living_room"
+                  />
+                  <div class="form-hint">Enter zone slug matching your helper names</div>
+                </div>
+              `
+            : nothing}
 
           <div class="form-group">
             <label class="form-label">Delay (minutes)</label>
@@ -643,7 +795,7 @@ export class MatteTimerCard extends LitElement {
                 this._hvacMode = (e.target as HTMLSelectElement).value;
               }}
             >
-              ${DEFAULT_HVAC_MODES.map(
+              ${hvacModes.map(
                 (mode) => html`
                   <option value=${mode} .selected=${this._hvacMode === mode}>
                     ${this._formatOptionLabel(mode)}
@@ -666,7 +818,7 @@ export class MatteTimerCard extends LitElement {
               }}
               min=${minTemp}
               max=${maxTemp}
-              step="0.5"
+              step=${step}
             />
             <div class="form-hint">Target temperature (ignored when mode is off)</div>
           </div>
@@ -680,7 +832,7 @@ export class MatteTimerCard extends LitElement {
                 this._fanMode = (e.target as HTMLSelectElement).value;
               }}
             >
-              ${DEFAULT_FAN_MODES.map(
+              ${fanModes.map(
                 (mode) => html`
                   <option value=${mode} .selected=${this._fanMode === mode}>
                     ${this._formatOptionLabel(mode)}
@@ -695,7 +847,7 @@ export class MatteTimerCard extends LitElement {
             <button
               type="button"
               class="btn btn-primary ${this._feedback.pending ? 'loading' : ''}"
-              ?disabled=${this._feedback.pending}
+              ?disabled=${this._feedback.isInFlight || unconfigured}
               @click=${this._executeTimer}
             >
               Schedule Action
@@ -705,7 +857,11 @@ export class MatteTimerCard extends LitElement {
             </button>
           </div>
 
-          ${this._feedback.error ? html`<div class="error" role="alert">Failed to schedule action</div>` : nothing}
+          ${this._scheduleError
+            ? html`<div class="error" role="alert">${this._scheduleError}</div>`
+            : this._feedback.error
+              ? html`<div class="error" role="alert">Failed to schedule action</div>`
+              : nothing}
         </div>
       </div>
     `;

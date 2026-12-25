@@ -139,7 +139,7 @@ describe('shared feedback & editor helpers', () => {
     expect(host.requestUpdate).toHaveBeenCalledTimes(2);
   });
 
-  it('ServiceFeedbackController.callService & OptimisticToggleController.callService fire haptic and call hass', () => {
+  it('ServiceFeedbackController.callService & OptimisticToggleController.callService fire haptic and forward target', () => {
     const host = makeHost();
     const feedback = new ServiceFeedbackController(host);
     const optimistic = new OptimisticToggleController(host);
@@ -155,14 +155,32 @@ describe('shared feedback & editor helpers', () => {
     });
     expect(host.dispatchEvent).toHaveBeenCalledTimes(1);
 
+    feedback.callService(hass, 'timer', 'cancel', undefined, 'warning', { entity_id: 'timer.desk' });
+    expect(hass.serviceCalls[1]).toEqual({
+      domain: 'timer',
+      service: 'cancel',
+      data: {},
+      target: { entity_id: 'timer.desk' },
+    });
+
     optimistic.callService(true, entity, feedback, hass, 'light', 'toggle', { entity_id: 'light.test' }, 'light');
     expect(optimistic.value).toBe(true);
-    expect(hass.serviceCalls[1]).toEqual({
+    expect(hass.serviceCalls[2]).toEqual({
       domain: 'light',
       service: 'toggle',
       data: { entity_id: 'light.test' },
       target: undefined,
     });
+
+    optimistic.callService(false, { ...entity, state: 'on' }, feedback, hass, 'light', 'toggle', undefined, 'light', { entity_id: 'light.test' });
+    expect(optimistic.value).toBe(false);
+    expect(hass.serviceCalls[3]).toEqual({
+      domain: 'light',
+      service: 'toggle',
+      data: {},
+      target: { entity_id: 'light.test' },
+    });
+
     optimistic.clear();
     feedback.clear();
   });

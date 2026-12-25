@@ -126,8 +126,8 @@ describe('matte-media-player-card', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'media_player',
       service: 'shuffle_set',
-      data: { entity_id: 'media_player.music', shuffle: true },
-      target: undefined,
+      data: { shuffle: true },
+      target: { entity_id: 'media_player.music' },
     });
 
     const repeatBtn = el.shadowRoot!.querySelector(
@@ -138,8 +138,8 @@ describe('matte-media-player-card', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'media_player',
       service: 'repeat_set',
-      data: { entity_id: 'media_player.music', repeat: 'one' },
-      target: undefined,
+      data: { repeat: 'one' },
+      target: { entity_id: 'media_player.music' },
     });
 
     const musicBtn = Array.from(
@@ -150,8 +150,8 @@ describe('matte-media-player-card', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'media_player',
       service: 'select_sound_mode',
-      data: { entity_id: 'media_player.music', sound_mode: 'Music' },
-      target: undefined,
+      data: { sound_mode: 'Music' },
+      target: { entity_id: 'media_player.music' },
     });
 
     const hiddenEl = await mountCard(
@@ -166,5 +166,18 @@ describe('matte-media-player-card', () => {
     );
     expect(hiddenEl.shadowRoot!.querySelector('button[aria-label="Enable shuffle"]')).toBeNull();
     expect(hiddenEl.shadowRoot!.querySelector('[aria-label="Sound mode"]')).toBeNull();
+  });
+
+  it('exposes timer_entity in getConfigForm() and returns getCardSize() = 3', () => {
+    const form = (customElements.get('matte-media-player-card') as any).getConfigForm();
+    const flatten = (items: any[]): any[] =>
+      items.flatMap((it) => (Array.isArray(it?.schema) ? flatten(it.schema) : [it]));
+    expect(flatten(form.schema).find((f) => f.name === 'timer_entity')).toEqual({
+      name: 'timer_entity',
+      selector: { entity: { domain: 'timer' } },
+    });
+    const el = document.createElement('matte-media-player-card') as any;
+    el.setConfig({ type: 'custom:matte-media-player-card', entity: 'media_player.music' });
+    expect(el.getCardSize()).toBe(3);
   });
 });

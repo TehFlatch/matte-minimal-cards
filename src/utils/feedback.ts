@@ -50,6 +50,10 @@ export class ServiceFeedbackController {
     }
   }
 
+  get isInFlight(): boolean {
+    return this._pendingCount > 0;
+  }
+
   get stateClass(): string {
     return `${this.pending ? 'is-pending' : ''} ${this.error ? 'is-error' : ''}`.trim();
   }
@@ -116,9 +120,14 @@ export class ServiceFeedbackController {
     service: string,
     data?: Record<string, any>,
     haptic?: HapticType,
+    target?: Record<string, any>,
   ) {
     if (haptic) fireHaptic(this._host, haptic);
-    this.run(() => hass.callService(domain, service, data));
+    this.run(() =>
+      target !== undefined
+        ? hass.callService(domain, service, data ?? {}, target)
+        : hass.callService(domain, service, data),
+    );
   }
 
   triggerError() {
@@ -267,10 +276,13 @@ export class OptimisticToggleController {
     service: string,
     data?: Record<string, any>,
     haptic?: HapticType,
+    target?: Record<string, any>,
   ) {
     if (haptic) fireHaptic(this._host, haptic);
     this.run(nextValue, entityRef, feedback, () =>
-      hass.callService(domain, service, data),
+      target !== undefined
+        ? hass.callService(domain, service, data ?? {}, target)
+        : hass.callService(domain, service, data),
     );
   }
 }

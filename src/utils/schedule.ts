@@ -26,7 +26,26 @@ export interface ScheduleDialogOptions {
   tempMax?: number;
   tempStep?: number;
   showTempForActions?: string[];
+  timerEntity?: string;
   onSubmit: (state: ScheduleTimerState) => Promise<void> | void;
+}
+
+export interface ScheduleHelperConfig {
+  timer_entity?: string;
+  mode_helper?: string;
+  temp_helper?: string;
+  fan_helper?: string;
+  script_entity?: string;
+}
+
+export interface ResolvedHvacHelpers {
+  mode: 'explicit' | 'script' | 'legacy' | 'none';
+  timerEntity?: string;
+  modeHelper?: string;
+  tempHelper?: string;
+  fanHelper?: string;
+  scriptEntity?: string;
+  legacyZone?: string;
 }
 
 export interface ScheduleTimerState {
@@ -43,6 +62,129 @@ export interface ActiveTimerInfo {
 }
 
 const PRESET_MINUTES = [15, 30, 60, 120];
+
+function trimOptional(value?: string): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function hasStateEntity(
+  hass: HomeAssistant | undefined,
+  entityId: string | undefined,
+): entityId is string {
+  return Boolean(
+    entityId &&
+      hass?.states &&
+      Object.prototype.hasOwnProperty.call(hass.states, entityId) &&
+      hass.states[entityId],
+  );
+}
+
+/**
+ * Trims an optional `timer_entity` string and returns it only if it exists as an own property in `hass.states`.
+ */
+export function resolveHaTimerEntity(
+  hass: HomeAssistant | undefined,
+  timerEntity?: string,
+): string | null {
+  const cleanEntity = trimOptional(timerEntity);
+  return hasStateEntity(hass, cleanEntity) ? cleanEntity : null;
+}
+
+/**
+ * Formats a duration in minutes as an HA-standard `HH:MM:SS` time period string (clamped to >= 1s).
+ */
+export function formatTimerDuration(minutes: number): string {
+  const safeMinutes = Number.isFinite(minutes) ? minutes : 0;
+  const totalSec = Math.max(1, Math.round(safeMinutes * 60));
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  return [hrs, mins, secs].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
+/**
+ * Returns true if any explicit HVAC schedule helper field is configured.
+ */
+export function hasExplicitHvacHelpers(cfg: ScheduleHelperConfig): boolean {
+  return Boolean(
+    trimOptional(cfg.timer_entity) ||
+      trimOptional(cfg.mode_helper) ||
+      trimOptional(cfg.temp_helper) ||
+      trimOptional(cfg.fan_helper) ||
+      trimOptional(cfg.script_entity),
+  );
+}
+
+/**
+ * Resolves HVAC schedule helpers with explicit config taking precedence and never guessing unset siblings.
+ * Falls back to legacy `<zone>_ac_*` slugs only when no explicit field is set and matching entities exist in `hass.states`.
+ */
+export function resolveHvacHelpers(
+  cfg: ScheduleHelperConfig,
+  hass: HomeAssistant | undefined,
+  fallbackZone: string,
+): ResolvedHvacHelpers {
+  const scriptEntity = trimOptional(cfg.script_entity);
+  const timerEntity = trimOptional(cfg.timer_entity);
+  if (scriptEntity) {
+    const resolved: ResolvedHvacHelpers = { mode: 'script', scriptEntity };
+    if (timerEntity) resolved.timerEntity = timerEntity;
+    return resolved;
+  }
+
+  const modeHelper = trimOptional(cfg.mode_helper);
+  const tempHelper = trimOptional(cfg.temp_helper);
+  const fanHelper = trimOptional(cfg.fan_helper);
+  if (timerEntity || modeHelper || tempHelper || fanHelper) {
+    const resolved: ResolvedHvacHelpers = { mode: 'explicit' };
+    if (timerEntity) resolved.timerEntity = timerEntity;
+    if (modeHelper) resolved.modeHelper = modeHelper;
+    if (tempHelper) resolved.tempHelper = tempHelper;
+    if (fanHelper) resolved.fanHelper = fanHelper;
+    return resolved;
+  }
+
+  const zone = trimOptional(fallbackZone);
+  if (zone && hass?.states) {
+    const legacyTimer = `timer.${zone}_ac_delay`;
+    const legacyMode = `input_select.${zone}_ac_queued_mode`;
+    const legacyTemp = `input_number.${zone}_ac_queued_temp`;
+    const legacyFan = `input_select.${zone}_ac_queued_fan`;
+    const resolved: ResolvedHvacHelpers = { mode: 'legacy', legacyZone: zone };
+    let found = false;
+    if (hasStateEntity(hass, legacyTimer)) {
+      resolved.timerEntity = legacyTimer;
+      found = true;
+    }
+    if (hasStateEntity(hass, legacyMode)) {
+      resolved.modeHelper = legacyMode;
+      found = true;
+    }
+    if (hasStateEntity(hass, legacyTemp)) {
+      resolved.tempHelper = legacyTemp;
+      found = true;
+    }
+    if (hasStateEntity(hass, legacyFan)) {
+      resolved.fanHelper = legacyFan;
+      found = true;
+    }
+    if (found) return resolved;
+  }
+
+  return { mode: 'none' };
+}
+
+/**
+ * Returns the shared `ha-form` schema field for configuring an optional HA `timer.*` entity.
+ */
+export function getScheduleHelperSchema() {
+  return {
+    name: 'timer_entity',
+    selector: { entity: { domain: 'timer' } },
+  };
+}
 
 function formatOptionLabel(value: string): string {
   return value
@@ -93,9 +235,13 @@ export class ScheduleTimerController {
 
   private _timeoutId: number | null = null;
   private _tickId: number | null = null;
+  private _haTimerActive = false;
+  private _inDialogSubmit = false;
+  private _dialogSubmitPromise: Promise<any> | void = undefined;
 
   constructor(private _host: LitElement) {}
 
+  /** Clears local browser timeout/interval state only — never cancels HA `timer.*` entities. */
   clear(): void {
     if (this._timeoutId !== null) {
       window.clearTimeout(this._timeoutId);
@@ -105,6 +251,7 @@ export class ScheduleTimerController {
       window.clearInterval(this._tickId);
       this._tickId = null;
     }
+    this._haTimerActive = false;
     this.active = null;
   }
 
@@ -135,6 +282,84 @@ export class ScheduleTimerController {
     }
   }
 
+  /** Keeps a 1s UI tick interval running while an HA timer or local browser timer is active and the host is connected. */
+  syncHaTimer(hass?: HomeAssistant, timerEntity?: string): void {
+    const cleanEntity = trimOptional(timerEntity);
+    const haActive = Boolean(
+      hasStateEntity(hass, cleanEntity) &&
+        getHaTimerRemaining(hass!.states[cleanEntity]),
+    );
+    this._haTimerActive = haActive;
+    const needsTick = (haActive || Boolean(this.active)) && this._host.isConnected;
+    if (needsTick) {
+      if (this._tickId === null) {
+        this._tickId = window.setInterval(() => {
+          if (
+            !this._haTimerActive &&
+            (!this.active || Date.now() >= this.active.expiresAt)
+          ) {
+            if (this._tickId !== null) {
+              window.clearInterval(this._tickId);
+              this._tickId = null;
+            }
+          }
+          this._host.requestUpdate();
+        }, 1000);
+      }
+    } else if (this._tickId !== null) {
+      window.clearInterval(this._tickId);
+      this._tickId = null;
+    }
+  }
+
+  /** Returns remaining countdown from the HA timer entity when it exists in `hass.states`, else from the local browser timer. */
+  getRemaining(hass?: HomeAssistant, timerEntity?: string): string | null {
+    const cleanEntity = trimOptional(timerEntity);
+    if (hasStateEntity(hass, cleanEntity)) {
+      return getHaTimerRemaining(hass!.states[cleanEntity]);
+    }
+    if (!this.active) return null;
+    return formatRemaining(this.active.expiresAt - Date.now());
+  }
+
+  /** Starts a native HA `timer.*` entity via `timer.start` with `HH:MM:SS` duration and `target: { entity_id }`. */
+  startHaTimer(
+    hass: HomeAssistant,
+    timerEntity: string,
+    minutes: number,
+    feedback: ServiceFeedbackController,
+  ): void {
+    this.clear();
+    const clamped = Math.min(480, Math.max(1, Math.round(Number(minutes)) || 30));
+    const duration = formatTimerDuration(clamped);
+    const exec = () => {
+      const res = hass.callService(
+        'timer',
+        'start',
+        { duration },
+        { entity_id: timerEntity },
+      );
+      if (res && typeof (res as Promise<any>).then === 'function') {
+        return (res as Promise<any>).then(
+          () => {
+            this.closeDialog();
+          },
+          (err) => {
+            this._host.requestUpdate();
+            throw err;
+          },
+        );
+      }
+      this.closeDialog();
+      return res;
+    };
+    if (this._inDialogSubmit) {
+      this._dialogSubmitPromise = exec();
+      return;
+    }
+    feedback.run(exec);
+  }
+
   scheduleDelayed(
     minutes: number,
     label: string,
@@ -154,7 +379,10 @@ export class ScheduleTimerController {
       this._host.requestUpdate();
     }, delayMs);
     this._tickId = window.setInterval(() => {
-      if (!this.active || Date.now() >= this.active.expiresAt) {
+      if (
+        !this._haTimerActive &&
+        (!this.active || Date.now() >= this.active.expiresAt)
+      ) {
         if (this._tickId !== null) {
           window.clearInterval(this._tickId);
           this._tickId = null;
@@ -165,7 +393,34 @@ export class ScheduleTimerController {
     this.closeDialog();
   }
 
-  cancelActive = (): void => {
+  cancelActive = (
+    hass?: HomeAssistant,
+    timerEntity?: string,
+    feedback?: ServiceFeedbackController,
+  ): void => {
+    const cleanEntity = trimOptional(timerEntity);
+    if (hasStateEntity(hass, cleanEntity)) {
+      if (feedback) {
+        feedback.callService(hass!, 'timer', 'cancel', {}, 'warning', {
+          entity_id: cleanEntity,
+        });
+      } else {
+        try {
+          const res = hass!.callService(
+            'timer',
+            'cancel',
+            {},
+            { entity_id: cleanEntity },
+          );
+          if (res && typeof res.catch === 'function') {
+            res.catch(() => this._host.requestUpdate());
+          }
+        } catch {
+          this._host.requestUpdate();
+        }
+      }
+      return;
+    }
     this.clear();
     this._host.requestUpdate();
   };
@@ -173,11 +428,12 @@ export class ScheduleTimerController {
   renderButton(options: {
     disabled?: boolean;
     title?: string;
+    hass?: HomeAssistant;
+    timerEntity?: string;
+    feedback?: ServiceFeedbackController;
     onOpen: () => void;
   }) {
-    const remaining = this.active
-      ? formatRemaining(this.active.expiresAt - Date.now())
-      : null;
+    const remaining = this.getRemaining(options.hass, options.timerEntity);
     const label = remaining
       ? `Timer active (${remaining} remaining)`
       : options.title || 'Schedule action';
@@ -220,7 +476,9 @@ export class ScheduleTimerController {
           @keydown=${(e: Event) => e.stopPropagation()}
           @click=${(e: Event) => {
             e.stopPropagation();
-            if (!options.disabled) this.cancelActive();
+            if (!options.disabled) {
+              this.cancelActive(options.hass, options.timerEntity, options.feedback);
+            }
           }}
         >
           <ha-icon .icon=${'mdi:close'}></ha-icon>
@@ -232,22 +490,25 @@ export class ScheduleTimerController {
   renderDialog(options: ScheduleDialogOptions) {
     if (!this.open) return nothing;
 
-    const actions = options.actions || [];
+    const cleanTimerEntity = trimOptional(options.timerEntity);
+    const usesHaTimer = hasStateEntity(options.hass, cleanTimerEntity);
+    const actions = usesHaTimer ? [] : options.actions || [];
     const modes = options.modes || [];
     const showLevel =
+      !usesHaTimer &&
       Boolean(options.levelLabel) &&
       (!options.showLevelForActions || options.showLevelForActions.includes(this.action));
     const showMode =
+      !usesHaTimer &&
       Boolean(options.modeLabel) &&
       modes.length > 0 &&
       (!options.showModeForActions || options.showModeForActions.includes(this.action));
     const showTemp =
+      !usesHaTimer &&
       Boolean(options.tempLabel) &&
       (!options.showTempForActions || options.showTempForActions.includes(this.action));
 
-    const remaining = this.active
-      ? formatRemaining(this.active.expiresAt - Date.now())
-      : null;
+    const remaining = this.getRemaining(options.hass, cleanTimerEntity);
 
     const title = options.title || 'Schedule Action';
 
@@ -283,14 +544,19 @@ export class ScheduleTimerController {
             </button>
           </div>
 
-          ${remaining && this.active
+          ${remaining && (usesHaTimer || this.active)
             ? html`
                 <div class="schedule-active-banner" role="status">
-                  <span>Active: ${this.active.label} in ${remaining}</span>
+                  <span>
+                    Active:
+                    ${usesHaTimer ? cleanTimerEntity : this.active!.label}
+                    in ${remaining}
+                  </span>
                   <button
                     type="button"
                     class="schedule-cancel-link"
-                    @click=${this.cancelActive}
+                    @click=${() =>
+                      this.cancelActive(options.hass, cleanTimerEntity, options.feedback)}
                   >
                     Cancel Timer
                   </button>
@@ -427,24 +693,39 @@ export class ScheduleTimerController {
               `
             : nothing}
 
+          <div class="schedule-form-hint" data-timer-mode=${usesHaTimer ? 'ha' : 'browser'}>
+            ${usesHaTimer
+              ? `Starts ${cleanTimerEntity} for cross-device countdowns. Configure an HA automation on timer.finished to execute the action.`
+              : 'Countdown runs in this browser tab only. Configure a Timer Entity for persistent cross-device countdowns.'}
+          </div>
+
           <div class="action-buttons">
             <button
               type="button"
               class="schedule-btn-primary"
-              ?disabled=${options.feedback.pending}
+              ?disabled=${options.feedback.isInFlight}
               @click=${() => {
-                options.feedback.run(() =>
-                  options.onSubmit({
+                if (options.feedback.isInFlight) return;
+                this._inDialogSubmit = true;
+                this._dialogSubmitPromise = undefined;
+                try {
+                  const res = options.onSubmit({
                     minutes: Math.min(480, Math.max(1, Math.round(Number(this.minutes)) || 30)),
                     action: this.action,
                     mode: this.mode,
                     level: this.level,
                     temperature: this.temperature,
-                  }),
-                );
+                  });
+                  options.feedback.track(this._dialogSubmitPromise ?? res);
+                } catch {
+                  options.feedback.triggerError();
+                } finally {
+                  this._inDialogSubmit = false;
+                  this._dialogSubmitPromise = undefined;
+                }
               }}
             >
-              Schedule Action
+              ${usesHaTimer ? 'Start Timer' : 'Schedule Action'}
             </button>
             <button
               type="button"

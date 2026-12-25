@@ -272,6 +272,10 @@ export class MatteApplianceCard extends LitElement {
     this._ticker.sync(this._config.secondary_info);
   }
 
+  getCardSize() {
+    return 3;
+  }
+
   getGridOptions() {
     return { columns: 12, rows: "auto" as const, min_columns: 12 };
   }
@@ -520,9 +524,7 @@ export class MatteApplianceCard extends LitElement {
                     fireHaptic(this, "light");
                     if (!pillUnavailable && isSwitch) {
                       this._feedback.run(() =>
-                        this.hass.callService("switch", "toggle", {
-                          entity_id: id,
-                        }),
+                        this.hass.callService("switch", "toggle", {}, { entity_id: id }),
                       );
                     } else {
                       fireMoreInfo(this, id);

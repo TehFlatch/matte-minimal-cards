@@ -28,7 +28,11 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
-import { ScheduleTimerController } from '../utils/schedule';
+import {
+  getScheduleHelperSchema,
+  resolveHaTimerEntity,
+  ScheduleTimerController,
+} from '../utils/schedule';
 import { defineCustomElement } from '../utils/entities';
 import {
   ACCENT_OPTIONS,
@@ -60,6 +64,7 @@ export interface MatteLightCardConfig {
   icon?: string;
   show_power?: boolean;
   show_schedule?: boolean;
+  timer_entity?: string;
   dimmable?: boolean;
   color_support?: boolean;
   color_temp?: boolean;
@@ -713,6 +718,10 @@ export class MatteLightCard extends LitElement {
     this._schedule.syncSelects(this.shadowRoot);
   }
 
+  updated() {
+    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity);
+  }
+
   setConfig(config: MatteLightCardConfig) {
     if (!config.entity) throw new Error('Light entity is required');
     this._config = {
@@ -721,6 +730,19 @@ export class MatteLightCard extends LitElement {
       accent: config.accent || 'amber',
     };
     this._ticker.sync(this._config.secondary_info);
+  }
+
+  public getCardSize(): number {
+    const hasPresets =
+      (Boolean(this._config?.scene_entity) && normalizePinnedScenes(this._config?.pinned_scenes).length > 0) ||
+      (Array.isArray(this._config?.presets) && this._config.presets.length > 0);
+    const compact =
+      this._config?.dimmable === false &&
+      this._config?.color_support === false &&
+      this._config?.color_temp === false &&
+      !hasPresets &&
+      !this._config?.show_effects;
+    return compact ? 1 : 3;
   }
 
   getGridOptions() {
@@ -762,8 +784,9 @@ export class MatteLightCard extends LitElement {
       this.hass,
       'light',
       'toggle',
-      { entity_id: this._config.entity },
+      {},
       'light',
+      { entity_id: this._config.entity },
     );
   }
 
@@ -779,10 +802,12 @@ export class MatteLightCard extends LitElement {
     }, 1500);
 
     fireHaptic(this, 'selection');
-    const res = this.hass.callService('select', 'select_option', {
-      entity_id: sceneEntityId,
-      option,
-    });
+    const res = this.hass.callService(
+      'select',
+      'select_option',
+      { option },
+      { entity_id: sceneEntityId },
+    );
     if (res && typeof (res as Promise<any>).catch === 'function') {
       (res as Promise<any>).catch(() => {
         this._draftScene = null;
@@ -796,15 +821,13 @@ export class MatteLightCard extends LitElement {
     if (preset.entity) {
       const domain = preset.entity.includes('.') ? preset.entity.split('.')[0] : 'scene';
       this._feedback.run(() =>
-        this.hass.callService(domain, 'turn_on', {
-          entity_id: preset.entity,
-        }),
+        this.hass.callService(domain, 'turn_on', {}, { entity_id: preset.entity }),
       );
       return;
     }
 
     const entity = this.hass?.states[this._config.entity];
-    const data: Record<string, any> = { entity_id: this._config.entity };
+    const data: Record<string, any> = {};
     let setRgb = false;
     let setKelvin = false;
     let setPct = false;
@@ -851,7 +874,9 @@ export class MatteLightCard extends LitElement {
     }
 
     this._optimistic.run(true, entity, this._feedback, () => {
-      const res = this.hass.callService('light', 'turn_on', data);
+      const res = this.hass.callService('light', 'turn_on', data, {
+        entity_id: this._config.entity,
+      });
       if (res && typeof (res as Promise<any>).catch === 'function') {
         (res as Promise<any>).catch(() => {
           if (setRgb) this._draftRgb = null;
@@ -885,13 +910,13 @@ export class MatteLightCard extends LitElement {
     fireHaptic(this, 'light');
     const res =
       pct === 0
-        ? this.hass.callService('light', 'turn_off', {
-            entity_id: this._config.entity,
-          })
-        : this.hass.callService('light', 'turn_on', {
-            entity_id: this._config.entity,
-            brightness_pct: pct,
-          });
+        ? this.hass.callService('light', 'turn_off', {}, { entity_id: this._config.entity })
+        : this.hass.callService(
+            'light',
+            'turn_on',
+            { brightness_pct: pct },
+            { entity_id: this._config.entity },
+          );
     if (res && typeof (res as Promise<any>).catch === 'function') {
       (res as Promise<any>).catch(() => {
         this._draftPct = null;
@@ -914,10 +939,12 @@ export class MatteLightCard extends LitElement {
     }, 1500);
 
     fireHaptic(this, haptic);
-    const res = this.hass.callService('light', 'turn_on', {
-      entity_id: this._config.entity,
-      color_temp_kelvin: kelvin,
-    });
+    const res = this.hass.callService(
+      'light',
+      'turn_on',
+      { color_temp_kelvin: kelvin },
+      { entity_id: this._config.entity },
+    );
     if (res && typeof (res as Promise<any>).catch === 'function') {
       (res as Promise<any>).catch(() => {
         this._draftKelvin = null;
@@ -931,8 +958,9 @@ export class MatteLightCard extends LitElement {
       this.hass,
       'light',
       'turn_on',
-      { entity_id: this._config.entity, effect },
+      { effect },
       'selection',
+      { entity_id: this._config.entity },
     );
   }
 
@@ -960,8 +988,9 @@ export class MatteLightCard extends LitElement {
       this.hass,
       'light',
       'turn_on',
-      { entity_id: this._config.entity, rgb_color: rgb },
+      { rgb_color: rgb },
       'selection',
+      { entity_id: this._config.entity },
     );
   }
 
@@ -1209,6 +1238,9 @@ export class MatteLightCard extends LitElement {
                   ${this._config.show_schedule
                     ? this._schedule.renderButton({
                         disabled: isUnavailable,
+                        hass: this.hass,
+                        timerEntity: this._config.timer_entity,
+                        feedback: this._feedback,
                         onOpen: () =>
                           this._schedule.openDialog({
                             minutes: 30,
@@ -1552,6 +1584,7 @@ export class MatteLightCard extends LitElement {
             hass: this.hass,
             entity,
             feedback: this._feedback,
+            timerEntity: this._config.timer_entity,
             title: `Schedule ${name}`,
             actions: [
               { value: 'turn_off', label: 'Turn Off' },
@@ -1563,17 +1596,29 @@ export class MatteLightCard extends LitElement {
             levelStep: 1,
             showLevelForActions: ['turn_on'],
             onSubmit: ({ minutes, action, level }) => {
+              const haTimerEntity = resolveHaTimerEntity(this.hass, this._config.timer_entity);
+              if (haTimerEntity) {
+                this._schedule.startHaTimer(this.hass, haTimerEntity, minutes, this._feedback);
+                return;
+              }
               const label = action === 'turn_on' ? (dimmable ? `On ${Math.round(level)}%` : 'Turn on') : 'Turn off';
               this._schedule.scheduleDelayed(minutes, label, this._feedback, () => {
                 const domain = this._config.entity.split('.')[0] === 'scene' ? 'scene' : 'light';
                 if (action === 'turn_off') {
-                  return this.hass.callService(domain, 'turn_off', { entity_id: this._config.entity });
+                  return this.hass.callService(
+                    domain,
+                    'turn_off',
+                    {},
+                    { entity_id: this._config.entity },
+                  );
                 }
-                const data: Record<string, any> = { entity_id: this._config.entity };
+                const data: Record<string, any> = {};
                 if (domain === 'light' && dimmable && level > 0) {
                   data.brightness_pct = Math.min(100, Math.max(1, Math.round(level)));
                 }
-                return this.hass.callService(domain, 'turn_on', data);
+                return this.hass.callService(domain, 'turn_on', data, {
+                  entity_id: this._config.entity,
+                });
               });
             },
           })
@@ -1588,6 +1633,7 @@ const LIGHT_TOP_KEYS: Array<keyof MatteLightCardConfig> = [
   'icon',
   'show_power',
   'show_schedule',
+  'timer_entity',
   'dimmable',
   'color_support',
   'color_temp',
@@ -1618,6 +1664,7 @@ const LIGHT_TOP_SCHEMA = [
       { name: 'show_power', selector: { boolean: {} } },
       { name: 'show_schedule', selector: { boolean: {} } },
     ),
+    getScheduleHelperSchema(),
     gridRow(
       { name: 'dimmable', selector: { boolean: {} } },
       { name: 'color_support', selector: { boolean: {} } },
@@ -1697,6 +1744,7 @@ const computeLightEditorLabel = makeLabelComputer({
   entity: 'Light / Scene Entity',
   show_power: 'Show Header Power Toggle',
   show_schedule: 'Show Schedule Button',
+  timer_entity: 'Timer Entity (Optional)',
   dimmable: 'Dimmable',
   color_support: 'Color Support',
   color_temp: 'Color Temperature',
@@ -1709,6 +1757,8 @@ const computeLightEditorLabel = makeLabelComputer({
 });
 
 const computeLightEditorHelper = makeHelperComputer({
+  timer_entity:
+    'Optional native HA timer.* helper (enable restore: true and use a timer.finished automation for cross-device scheduling). Leave blank for browser fallback.',
   dimmable: 'Auto-detected from supported_color_modes if omitted.',
   color_support: 'Auto-detected from supported_color_modes if omitted.',
   color_temp: 'Auto-detected from supported_color_modes if omitted.',

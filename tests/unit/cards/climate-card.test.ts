@@ -55,19 +55,20 @@ describe('matte-climate-card', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'climate',
       service: 'set_hvac_mode',
-      data: { entity_id: 'climate.living', hvac_mode: 'heat' },
-      target: undefined,
+      data: { hvac_mode: 'heat' },
+      target: { entity_id: 'climate.living' },
     });
 
     // Change slider temperature
     const slider = el.shadowRoot!.querySelector('input[type="range"]') as HTMLInputElement;
     slider.value = '20';
     slider.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(
-      hass.serviceCalls.some(
-        (c) => c.domain === 'climate' && c.service === 'set_temperature' && c.data?.temperature === 20,
-      ),
-    ).toBe(true);
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'climate',
+      service: 'set_temperature',
+      data: { temperature: 20 },
+      target: { entity_id: 'climate.living' },
+    });
   });
 
   it('supports read-only and unavailable states', async () => {
@@ -139,8 +140,8 @@ describe('matte-climate-card', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'climate',
       service: 'turn_off',
-      data: { entity_id: 'climate.living' },
-      target: undefined,
+      data: {},
+      target: { entity_id: 'climate.living' },
     });
 
     const fallbackEl = await mountCard(
@@ -154,8 +155,8 @@ describe('matte-climate-card', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'climate',
       service: 'set_hvac_mode',
-      data: { entity_id: 'climate.mode_only', hvac_mode: 'heat' },
-      target: undefined,
+      data: { hvac_mode: 'heat' },
+      target: { entity_id: 'climate.mode_only' },
     });
 
     const hiddenEl = await mountCard(
@@ -206,8 +207,8 @@ describe('matte-climate-card', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'climate',
       service: 'set_swing_horizontal_mode',
-      data: { entity_id: 'climate.ac', swing_horizontal_mode: 'horizontal' },
-      target: undefined,
+      data: { swing_horizontal_mode: 'horizontal' },
+      target: { entity_id: 'climate.ac' },
     });
 
     const hiddenEl = await mountCard(
@@ -228,7 +229,7 @@ describe('matte-climate-card', () => {
     expect(roHBtn.disabled).toBe(true);
   });
 
-  it('opens schedule dialog when show_schedule is enabled and dispatches queued helper + timer calls', async () => {
+  it('opens schedule dialog when show_schedule is enabled and dispatches legacy helper + timer calls when present in hass.states', async () => {
     const hass = createMockHass({
       states: {
         'climate.living': {
@@ -244,6 +245,26 @@ describe('matte-climate-card', () => {
             fan_mode: 'low',
             fan_modes: ['auto', 'low', 'high'],
           },
+        },
+        'input_select.living_ac_queued_mode': {
+          entity_id: 'input_select.living_ac_queued_mode',
+          state: 'cool',
+          attributes: {},
+        },
+        'input_number.living_ac_queued_temp': {
+          entity_id: 'input_number.living_ac_queued_temp',
+          state: '22',
+          attributes: {},
+        },
+        'input_select.living_ac_queued_fan': {
+          entity_id: 'input_select.living_ac_queued_fan',
+          state: 'low',
+          attributes: {},
+        },
+        'timer.living_ac_delay': {
+          entity_id: 'timer.living_ac_delay',
+          state: 'idle',
+          attributes: {},
         },
       },
     });
@@ -298,29 +319,177 @@ describe('matte-climate-card', () => {
       {
         domain: 'input_select',
         service: 'select_option',
-        data: { entity_id: 'input_select.living_ac_queued_mode', option: 'heat' },
-        target: undefined,
+        data: { option: 'heat' },
+        target: { entity_id: 'input_select.living_ac_queued_mode' },
       },
       {
         domain: 'input_number',
         service: 'set_value',
-        data: { entity_id: 'input_number.living_ac_queued_temp', value: 24 },
-        target: undefined,
+        data: { value: 24 },
+        target: { entity_id: 'input_number.living_ac_queued_temp' },
       },
       {
         domain: 'input_select',
         service: 'select_option',
-        data: { entity_id: 'input_select.living_ac_queued_fan', option: 'high' },
-        target: undefined,
+        data: { option: 'high' },
+        target: { entity_id: 'input_select.living_ac_queued_fan' },
       },
       {
         domain: 'timer',
         service: 'start',
-        data: { entity_id: 'timer.living_ac_delay', duration: 3600 },
-        target: undefined,
+        data: { duration: '01:00:00' },
+        target: { entity_id: 'timer.living_ac_delay' },
       },
     ]);
     expect(el.shadowRoot!.querySelector('.schedule-dialog')).toBeNull();
+  });
+
+  it('shows configuration guidance and refuses blind calls when no helpers exist', async () => {
+    const hass = createMockHass({
+      states: {
+        'climate.living': {
+          entity_id: 'climate.living',
+          state: 'cool',
+          attributes: { friendly_name: 'Living AC', temperature: 22, hvac_modes: ['off', 'cool'] },
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.living', show_schedule: true },
+      hass,
+    );
+
+    (el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement).click();
+    await el.updateComplete;
+
+    const dialog = el.shadowRoot!.querySelector('.schedule-dialog')!;
+    expect(dialog.textContent).toContain(
+      'Configure a Timer Entity, helper entities, or Script Entity in the card editor.',
+    );
+    const submitBtn = dialog.querySelector('.schedule-btn-primary') as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+    submitBtn.click();
+    await el.updateComplete;
+    expect(hass.serviceCalls).toEqual([]);
+  });
+
+  it('supports explicit helpers without guessing legacy slugs', async () => {
+    const hass = createMockHass({
+      states: {
+        'climate.living': {
+          entity_id: 'climate.living',
+          state: 'cool',
+          attributes: {
+            friendly_name: 'Living AC',
+            temperature: 22,
+            hvac_modes: ['off', 'cool', 'heat'],
+            fan_mode: 'low',
+            fan_modes: ['auto', 'low', 'high'],
+          },
+        },
+        'timer.custom_hvac': {
+          entity_id: 'timer.custom_hvac',
+          state: 'idle',
+          attributes: {},
+        },
+        // Legacy helpers exist but must NOT be touched when explicit fields are set
+        'input_select.living_ac_queued_mode': {
+          entity_id: 'input_select.living_ac_queued_mode',
+          state: 'heat',
+          attributes: {},
+        },
+      },
+    });
+
+    const el = await mountCard(
+      'matte-climate-card',
+      {
+        type: 'custom:matte-climate-card',
+        entity: 'climate.living',
+        show_schedule: true,
+        timer_entity: 'timer.custom_hvac',
+      },
+      hass,
+    );
+
+    (el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement).click();
+    await el.updateComplete;
+    const dialog = el.shadowRoot!.querySelector('.schedule-dialog')!;
+    // Pre-populated from climate entity, NOT from ignored legacy helper
+    expect(dialog.querySelector<HTMLSelectElement>('select[name="hvac_mode"]')!.value).toBe('cool');
+
+    (dialog.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    await el.updateComplete;
+
+    expect(hass.serviceCalls).toEqual([
+      {
+        domain: 'timer',
+        service: 'start',
+        data: { duration: '00:30:00' },
+        target: { entity_id: 'timer.custom_hvac' },
+      },
+    ]);
+  });
+
+  it('calls script.turn_on with variables and target when script_entity is configured', async () => {
+    const hass = createMockHass({
+      states: {
+        'climate.living': {
+          entity_id: 'climate.living',
+          state: 'cool',
+          attributes: {
+            friendly_name: 'Living AC',
+            temperature: 21,
+            hvac_modes: ['off', 'cool', 'heat'],
+            fan_mode: 'auto',
+            fan_modes: ['auto', 'high'],
+          },
+        },
+        'script.schedule_hvac': {
+          entity_id: 'script.schedule_hvac',
+          state: 'off',
+          attributes: {},
+        },
+      },
+    });
+
+    const el = await mountCard(
+      'matte-climate-card',
+      {
+        type: 'custom:matte-climate-card',
+        entity: 'climate.living',
+        show_schedule: true,
+        script_entity: 'script.schedule_hvac',
+        mode_helper: 'input_select.ignored',
+      },
+      hass,
+    );
+
+    (el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement).click();
+    await el.updateComplete;
+    (el.shadowRoot!.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    await el.updateComplete;
+
+    expect(hass.serviceCalls).toEqual([
+      {
+        domain: 'script',
+        service: 'turn_on',
+        data: {
+          variables: {
+            entity_id: 'climate.living',
+            minutes: 30,
+            duration: '00:30:00',
+            hvac_mode: 'cool',
+            temperature: 21,
+            fan_mode: 'auto',
+          },
+        },
+        target: { entity_id: 'script.schedule_hvac' },
+      },
+    ]);
   });
 
   it('shows active countdown and cancels its own zone timer via header or dialog', async () => {
@@ -353,8 +522,8 @@ describe('matte-climate-card', () => {
     expect(hass.serviceCalls).toContainEqual({
       domain: 'timer',
       service: 'cancel',
-      data: { entity_id: 'timer.living_ac_delay' },
-      target: undefined,
+      data: {},
+      target: { entity_id: 'timer.living_ac_delay' },
     });
 
     // Dialog also shows active banner with Cancel Timer button
@@ -363,5 +532,141 @@ describe('matte-climate-card', () => {
     const bannerCancel = el.shadowRoot!.querySelector('.schedule-cancel-link') as HTMLButtonElement;
     expect(bannerCancel).not.toBeNull();
     expect(bannerCancel.textContent?.trim()).toBe('Cancel Timer');
+  });
+
+  it('supports target humidity control gated by feature bit or humidity attribute', async () => {
+    const hass = createMockHass({
+      states: {
+        'climate.no_hum': {
+          entity_id: 'climate.no_hum',
+          state: 'cool',
+          attributes: { friendly_name: 'Plain AC', temperature: 22, supported_features: 1 },
+        },
+        'climate.with_hum': {
+          entity_id: 'climate.with_hum',
+          state: 'cool',
+          attributes: {
+            friendly_name: 'Hum AC',
+            temperature: 22,
+            supported_features: 1 | 4,
+            humidity: 50,
+            min_humidity: 35,
+            max_humidity: 75,
+            target_humidity_step: 5,
+          },
+        },
+        'climate.attr_only': {
+          entity_id: 'climate.attr_only',
+          state: 'cool',
+          attributes: {
+            friendly_name: 'Attr AC',
+            temperature: 22,
+            humidity: 45,
+          },
+        },
+        'climate.off_hum': {
+          entity_id: 'climate.off_hum',
+          state: 'off',
+          attributes: {
+            friendly_name: 'Off AC',
+            supported_features: 4,
+            humidity: 50,
+          },
+        },
+      },
+    });
+
+    // Hidden when unsupported
+    const plainEl = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.no_hum' },
+      hass,
+    );
+    expect(plainEl.shadowRoot!.querySelector('[aria-label="Target humidity"]')).toBeNull();
+
+    // Hidden when off
+    const offEl = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.off_hum' },
+      hass,
+    );
+    expect(offEl.shadowRoot!.querySelector('[aria-label="Target humidity"]')).toBeNull();
+
+    // Shown when feature bit 4 is set; clamps/snaps and sends target: { entity_id }
+    const humEl = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.with_hum' },
+      hass,
+    );
+    const group = humEl.shadowRoot!.querySelector('[role="group"][aria-label="Target humidity"]');
+    expect(group).not.toBeNull();
+    expect(group!.textContent).toContain('50%');
+
+    const incBtn = group!.querySelector('[aria-label="Increase humidity"]') as HTMLButtonElement;
+    incBtn.click();
+    await humEl.updateComplete;
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'climate',
+      service: 'set_humidity',
+      data: { humidity: 55 },
+      target: { entity_id: 'climate.with_hum' },
+    });
+
+    const humSlider = group!.querySelector('input[type="range"]') as HTMLInputElement;
+    humSlider.value = '62';
+    humSlider.dispatchEvent(new Event('change', { bubbles: true }));
+    await humEl.updateComplete;
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'climate',
+      service: 'set_humidity',
+      data: { humidity: 60 },
+      target: { entity_id: 'climate.with_hum' },
+    });
+
+    // Shown when attributes.humidity is present even without supported_features
+    const attrEl = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.attr_only' },
+      hass,
+    );
+    expect(attrEl.shadowRoot!.querySelector('[role="group"][aria-label="Target humidity"]')).not.toBeNull();
+
+    // Respects show_target_humidity: false
+    const hiddenEl = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.with_hum', show_target_humidity: false },
+      hass,
+    );
+    expect(hiddenEl.shadowRoot!.querySelector('[aria-label="Target humidity"]')).toBeNull();
+
+    // Respects read_only: true
+    const roEl = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.with_hum', read_only: true },
+      hass,
+    );
+    const roSlider = roEl.shadowRoot!.querySelector(
+      '[role="group"][aria-label="Target humidity"] input[type="range"]',
+    ) as HTMLInputElement;
+    expect(roSlider.disabled).toBe(true);
+  });
+
+  it('exposes explicit schedule helper selectors and show_target_humidity in getConfigForm() and returns getCardSize()', () => {
+    const ctor = customElements.get('matte-climate-card') as any;
+    const flatten = (items: any[]): any[] =>
+      items.flatMap((item) => (Array.isArray(item.schema) ? flatten(item.schema) : [item]));
+    const fields = flatten(ctor.getConfigForm().schema);
+    const byName = new Map(fields.map((f) => [f.name, f]));
+
+    expect(byName.get('timer_entity')?.selector).toEqual({ entity: { domain: 'timer' } });
+    expect(byName.get('mode_helper')?.selector).toEqual({ entity: { domain: 'input_select' } });
+    expect(byName.get('temp_helper')?.selector).toEqual({ entity: { domain: 'input_number' } });
+    expect(byName.get('fan_helper')?.selector).toEqual({ entity: { domain: 'input_select' } });
+    expect(byName.get('script_entity')?.selector).toEqual({ entity: { domain: 'script' } });
+    expect(byName.get('show_target_humidity')?.selector).toEqual({ boolean: {} });
+
+    const el = document.createElement('matte-climate-card') as any;
+    expect(Number.isInteger(el.getCardSize())).toBe(true);
+    expect(el.getCardSize()).toBeGreaterThan(0);
   });
 });

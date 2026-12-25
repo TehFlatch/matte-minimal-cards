@@ -79,5 +79,46 @@ describe('matte-pill-bar', () => {
       }),
     );
     expect(el.shadowRoot!.querySelector('.pill.unavailable')).not.toBeNull();
+    expect((el as any).getCardSize()).toBe(1);
+  });
+
+  it('sends bulk drawer actions with empty data and target.entity_id array', async () => {
+    const hass = createMockHass({
+      states: {
+        'light.kitchen': {
+          entity_id: 'light.kitchen',
+          state: 'on',
+          attributes: { friendly_name: 'Kitchen' },
+        },
+        'light.living': {
+          entity_id: 'light.living',
+          state: 'on',
+          attributes: { friendly_name: 'Living' },
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-pill-bar',
+      {
+        type: 'custom:matte-pill-bar',
+        count_domains: ['light'],
+      },
+      hass,
+    );
+    const countPill = el.shadowRoot!.querySelector('.pill') as HTMLButtonElement;
+    expect(countPill).toBeTruthy();
+    countPill.click();
+    await el.updateComplete;
+
+    const bulkBtn = el.shadowRoot!.querySelector('.drawer-chip.bulk') as HTMLButtonElement;
+    expect(bulkBtn).toBeTruthy();
+    bulkBtn.click();
+
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'light',
+      service: 'turn_off',
+      data: {},
+      target: { entity_id: ['light.kitchen', 'light.living'] },
+    });
   });
 });
