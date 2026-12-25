@@ -26,7 +26,6 @@ import {
   ServiceFeedbackController,
 } from '../utils/feedback';
 import {
-  getScheduleHelperSchema,
   resolveHaTimerEntity,
   ScheduleTimerController,
 } from '../utils/schedule';
@@ -568,7 +567,6 @@ export class MatteCoverCard extends LitElement {
             { name: 'show_speed', selector: { boolean: {} } },
             { name: 'show_schedule', selector: { boolean: {} } },
           ),
-          getScheduleHelperSchema(),
         ]),
         expandableSection('Appearance', 'mdi:palette-outline', [
           gridRow(
@@ -600,13 +598,10 @@ export class MatteCoverCard extends LitElement {
         show_tilt: 'Show Tilt Slider',
         show_speed: 'Show Speed Selector',
         show_schedule: 'Show Schedule Button',
-        timer_entity: 'Timer Entity (Optional)',
       }),
       computeHelper: makeHelperComputer({
         show_tilt: 'Shown only when the cover reports a tilt position.',
         show_speed: 'Shown only when the cover exposes supported_speeds (HA 2026.9+).',
-        timer_entity:
-          'Optional native HA timer.* helper (enable restore: true and use a timer.finished automation for cross-device scheduling). Leave blank for browser fallback.',
       }),
     };
   }

@@ -15,7 +15,7 @@ describe('matte-timer-card', () => {
     expect(() => el.setConfig({ type: 'custom:matte-timer-card' })).toThrow('Entity is required');
   });
 
-  it('exposes stub config, grid options, card size, and explicit helper selectors in config form', () => {
+  it('exposes stub config, grid options, card size, and omits schedule helper selectors from config form', () => {
     const ctor = customElements.get('matte-timer-card') as any;
     expect(ctor.getStubConfig().type).toBe('custom:matte-timer-card');
 
@@ -25,11 +25,11 @@ describe('matte-timer-card', () => {
     const byName = new Map(fields.map((f) => [f.name, f]));
 
     expect(byName.get('entity')?.selector).toEqual({ entity: { domain: 'climate' } });
-    expect(byName.get('timer_entity')?.selector).toEqual({ entity: { domain: 'timer' } });
-    expect(byName.get('mode_helper')?.selector).toEqual({ entity: { domain: 'input_select' } });
-    expect(byName.get('temp_helper')?.selector).toEqual({ entity: { domain: 'input_number' } });
-    expect(byName.get('fan_helper')?.selector).toEqual({ entity: { domain: 'input_select' } });
-    expect(byName.get('script_entity')?.selector).toEqual({ entity: { domain: 'script' } });
+    expect(byName.get('timer_entity')).toBeUndefined();
+    expect(byName.get('mode_helper')).toBeUndefined();
+    expect(byName.get('temp_helper')).toBeUndefined();
+    expect(byName.get('fan_helper')).toBeUndefined();
+    expect(byName.get('script_entity')).toBeUndefined();
 
     const el = document.createElement('matte-timer-card') as any;
     expect(el.getGridOptions()).toEqual({ columns: 12, rows: 'auto', min_columns: 6 });

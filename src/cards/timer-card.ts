@@ -12,7 +12,7 @@ import {
   type BackendActionStep,
   type ScheduleHelperConfig,
 } from '../utils/schedule';
-import { expandableSection, gridRow, makeHelperComputer, makeLabelComputer } from '../utils/editor';
+import { gridRow, makeHelperComputer, makeLabelComputer } from '../utils/editor';
 
 export interface MatteTimerCardConfig extends ScheduleHelperConfig {
   type: string;
@@ -250,31 +250,14 @@ export class MatteTimerCard extends LitElement {
           { name: 'name', selector: { text: {} } },
           { name: 'icon', selector: { icon: {} } },
         ),
-        expandableSection('Schedule Helpers', 'mdi:timer-cog-outline', [
-          { name: 'timer_entity', selector: { entity: { domain: 'timer' } } },
-          { name: 'mode_helper', selector: { entity: { domain: 'input_select' } } },
-          { name: 'temp_helper', selector: { entity: { domain: 'input_number' } } },
-          { name: 'fan_helper', selector: { entity: { domain: 'input_select' } } },
-          { name: 'script_entity', selector: { entity: { domain: 'script' } } },
-        ]),
       ],
       computeLabel: makeLabelComputer({
         entity: 'Climate Entity',
         name: 'Title',
         icon: 'Icon',
-        timer_entity: 'Timer Entity',
-        mode_helper: 'Queued Mode Helper',
-        temp_helper: 'Queued Temperature Helper',
-        fan_helper: 'Queued Fan Helper',
-        script_entity: 'Schedule Script Entity',
       }),
       computeHelper: makeHelperComputer({
-        entity: 'Optional climate entity providing live modes and defaults (optional when Timer Entity or Script Entity is set).',
-        timer_entity: 'HA timer.* helper used for cross-device countdowns and cancellation (enable Restore in HA).',
-        mode_helper: 'Optional input_select helper storing the queued HVAC mode.',
-        temp_helper: 'Optional input_number helper storing the queued target temperature.',
-        fan_helper: 'Optional input_select helper storing the queued fan mode.',
-        script_entity: 'Optional script.* called with delay/mode/temp/fan variables; supersedes individual queued helpers. Leave all Schedule Helpers blank to fall back only if legacy <zone>_ac_* entities exist.',
+        entity: 'Climate entity to schedule delayed HVAC actions for.',
       }),
     };
   }

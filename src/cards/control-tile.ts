@@ -28,7 +28,6 @@ import {
   ServiceFeedbackController,
 } from "../utils/feedback";
 import {
-  getScheduleHelperSchema,
   isSchedulableDomain,
   resolveHaTimerEntity,
   ScheduleTimerController,
@@ -502,7 +501,6 @@ export class MatteControlTile extends LitElement {
             },
             { name: "show_schedule", selector: { boolean: {} } },
           ),
-          getScheduleHelperSchema(),
         ]),
         expandableSection("Sparkline", "mdi:chart-line", [
           { name: "show_sparkline", selector: { boolean: {} } },
@@ -531,14 +529,11 @@ export class MatteControlTile extends LitElement {
       computeLabel: makeLabelComputer({
         sparkline_layout: "Sparkline Layout",
         show_schedule: "Show Schedule Button",
-        timer_entity: "Timer Entity (Optional)",
       }),
       computeHelper: makeHelperComputer({
         show_sparkline: "Displays a subtle history curve for numeric sensors.",
         sparkline_layout: "Right automatically falls back to Background on narrow tiles.",
         sparkline_hours: "History lookback window (1–72 hours).",
-        timer_entity:
-          "Optional native HA timer.* helper (enable restore: true and use a timer.finished automation for cross-device scheduling). Leave blank for browser fallback.",
       }),
     };
   }

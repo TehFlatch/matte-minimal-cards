@@ -709,18 +709,19 @@ describe('matte-climate-card', () => {
     expect(roSlider.disabled).toBe(true);
   });
 
-  it('exposes explicit schedule helper selectors and show_target_humidity in getConfigForm() and returns getCardSize()', () => {
+  it('omits schedule helper selectors from getConfigForm(), exposes show_schedule and show_target_humidity, and returns getCardSize()', () => {
     const ctor = customElements.get('matte-climate-card') as any;
     const flatten = (items: any[]): any[] =>
       items.flatMap((item) => (Array.isArray(item.schema) ? flatten(item.schema) : [item]));
     const fields = flatten(ctor.getConfigForm().schema);
     const byName = new Map(fields.map((f) => [f.name, f]));
 
-    expect(byName.get('timer_entity')?.selector).toEqual({ entity: { domain: 'timer' } });
-    expect(byName.get('mode_helper')?.selector).toEqual({ entity: { domain: 'input_select' } });
-    expect(byName.get('temp_helper')?.selector).toEqual({ entity: { domain: 'input_number' } });
-    expect(byName.get('fan_helper')?.selector).toEqual({ entity: { domain: 'input_select' } });
-    expect(byName.get('script_entity')?.selector).toEqual({ entity: { domain: 'script' } });
+    expect(byName.get('timer_entity')).toBeUndefined();
+    expect(byName.get('mode_helper')).toBeUndefined();
+    expect(byName.get('temp_helper')).toBeUndefined();
+    expect(byName.get('fan_helper')).toBeUndefined();
+    expect(byName.get('script_entity')).toBeUndefined();
+    expect(byName.get('show_schedule')?.selector).toEqual({ boolean: {} });
     expect(byName.get('show_target_humidity')?.selector).toEqual({ boolean: {} });
 
     const el = document.createElement('matte-climate-card') as any;

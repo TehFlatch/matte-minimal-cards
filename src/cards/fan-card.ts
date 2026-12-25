@@ -27,7 +27,6 @@ import {
   ServiceFeedbackController,
 } from '../utils/feedback';
 import {
-  getScheduleHelperSchema,
   resolveHaTimerEntity,
   ScheduleTimerController,
 } from '../utils/schedule';
@@ -497,7 +496,6 @@ export class MatteFanCard extends LitElement {
             { name: 'show_power', selector: { boolean: {} } },
             { name: 'show_schedule', selector: { boolean: {} } },
           ),
-          getScheduleHelperSchema(),
           gridRow(
             { name: 'show_percentage', selector: { boolean: {} } },
             { name: 'show_oscillate', selector: { boolean: {} } },
@@ -532,15 +530,12 @@ export class MatteFanCard extends LitElement {
         entity: 'Fan Entity',
         show_power: 'Show Header Power Toggle',
         show_schedule: 'Show Schedule Button',
-        timer_entity: 'Timer Entity (Optional)',
         show_percentage: 'Show Speed Slider',
         show_oscillate: 'Show Oscillate Toggle',
         show_direction: 'Show Direction Toggle',
       }),
       computeHelper: makeHelperComputer({
         show_percentage: 'Automatically hidden if the fan only supports on/off.',
-        timer_entity:
-          'Optional native HA timer.* helper (enable restore: true and use a timer.finished automation for cross-device scheduling). Leave blank for browser fallback.',
       }),
     };
   }

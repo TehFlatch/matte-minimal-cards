@@ -108,14 +108,13 @@ describe('matte-fan-card', () => {
     expect(hiddenEl.shadowRoot!.querySelector('.power-btn')).toBeNull();
   });
 
-  it('exposes timer_entity in getConfigForm() and returns getCardSize()', () => {
+  it('omits timer_entity from getConfigForm() and returns getCardSize()', () => {
     const form = (customElements.get('matte-fan-card') as any).getConfigForm();
     const flatten = (items: any[]): any[] =>
       items.flatMap((it) => (Array.isArray(it?.schema) ? flatten(it.schema) : [it]));
-    expect(flatten(form.schema).find((f) => f.name === 'timer_entity')).toEqual({
-      name: 'timer_entity',
-      selector: { entity: { domain: 'timer' } },
-    });
+    const flat = flatten(form.schema);
+    expect(flat.find((f) => f.name === 'timer_entity')).toBeUndefined();
+    expect(flat.find((f) => f.name === 'show_schedule')).toBeDefined();
 
     const el = document.createElement('matte-fan-card') as any;
     el.setConfig({ type: 'custom:matte-fan-card', entity: 'fan.living' });

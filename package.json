@@ -1,6 +1,6 @@
 {
   "name": "matte-minimal-cards",
-  "version": "2.6.5",
+  "version": "2.7.1",
   "type": "module",
   "scripts": {
     "build": "vite build",

@@ -191,15 +191,13 @@ describe('matte-cover-card', () => {
     expect(hiddenEl.shadowRoot!.querySelector('[aria-label="Cover speed"]')).toBeNull();
   });
 
-  it('exposes timer_entity and show_speed in getConfigForm(), supports HA timer start, and returns getCardSize() = 3', async () => {
+  it('omits timer_entity from getConfigForm(), exposes show_speed and show_schedule, supports YAML HA timer start, and returns getCardSize() = 3', async () => {
     const form = (customElements.get('matte-cover-card') as any).getConfigForm();
     const flatten = (items: any[]): any[] =>
       items.flatMap((it) => (Array.isArray(it?.schema) ? flatten(it.schema) : [it]));
     const flat = flatten(form.schema);
-    expect(flat.find((f) => f.name === 'timer_entity')).toEqual({
-      name: 'timer_entity',
-      selector: { entity: { domain: 'timer' } },
-    });
+    expect(flat.find((f) => f.name === 'timer_entity')).toBeUndefined();
+    expect(flat.find((f) => f.name === 'show_schedule')).toBeDefined();
     expect(flat.find((f) => f.name === 'show_speed')).toBeDefined();
 
     const hass = createMockHass({

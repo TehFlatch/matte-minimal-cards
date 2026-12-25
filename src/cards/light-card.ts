@@ -29,7 +29,6 @@ import {
   ServiceFeedbackController,
 } from '../utils/feedback';
 import {
-  getScheduleHelperSchema,
   resolveHaTimerEntity,
   ScheduleTimerController,
 } from '../utils/schedule';
@@ -1637,7 +1636,6 @@ const LIGHT_TOP_KEYS: Array<keyof MatteLightCardConfig> = [
   'icon',
   'show_power',
   'show_schedule',
-  'timer_entity',
   'dimmable',
   'color_support',
   'color_temp',
@@ -1668,7 +1666,6 @@ const LIGHT_TOP_SCHEMA = [
       { name: 'show_power', selector: { boolean: {} } },
       { name: 'show_schedule', selector: { boolean: {} } },
     ),
-    getScheduleHelperSchema(),
     gridRow(
       { name: 'dimmable', selector: { boolean: {} } },
       { name: 'color_support', selector: { boolean: {} } },
@@ -1748,7 +1745,6 @@ const computeLightEditorLabel = makeLabelComputer({
   entity: 'Light / Scene Entity',
   show_power: 'Show Header Power Toggle',
   show_schedule: 'Show Schedule Button',
-  timer_entity: 'Timer Entity (Optional)',
   dimmable: 'Dimmable',
   color_support: 'Color Support',
   color_temp: 'Color Temperature',
@@ -1761,8 +1757,6 @@ const computeLightEditorLabel = makeLabelComputer({
 });
 
 const computeLightEditorHelper = makeHelperComputer({
-  timer_entity:
-    'Optional native HA timer.* helper (enable restore: true and use a timer.finished automation for cross-device scheduling). Leave blank for browser fallback.',
   dimmable: 'Auto-detected from supported_color_modes if omitted.',
   color_support: 'Auto-detected from supported_color_modes if omitted.',
   color_temp: 'Auto-detected from supported_color_modes if omitted.',

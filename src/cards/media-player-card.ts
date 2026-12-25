@@ -28,7 +28,6 @@ import {
   ServiceFeedbackController,
 } from '../utils/feedback';
 import {
-  getScheduleHelperSchema,
   resolveHaTimerEntity,
   ScheduleTimerController,
 } from '../utils/schedule';
@@ -579,7 +578,6 @@ export class MatteMediaPlayerCard extends LitElement {
             { name: 'show_shuffle_repeat', selector: { boolean: {} } },
             { name: 'show_schedule', selector: { boolean: {} } },
           ),
-          getScheduleHelperSchema(),
         ]),
         expandableSection('Appearance', 'mdi:palette-outline', [
           gridRow(
@@ -613,12 +611,9 @@ export class MatteMediaPlayerCard extends LitElement {
         show_sound_modes: 'Show Sound Mode Selector',
         show_shuffle_repeat: 'Show Shuffle & Repeat',
         show_schedule: 'Show Schedule Button',
-        timer_entity: 'Timer Entity (Optional)',
       }),
       computeHelper: makeHelperComputer({
         show_artwork: 'Displays entity_picture thumbnail while active.',
-        timer_entity:
-          'Optional native HA timer.* helper (enable restore: true and use a timer.finished automation for cross-device scheduling). Leave blank for browser fallback.',
       }),
     };
   }

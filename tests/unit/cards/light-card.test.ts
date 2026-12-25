@@ -188,7 +188,7 @@ describe('matte-light-card', () => {
     expect(hiddenPowerEl.shadowRoot!.querySelector('.power-btn')).toBeNull();
   });
 
-  it('matte-light-card-editor loads live select options and exposes timer_entity in LIGHT_TOP_SCHEMA', async () => {
+  it('matte-light-card-editor loads live select options, omits timer_entity from schema, and preserves YAML timer_entity', async () => {
     const hass = createMockHass({
       states: {
         'light.strip': { entity_id: 'light.strip', state: 'on', attributes: {} },
@@ -211,16 +211,11 @@ describe('matte-light-card', () => {
     await editor.updateComplete;
 
     const topForm = editor.shadowRoot!.querySelector('ha-form') as any;
-    expect(topForm.data.timer_entity).toBe('timer.strip_sleep');
     const flattenSchema = (items: any[]): any[] =>
       items.flatMap((it) => (Array.isArray(it?.schema) ? flattenSchema(it.schema) : [it]));
-    const timerField = flattenSchema(topForm.schema).find((f) => f.name === 'timer_entity');
-    expect(timerField).toEqual({
-      name: 'timer_entity',
-      selector: { entity: { domain: 'timer' } },
-    });
-    expect(topForm.computeLabel({ name: 'timer_entity' })).toContain('Timer Entity');
-    expect(topForm.computeHelper({ name: 'timer_entity' })).toContain('restore: true');
+    const flatFields = flattenSchema(topForm.schema);
+    expect(flatFields.find((f) => f.name === 'timer_entity')).toBeUndefined();
+    expect(flatFields.find((f) => f.name === 'show_schedule')).toBeDefined();
 
     let lastConfig: any = null;
     editor.addEventListener('config-changed', (ev: CustomEvent) => {
@@ -235,6 +230,7 @@ describe('matte-light-card', () => {
     expect(chips.map((c) => c.textContent?.trim())).toEqual(['Sunset', 'Aurora', 'Ocean']);
     chips[1].click();
     expect(lastConfig?.pinned_scenes).toEqual(['Aurora']);
+    expect(lastConfig?.timer_entity).toBe('timer.strip_sleep');
   });
 
   it('starts and cancels native HA timer_entity and reports getCardSize()', async () => {
