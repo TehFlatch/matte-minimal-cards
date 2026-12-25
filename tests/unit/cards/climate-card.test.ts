@@ -227,4 +227,99 @@ describe('matte-climate-card', () => {
     ) as HTMLButtonElement;
     expect(roHBtn.disabled).toBe(true);
   });
+
+  it('opens schedule dialog when show_schedule is enabled and dispatches queued helper + timer calls', async () => {
+    const hass = createMockHass({
+      states: {
+        'climate.living': {
+          entity_id: 'climate.living',
+          state: 'cool',
+          attributes: {
+            friendly_name: 'Living AC',
+            current_temperature: 23,
+            temperature: 22,
+            min_temp: 17,
+            max_temp: 28,
+            hvac_modes: ['off', 'cool', 'heat', 'fan_only'],
+            fan_mode: 'low',
+            fan_modes: ['auto', 'low', 'high'],
+          },
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-climate-card',
+      { type: 'custom:matte-climate-card', entity: 'climate.living', show_schedule: true },
+      hass,
+    );
+
+    const scheduleBtn = el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement;
+    expect(scheduleBtn).not.toBeNull();
+    scheduleBtn.click();
+    await el.updateComplete;
+
+    const dialog = el.shadowRoot!.querySelector('.schedule-dialog');
+    expect(dialog).not.toBeNull();
+
+    const inputs = dialog!.querySelectorAll<HTMLInputElement>('input');
+    const selects = dialog!.querySelectorAll<HTMLSelectElement>('select');
+    expect(inputs[0].value).toBe('30');
+    expect(inputs[1].value).toBe('22');
+    expect(selects[0].value).toBe('cool');
+    expect(selects[1].value).toBe('low');
+    expect(Array.from(selects[0].options).map((o) => o.value)).toEqual([
+      'off',
+      'cool',
+      'heat',
+      'fan_only',
+    ]);
+
+    inputs[0].value = '60';
+    inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
+    selects[0].value = 'heat';
+    selects[0].dispatchEvent(new Event('change', { bubbles: true }));
+    inputs[1].value = '24';
+    inputs[1].dispatchEvent(new Event('input', { bubbles: true }));
+    selects[1].value = 'high';
+    selects[1].dispatchEvent(new Event('change', { bubbles: true }));
+    await el.updateComplete;
+
+    // Verify controlled values did not reset on re-render
+    expect(inputs[0].value).toBe('60');
+    expect(selects[0].value).toBe('heat');
+    expect(inputs[1].value).toBe('24');
+    expect(selects[1].value).toBe('high');
+
+    (dialog!.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    await el.updateComplete;
+
+    expect(hass.serviceCalls).toEqual([
+      {
+        domain: 'input_select',
+        service: 'select_option',
+        data: { entity_id: 'input_select.living_ac_queued_mode', option: 'heat' },
+        target: undefined,
+      },
+      {
+        domain: 'input_number',
+        service: 'set_value',
+        data: { entity_id: 'input_number.living_ac_queued_temp', value: 24 },
+        target: undefined,
+      },
+      {
+        domain: 'input_select',
+        service: 'select_option',
+        data: { entity_id: 'input_select.living_ac_queued_fan', option: 'high' },
+        target: undefined,
+      },
+      {
+        domain: 'timer',
+        service: 'start',
+        data: { entity_id: 'timer.living_ac_delay', duration: 3600 },
+        target: undefined,
+      },
+    ]);
+    expect(el.shadowRoot!.querySelector('.schedule-dialog')).toBeNull();
+  });
 });

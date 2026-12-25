@@ -1,16 +1,42 @@
-import { LitElement, html, css, nothing } from "lit";
-import { customElement, property, state } from "lit/decorators.js";
-import { HomeAssistant } from "../types";
-import { defineCustomElement } from "../utils/entities";
-import { ServiceFeedbackController } from "../utils/feedback";
-import { emitConfigChanged } from "../utils/editor";
+import { LitElement, html, css, nothing } from 'lit';
+import { matteTokens } from '../styles/tokens';
+import type { HomeAssistant } from '../types';
+import { defineCustomElement } from '../utils/entities';
+import { ServiceFeedbackController } from '../utils/feedback';
+import { gridRow, makeHelperComputer, makeLabelComputer } from '../utils/editor';
+
+export interface MatteTimerCardConfig {
+  type: string;
+  entity: string;
+  name?: string;
+  icon?: string;
+}
+
+const DEFAULT_HVAC_MODES = ['off', 'heat', 'cool', 'dry', 'fan_only', 'auto'];
+const DEFAULT_FAN_MODES = ['auto', 'low', 'medium', 'high'];
+
+function resolveZoneSlug(entityOrZone: string): string {
+  const trimmed = entityOrZone.trim();
+  if (!trimmed) return '';
+  return trimmed.includes('.') ? trimmed.split('.').pop() || '' : trimmed;
+}
 
 /**
  * Timer settings card - provides a dialog/modal for scheduling HVAC actions
  * with configurable delay, mode, temperature, and fan settings.
  */
-@customElement("matte-timer-card")
 export class MatteTimerCard extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+    _dialogOpen: { state: true },
+    _minutes: { state: true },
+    _hvacMode: { state: true },
+    _temperature: { state: true },
+    _fanMode: { state: true },
+    _zone: { state: true },
+  };
+
   declare hass: HomeAssistant;
   declare private _config: MatteTimerCardConfig;
   declare private _dialogOpen: boolean;
@@ -20,247 +46,410 @@ export class MatteTimerCard extends LitElement {
   declare private _fanMode: string;
   declare private _zone: string;
 
+  private _feedback = new ServiceFeedbackController(this);
+
   constructor() {
     super();
     this._dialogOpen = false;
     this._minutes = 30;
-    this._hvacMode = "off";
+    this._hvacMode = 'off';
     this._temperature = 21;
-    this._fanMode = "auto";
-    this._zone = "";
+    this._fanMode = 'auto';
+    this._zone = '';
   }
 
-  private _feedback = new ServiceFeedbackController(this);
-
-  static get styles() {
-    return css`
+  static styles = [
+    matteTokens,
+    css`
       :host {
         display: block;
-        --mm-card-padding: 16px;
-        --mm-card-radius: 12px;
-        --mm-bg-color: var(--ha-card-background);
-        --mm-text-primary: var(--primary-text-color);
-        --mm-text-secondary: var(--secondary-text-color);
-        --mm-accent-color: var(--accent-color);
-        --mm-border-color: var(--divider-color, rgba(0, 0, 0, 0.12));
       }
 
       .card {
-        padding: var(--mm-card-padding);
-        border-radius: var(--mm-card-radius);
-        background: var(--mm-bg-color);
+        padding: 16px;
+        border-radius: var(--mm-radius-card);
+        background: var(--mm-bg);
+        border: 1px solid var(--mm-border);
         cursor: pointer;
-        transition: box-shadow 0.2s ease;
+        transition:
+          border-color var(--mm-dur) var(--mm-ease),
+          background var(--mm-dur) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
       }
 
       .card:hover {
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+        border-color: var(--mm-border-hover, var(--mm-border));
+      }
+
+      .card:active {
+        transform: scale(0.99);
+      }
+
+      .card:focus-visible {
+        outline: none;
+        box-shadow: var(--mm-focus-ring);
       }
 
       .card-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin-bottom: 12px;
+        gap: 12px;
       }
 
       .card-title {
-        font-size: 18px;
-        font-weight: 500;
-        color: var(--mm-text-primary);
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--mm-text);
         margin: 0;
       }
 
       .card-subtitle {
         font-size: 13px;
-        color: var(--mm-text-secondary);
-        margin-top: 4px;
+        color: var(--mm-muted);
+        margin: 4px 0 0;
       }
 
       .timer-icon {
-        width: 48px;
-        height: 48px;
+        width: 40px;
+        height: 40px;
         border-radius: 50%;
-        background: var(--mm-accent-color);
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
         display: flex;
         align-items: center;
         justify-content: center;
-        color: white;
-        font-size: 24px;
+        color: var(--mm-icon-color);
+        flex-shrink: 0;
+        --mdc-icon-size: 20px;
       }
 
       .dialog-container {
         position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background: rgba(0, 0, 0, 0.5);
+        inset: 0;
+        background: rgba(0, 0, 0, 0.55);
         display: flex;
         align-items: center;
         justify-content: center;
         z-index: 1000;
+        padding: 16px;
+        box-sizing: border-box;
       }
 
       .dialog {
-        background: var(--mm-bg-color);
-        border-radius: 16px;
-        padding: 24px;
-        width: 90%;
+        background: var(--mm-bg);
+        border: 1px solid var(--mm-border);
+        border-radius: var(--mm-radius-card);
+        padding: 20px;
+        width: 100%;
         max-width: 400px;
         max-height: 90vh;
         overflow-y: auto;
-        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
       }
 
       .dialog-header {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        margin-bottom: 20px;
-        padding-bottom: 16px;
-        border-bottom: 1px solid var(--mm-border-color);
+        margin-bottom: 18px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--mm-border);
       }
 
       .dialog-title {
-        font-size: 20px;
+        font-size: 17px;
         font-weight: 600;
-        color: var(--mm-text-primary);
+        color: var(--mm-text);
         margin: 0;
       }
 
       .close-btn {
-        background: none;
+        appearance: none;
+        background: transparent;
         border: none;
-        font-size: 24px;
-        color: var(--mm-text-secondary);
-        cursor: pointer;
-        padding: 8px;
+        width: 32px;
+        height: 32px;
         border-radius: 50%;
-        transition: background 0.2s;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--mm-muted);
+        cursor: pointer;
+        --mdc-icon-size: 18px;
+        transition: background var(--mm-dur-fast) var(--mm-ease), color var(--mm-dur-fast) var(--mm-ease);
       }
 
       .close-btn:hover {
-        background: rgba(0, 0, 0, 0.1);
+        background: var(--mm-bg-inner);
+        color: var(--mm-text);
       }
 
       .form-group {
-        margin-bottom: 20px;
+        margin-bottom: 16px;
       }
 
       .form-label {
         display: block;
-        font-size: 13px;
+        font-size: 12px;
         font-weight: 500;
-        color: var(--mm-text-secondary);
-        margin-bottom: 8px;
-        text-transform: capitalize;
+        color: var(--mm-muted);
+        margin-bottom: 6px;
       }
 
-      .form-input {
-        width: 100%;
-        padding: 12px 16px;
-        border: 1px solid var(--mm-border-color);
-        border-radius: 8px;
-        font-size: 16px;
-        background: var(--mm-bg-color);
-        color: var(--mm-text-primary);
-        transition: border-color 0.2s;
-      }
-
-      .form-input:focus {
-        outline: none;
-        border-color: var(--mm-accent-color);
-      }
-
+      .form-input,
       .form-select {
         width: 100%;
-        padding: 12px 16px;
-        border: 1px solid var(--mm-border-color);
-        border-radius: 8px;
-        font-size: 16px;
-        background: var(--mm-bg-color);
-        color: var(--mm-text-primary);
-        cursor: pointer;
+        box-sizing: border-box;
+        padding: 10px 12px;
+        border: 1px solid var(--mm-border);
+        border-radius: var(--mm-radius-inner, 10px);
+        font-size: 14px;
+        font-family: inherit;
+        background: var(--mm-bg-inner);
+        color: var(--mm-text);
+        transition: border-color var(--mm-dur-fast) var(--mm-ease);
       }
 
+      .form-input:focus,
       .form-select:focus {
         outline: none;
-        border-color: var(--mm-accent-color);
+        border-color: var(--mm-accent, var(--accent-color));
       }
 
       .form-hint {
-        font-size: 12px;
-        color: var(--mm-text-secondary);
-        margin-top: 6px;
+        font-size: 11px;
+        color: var(--mm-subtle, var(--mm-muted));
+        margin-top: 4px;
       }
 
       .action-buttons {
         display: flex;
-        gap: 12px;
-        margin-top: 24px;
+        gap: 10px;
+        margin-top: 20px;
       }
 
       .btn {
         flex: 1;
-        padding: 14px 20px;
+        appearance: none;
+        font-family: inherit;
+        padding: 11px 16px;
         border: none;
-        border-radius: 8px;
-        font-size: 15px;
+        border-radius: var(--mm-radius-pill);
+        font-size: 14px;
         font-weight: 500;
         cursor: pointer;
-        transition: all 0.2s;
+        transition:
+          opacity var(--mm-dur-fast) var(--mm-ease),
+          background var(--mm-dur-fast) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
+      }
+
+      .btn:active:not(:disabled) {
+        transform: scale(0.97);
+      }
+
+      .btn:disabled {
+        opacity: 0.6;
+        cursor: default;
       }
 
       .btn-primary {
-        background: var(--mm-accent-color);
-        color: white;
+        background: var(--mm-accent, var(--accent-color, #38bdf8));
+        color: #fff;
       }
 
-      .btn-primary:hover {
-        opacity: 0.9;
-        transform: translateY(-1px);
+      .btn-primary:hover:not(:disabled) {
+        opacity: 0.92;
       }
 
-      .btn-secondary {
-        background: transparent;
-        color: var(--mm-text-secondary);
-        border: 1px solid var(--mm-border-color);
-      }
-
-      .btn-secondary:hover {
-        background: rgba(0, 0, 0, 0.05);
-      }
-
-      .loading {
+      .btn-primary.loading {
         opacity: 0.6;
         pointer-events: none;
       }
 
-      .error {
-        color: #d32f2f;
-        font-size: 13px;
-        margin-top: 8px;
+      .btn-secondary {
+        background: var(--mm-bg-inner);
+        color: var(--mm-text);
+        border: 1px solid var(--mm-border);
       }
-    `;
+
+      .btn-secondary:hover:not(:disabled) {
+        border-color: var(--mm-muted);
+      }
+
+      .error {
+        color: #ef4444;
+        font-size: 12px;
+        margin-top: 10px;
+      }
+    `,
+  ];
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._feedback.clear();
   }
 
-  connectedCallback() {
-    super.connectedCallback();
-    if (this._config && this._config.entity) {
-      this._zone = this._config.entity;
+  protected updated() {
+    if (!this._dialogOpen) return;
+    const hvacSelect = this.shadowRoot?.querySelector<HTMLSelectElement>('select[name="hvac_mode"]');
+    if (hvacSelect && hvacSelect.value !== this._hvacMode) {
+      hvacSelect.value = this._hvacMode;
+    }
+    const fanSelect = this.shadowRoot?.querySelector<HTMLSelectElement>('select[name="fan_mode"]');
+    if (fanSelect && fanSelect.value !== this._fanMode) {
+      fanSelect.value = this._fanMode;
     }
   }
 
+  setConfig(config: MatteTimerCardConfig) {
+    if (!config.entity) {
+      throw new Error('Entity is required');
+    }
+    this._config = { ...config };
+    this._zone = resolveZoneSlug(config.entity);
+  }
+
+  getGridOptions() {
+    return { columns: 12, rows: 'auto' as const, min_columns: 6 };
+  }
+
+  static getStubConfig(): MatteTimerCardConfig {
+    return {
+      type: 'custom:matte-timer-card',
+      entity: 'living_room',
+      name: 'Timer Settings',
+    };
+  }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        { name: 'entity', required: true, selector: { text: {} } },
+        gridRow(
+          { name: 'name', selector: { text: {} } },
+          { name: 'icon', selector: { icon: {} } },
+        ),
+      ],
+      computeLabel: makeLabelComputer({
+        entity: 'Zone Slug / Entity',
+        name: 'Title',
+        icon: 'Icon',
+      }),
+      computeHelper: makeHelperComputer({
+        entity: 'Zone slug (e.g., living_room) or climate entity matching your helper names.',
+      }),
+    };
+  }
+
+  private _formatOptionLabel(mode: string): string {
+    return mode
+      .replace(/_/g, ' ')
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
+  private _openDialog() {
+    if (!this._config) return;
+    const zone = resolveZoneSlug(this._config.entity);
+    this._zone = zone;
+    this._dialogOpen = true;
+
+    if (this.hass && zone) {
+      const tempEntity = this.hass.states[`input_number.${zone}_ac_queued_temp`];
+      const fanEntity = this.hass.states[`input_select.${zone}_ac_queued_fan`];
+      const modeEntity = this.hass.states[`input_select.${zone}_ac_queued_mode`];
+
+      if (tempEntity?.state) {
+        const parsed = parseFloat(tempEntity.state);
+        if (!Number.isNaN(parsed)) {
+          this._temperature = parsed;
+        }
+      }
+      if (fanEntity?.state && fanEntity.state !== 'unavailable' && fanEntity.state !== 'unknown') {
+        this._fanMode = fanEntity.state;
+      }
+      if (modeEntity?.state && modeEntity.state !== 'unavailable' && modeEntity.state !== 'unknown') {
+        this._hvacMode = modeEntity.state;
+      }
+    }
+  }
+
+  private _closeDialog() {
+    this._dialogOpen = false;
+  }
+
+  private _executeTimer() {
+    if (!this.hass || !this._config) return;
+
+    const zone = resolveZoneSlug(this._zone) || resolveZoneSlug(this._config.entity);
+    if (!zone) {
+      this._feedback.triggerError();
+      return;
+    }
+
+    const minutes = Math.min(480, Math.max(1, Math.round(Number(this._minutes)) || 30));
+    const hvacMode = this._hvacMode;
+    const temperature = this._temperature;
+    const fanMode = this._fanMode;
+
+    this._feedback.run(async () => {
+      await this.hass.callService('input_select', 'select_option', {
+        entity_id: `input_select.${zone}_ac_queued_mode`,
+        option: hvacMode,
+      });
+
+      if (hvacMode !== 'off' && !Number.isNaN(temperature)) {
+        await this.hass.callService('input_number', 'set_value', {
+          entity_id: `input_number.${zone}_ac_queued_temp`,
+          value: temperature,
+        });
+      }
+
+      if (hvacMode !== 'off' && fanMode) {
+        await this.hass.callService('input_select', 'select_option', {
+          entity_id: `input_select.${zone}_ac_queued_fan`,
+          option: fanMode,
+        });
+      }
+
+      await this.hass.callService('timer', 'start', {
+        entity_id: `timer.${zone}_ac_delay`,
+        duration: Math.round(minutes * 60),
+      });
+
+      this._closeDialog();
+    });
+  }
+
   render() {
+    if (!this.hass || !this._config) return html``;
+
+    const icon = this._config.icon?.trim() || 'mdi:timer-outline';
+    const title = this._config.name || 'Timer Settings';
+
     return html`
-      <div class="card" @click=${this._openDialog}>
+      <div
+        class="card ${this._feedback.stateClass}"
+        role="button"
+        tabindex="0"
+        aria-label=${title}
+        @click=${this._openDialog}
+        @keydown=${(e: KeyboardEvent) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            this._openDialog();
+          }
+        }}
+      >
         <div class="card-header">
           <div>
-            <h2 class="card-title">${this._config.name || "Timer Settings"}</h2>
+            <h2 class="card-title">${title}</h2>
             <p class="card-subtitle">Schedule HVAC action</p>
           </div>
-          <div class="timer-icon">⏱️</div>
+          <div class="timer-icon">
+            <ha-icon .icon=${icon}></ha-icon>
+          </div>
         </div>
       </div>
 
@@ -268,34 +457,31 @@ export class MatteTimerCard extends LitElement {
     `;
   }
 
-  private _openDialog() {
-    this._dialogOpen = true;
-    // Load current values from entities if available
-    if (this.hass && this._config.entity) {
-      const zone = this._config.entity;
-      const tempEntity = this.hass.states[`input_number.${zone}_ac_queued_temp`];
-      const fanEntity = this.hass.states[`input_select.${zone}_ac_queued_fan`];
-      const modeEntity = this.hass.states[`input_select.${zone}_ac_queued_mode`];
-
-      if (tempEntity?.state) {
-        this._temperature = parseFloat(tempEntity.state);
-      }
-      if (fanEntity?.state) {
-        this._fanMode = fanEntity.state;
-      }
-      if (modeEntity?.state) {
-        this._hvacMode = modeEntity.state;
-      }
-    }
-  }
-
   private _renderDialog() {
+    const unit = this.hass?.config?.unit_system?.temperature || '°C';
+    const isFahrenheit = unit === '°F';
+    const minTemp = isFahrenheit ? 60 : 16;
+    const maxTemp = isFahrenheit ? 86 : 30;
+
     return html`
       <div class="dialog-container" @click=${this._closeDialog}>
-        <div class="dialog" @click=${(e: Event) => e.stopPropagation()}>
+        <div
+          class="dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Schedule HVAC Action"
+          @click=${(e: Event) => e.stopPropagation()}
+        >
           <div class="dialog-header">
             <h2 class="dialog-title">Schedule HVAC Action</h2>
-            <button class="close-btn" @click=${this._closeDialog}>×</button>
+            <button
+              type="button"
+              class="close-btn"
+              aria-label="Close"
+              @click=${this._closeDialog}
+            >
+              <ha-icon .icon=${'mdi:close'}></ha-icon>
+            </button>
           </div>
 
           <div class="form-group">
@@ -317,9 +503,10 @@ export class MatteTimerCard extends LitElement {
             <input
               type="number"
               class="form-input"
-              .value=${this._minutes}
+              .value=${String(this._minutes)}
               @input=${(e: Event) => {
-                this._minutes = parseFloat((e.target as HTMLInputElement).value) || 0;
+                const val = parseFloat((e.target as HTMLInputElement).value);
+                this._minutes = Number.isNaN(val) ? 0 : val;
               }}
               min="1"
               max="480"
@@ -331,32 +518,34 @@ export class MatteTimerCard extends LitElement {
             <label class="form-label">HVAC Mode</label>
             <select
               class="form-select"
-              .value=${this._hvacMode}
+              name="hvac_mode"
               @change=${(e: Event) => {
                 this._hvacMode = (e.target as HTMLSelectElement).value;
               }}
             >
-              <option value="off">off</option>
-              <option value="heat">heat</option>
-              <option value="cool">cool</option>
-              <option value="dry">dry</option>
-              <option value="fan_only">fan_only</option>
-              <option value="auto">auto</option>
+              ${DEFAULT_HVAC_MODES.map(
+                (mode) => html`
+                  <option value=${mode} .selected=${this._hvacMode === mode}>
+                    ${this._formatOptionLabel(mode)}
+                  </option>
+                `,
+              )}
             </select>
             <div class="form-hint">Target HVAC mode</div>
           </div>
 
           <div class="form-group">
-            <label class="form-label">Temperature (°C)</label>
+            <label class="form-label">Temperature (${unit})</label>
             <input
               type="number"
               class="form-input"
-              .value=${this._temperature}
+              .value=${String(this._temperature)}
               @input=${(e: Event) => {
-                this._temperature = parseFloat((e.target as HTMLInputElement).value) || 21;
+                const val = parseFloat((e.target as HTMLInputElement).value);
+                this._temperature = Number.isNaN(val) ? 21 : val;
               }}
-              min="16"
-              max="30"
+              min=${minTemp}
+              max=${maxTemp}
               step="0.5"
             />
             <div class="form-hint">Target temperature (ignored when mode is off)</div>
@@ -366,144 +555,41 @@ export class MatteTimerCard extends LitElement {
             <label class="form-label">Fan Mode</label>
             <select
               class="form-select"
-              .value=${this._fanMode}
+              name="fan_mode"
               @change=${(e: Event) => {
                 this._fanMode = (e.target as HTMLSelectElement).value;
               }}
             >
-              <option value="auto">auto</option>
-              <option value="low">low</option>
-              <option value="medium">medium</option>
-              <option value="high">high</option>
+              ${DEFAULT_FAN_MODES.map(
+                (mode) => html`
+                  <option value=${mode} .selected=${this._fanMode === mode}>
+                    ${this._formatOptionLabel(mode)}
+                  </option>
+                `,
+              )}
             </select>
             <div class="form-hint">Optional fan mode (ignored when mode is off)</div>
           </div>
 
           <div class="action-buttons">
             <button
-              class="btn btn-primary"
+              type="button"
+              class="btn btn-primary ${this._feedback.pending ? 'loading' : ''}"
+              ?disabled=${this._feedback.pending}
               @click=${this._executeTimer}
-              ?class.loading=${this._feedback.pending}
             >
               Schedule Action
             </button>
-            <button class="btn btn-secondary" @click=${this._closeDialog}>
+            <button type="button" class="btn btn-secondary" @click=${this._closeDialog}>
               Cancel
             </button>
           </div>
 
-          ${this._feedback.error ? html`<div class="error">Failed to schedule action</div>` : nothing}
+          ${this._feedback.error ? html`<div class="error" role="alert">Failed to schedule action</div>` : nothing}
         </div>
       </div>
     `;
   }
-
-  private _closeDialog() {
-    this._dialogOpen = false;
-  }
-
-  private async _executeTimer() {
-    if (!this.hass || !this._config.entity) return;
-
-    const zone = this._zone || this._config.entity;
-    const minutes = this._minutes;
-    const hvacMode = this._hvacMode;
-    const temperature = this._temperature;
-    const fanMode = this._fanMode;
-
-    // Set input entities
-    try {
-      await this.hass.callService("input_select", "select_option", {
-        entity_id: `input_select.${zone}_ac_queued_mode`,
-        option: hvacMode,
-      });
-
-      if (hvacMode !== "off" && temperature) {
-        await this.hass.callService("input_number", "set_value", {
-          entity_id: `input_number.${zone}_ac_queued_temp`,
-          value: temperature,
-        });
-      }
-
-      if (hvacMode !== "off" && fanMode) {
-        await this.hass.callService("input_select", "select_option", {
-          entity_id: `input_select.${zone}_ac_queued_fan`,
-          option: fanMode,
-        });
-      }
-
-      // Start timer
-      await this.hass.callService("timer", "start", {
-        entity_id: `timer.${zone}_ac_delay`,
-        duration: minutes * 60,
-      });
-
-      this._feedback.clear();
-      this._closeDialog();
-    } catch (error) {
-      this._feedback.error = true;
-      console.error("Failed to execute timer:", error);
-    }
-  }
-
-  protected updated(changedProperties: Map<string, unknown>) {
-    super.updated(changedProperties);
-    if (changedProperties.has("_config")) {
-      const config = changedProperties.get("_config");
-      if (config && (config as MatteTimerCardConfig).entity) {
-        this._zone = (config as MatteTimerCardConfig).entity!;
-      }
-    }
-  }
-
-  static getConfigElement() {
-    return document.createElement('matte-timer-card-editor');
-  }
 }
 
-export interface MatteTimerCardConfig {
-  type: string;
-  entity: string;
-  name?: string;
-}
-
-// Editor element for configuration
-class MatteTimerCardEditor extends LitElement {
-  static properties = {
-    hass: { attribute: false },
-    _config: { state: true },
-  };
-
-  declare hass: HomeAssistant;
-  declare private _config: MatteTimerCardConfig;
-
-  constructor() {
-    super();
-    this._config = { type: 'matte-timer-card', entity: '' };
-  }
-
-  setConfig(config: MatteTimerCardConfig) {
-    this._config = config;
-  }
-
-  render() {
-    return html`
-      <ha-form-group>
-        <ha-textfield
-          label="Entity"
-          .value=${this._config.entity || ''}
-          @input=${(e: Event) => {
-            const target = e.target as HTMLInputElement;
-            this._config = { ...this._config, entity: target.value };
-            emitConfigChanged(this, this._config);
-          }}
-        ></ha-textfield>
-      </ha-form-group>
-    `;
-  }
-}
-
-defineCustomElement('matte-timer-card-editor', MatteTimerCardEditor);
-
-// Register the custom element
-defineCustomElement("matte-timer-card", MatteTimerCard);
+defineCustomElement('matte-timer-card', MatteTimerCard);

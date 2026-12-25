@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing, PropertyValues } from 'lit';
 import { matteTokens } from '../styles/tokens';
-import { labeledPillSectionStyles, powerButtonStyles } from '../styles/shared';
+import { labeledPillSectionStyles, powerButtonStyles, scheduleDialogStyles } from '../styles/shared';
 import {
   accentTextColor,
   ACCENTS,
@@ -27,6 +27,7 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
+import { ScheduleTimerController } from '../utils/schedule';
 import { defineCustomElement, isEntityUnavailable } from '../utils/entities';
 import {
   ACCENT_OPTIONS,
@@ -49,6 +50,7 @@ export interface MatteMediaPlayerCardConfig {
   show_sources?: boolean;
   show_sound_modes?: boolean;
   show_shuffle_repeat?: boolean;
+  show_schedule?: boolean;
   secondary_info?: SecondaryInfoMode;
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
@@ -94,6 +96,7 @@ export class MatteMediaPlayerCard extends LitElement {
   private _clearDraftTimer: number | null = null;
   private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
+  private _schedule = new ScheduleTimerController(this);
   private _optimistic = new OptimisticToggleController(this);
 
   private _isEntityUnavailable(): boolean {
@@ -153,6 +156,7 @@ export class MatteMediaPlayerCard extends LitElement {
     matteTokens,
     powerButtonStyles,
     labeledPillSectionStyles,
+    scheduleDialogStyles,
     css`
       .card {
         height: 100%;
@@ -480,6 +484,7 @@ export class MatteMediaPlayerCard extends LitElement {
     super.disconnectedCallback();
     this._gestures.clear();
     this._feedback.clear();
+    this._schedule.clear();
     this._optimistic.clear();
     this._ticker.clear();
     if (this._clearDraftTimer !== null) {
@@ -535,6 +540,10 @@ export class MatteMediaPlayerCard extends LitElement {
     };
   }
 
+  updated() {
+    this._schedule.syncSelects(this.shadowRoot);
+  }
+
   static getConfigForm() {
     return {
       schema: [
@@ -556,7 +565,10 @@ export class MatteMediaPlayerCard extends LitElement {
             { name: 'show_sources', selector: { boolean: {} } },
             { name: 'show_sound_modes', selector: { boolean: {} } },
           ),
-          { name: 'show_shuffle_repeat', selector: { boolean: {} } },
+          gridRow(
+            { name: 'show_shuffle_repeat', selector: { boolean: {} } },
+            { name: 'show_schedule', selector: { boolean: {} } },
+          ),
         ]),
         expandableSection('Appearance', 'mdi:palette-outline', [
           gridRow(
@@ -589,6 +601,7 @@ export class MatteMediaPlayerCard extends LitElement {
         show_sources: 'Show Source Selector',
         show_sound_modes: 'Show Sound Mode Selector',
         show_shuffle_repeat: 'Show Shuffle & Repeat',
+        show_schedule: 'Show Schedule Button',
       }),
       computeHelper: makeHelperComputer({
         show_artwork: 'Displays entity_picture thumbnail while active.',
@@ -898,6 +911,17 @@ export class MatteMediaPlayerCard extends LitElement {
           >
             <ha-icon icon="mdi:power"></ha-icon>
           </button>
+          ${this._config.show_schedule
+            ? this._schedule.renderButton({
+                disabled: isUnavailable,
+                title: 'Sleep timer / schedule',
+                onOpen: () =>
+                  this._schedule.openDialog({
+                    minutes: 30,
+                    action: isPlaying ? 'media_pause' : isOn ? 'turn_off' : 'turn_on',
+                  }),
+              })
+            : nothing}
         </div>
 
         <div class="controls-row" style="grid-template-columns:${controlsCols};">
@@ -1099,6 +1123,35 @@ export class MatteMediaPlayerCard extends LitElement {
             `
           : ''}
       </div>
+      ${this._config.show_schedule
+        ? this._schedule.renderDialog({
+            hass: this.hass,
+            entity,
+            feedback: this._feedback,
+            title: `Schedule ${name}`,
+            actions: [
+              { value: 'turn_off', label: 'Turn Off' },
+              { value: 'media_pause', label: 'Pause' },
+              { value: 'media_play', label: 'Play' },
+              { value: 'turn_on', label: 'Turn On' },
+            ],
+            onSubmit: ({ minutes, action }) => {
+              const label =
+                action === 'media_pause'
+                  ? 'Pause'
+                  : action === 'media_play'
+                    ? 'Play'
+                    : action === 'turn_on'
+                      ? 'Turn on'
+                      : 'Turn off';
+              this._schedule.scheduleDelayed(minutes, label, this._feedback, () =>
+                this.hass.callService('media_player', action, {
+                  entity_id: this._config.entity,
+                }),
+              );
+            },
+          })
+        : nothing}
     `;
   }
 }

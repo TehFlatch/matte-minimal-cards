@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing, PropertyValues } from 'lit';
 import { matteTokens } from '../styles/tokens';
+import { scheduleDialogStyles } from '../styles/shared';
 import {
   accentTextColor,
   ACCENTS,
@@ -24,6 +25,7 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
+import { ScheduleTimerController } from '../utils/schedule';
 import { defineCustomElement } from '../utils/entities';
 import {
   ACCENT_OPTIONS,
@@ -43,6 +45,7 @@ export interface MatteCoverCardConfig {
   accent?: string;
   show_position?: boolean;
   show_tilt?: boolean;
+  show_schedule?: boolean;
   secondary_info?: SecondaryInfoMode;
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
@@ -108,6 +111,7 @@ export class MatteCoverCard extends LitElement {
   private _clearTiltTimer: number | null = null;
   private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
+  private _schedule = new ScheduleTimerController(this);
 
   private _isEntityUnavailable(): boolean {
     const state = this.hass?.states?.[this._config?.entity ?? '']?.state;
@@ -165,6 +169,7 @@ export class MatteCoverCard extends LitElement {
 
   static styles = [
     matteTokens,
+    scheduleDialogStyles,
     css`
       .card {
         height: 100%;
@@ -428,6 +433,7 @@ export class MatteCoverCard extends LitElement {
     super.disconnectedCallback();
     this._gesture.clear();
     this._feedback.clear();
+    this._schedule.clear();
     this._clearTimers();
     this._ticker.clear();
   }
@@ -481,6 +487,10 @@ export class MatteCoverCard extends LitElement {
     };
   }
 
+  updated() {
+    this._schedule.syncSelects(this.shadowRoot);
+  }
+
   static getConfigForm() {
     return {
       schema: [
@@ -498,6 +508,7 @@ export class MatteCoverCard extends LitElement {
             { name: 'show_position', selector: { boolean: {} } },
             { name: 'show_tilt', selector: { boolean: {} } },
           ),
+          { name: 'show_schedule', selector: { boolean: {} } },
         ]),
         expandableSection('Appearance', 'mdi:palette-outline', [
           gridRow(
@@ -527,6 +538,7 @@ export class MatteCoverCard extends LitElement {
         entity: 'Cover Entity',
         show_position: 'Show Position Slider',
         show_tilt: 'Show Tilt Slider',
+        show_schedule: 'Show Schedule Button',
       }),
       computeHelper: makeHelperComputer({
         show_tilt: 'Shown only when the cover reports a tilt position.',
@@ -867,6 +879,17 @@ export class MatteCoverCard extends LitElement {
                 ${displayPos}%
               </div>`
             : ''}
+          ${this._config.show_schedule
+            ? this._schedule.renderButton({
+                disabled: isUnavailable,
+                onOpen: () =>
+                  this._schedule.openDialog({
+                    minutes: 30,
+                    action: isOpenOrMoving ? 'close' : 'open',
+                    level: displayPos,
+                  }),
+              })
+            : nothing}
         </div>
 
         ${renderPositionSlider
@@ -924,6 +947,52 @@ export class MatteCoverCard extends LitElement {
             `
           : ''}
       </div>
+      ${this._config.show_schedule
+        ? this._schedule.renderDialog({
+            hass: this.hass,
+            entity,
+            feedback: this._feedback,
+            title: `Schedule ${name}`,
+            actions: [
+              { value: 'close', label: 'Close' },
+              { value: 'open', label: 'Open' },
+              { value: 'stop', label: 'Stop' },
+              ...(supportsSetPosition ? [{ value: 'set_position', label: 'Set Position' }] : []),
+            ],
+            levelLabel: supportsSetPosition ? 'Position (%)' : undefined,
+            levelMin: 0,
+            levelMax: 100,
+            levelStep: 1,
+            showLevelForActions: ['set_position'],
+            onSubmit: ({ minutes, action, level }) => {
+              const label =
+                action === 'set_position'
+                  ? `Position ${Math.round(level)}%`
+                  : action === 'open'
+                    ? 'Open'
+                    : action === 'stop'
+                      ? 'Stop'
+                      : 'Close';
+              this._schedule.scheduleDelayed(minutes, label, this._feedback, () => {
+                if (action === 'set_position') {
+                  return this.hass.callService('cover', 'set_cover_position', {
+                    entity_id: this._config.entity,
+                    position: Math.min(100, Math.max(0, Math.round(level))),
+                  });
+                }
+                const service =
+                  action === 'open'
+                    ? 'open_cover'
+                    : action === 'stop'
+                      ? 'stop_cover'
+                      : 'close_cover';
+                return this.hass.callService('cover', service, {
+                  entity_id: this._config.entity,
+                });
+              });
+            },
+          })
+        : nothing}
     `;
   }
 }

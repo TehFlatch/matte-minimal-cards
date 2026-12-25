@@ -83,6 +83,11 @@ export class MatteClimateCard extends LitElement {
     hass: { attribute: false },
     _config: { state: true },
     _draftTemp: { state: true },
+    _scheduleDialogOpen: { state: true },
+    _scheduleMinutes: { state: true },
+    _scheduleHvacMode: { state: true },
+    _scheduleTemperature: { state: true },
+    _scheduleFanMode: { state: true },
   };
 
   declare hass: HomeAssistant;
@@ -349,152 +354,175 @@ export class MatteClimateCard extends LitElement {
         opacity: 1;
       }
       .schedule-btn {
-        width: 36px;
-        height: 36px;
-        margin-left: 8px;
-        border: none;
+        appearance: none;
+        width: 34px;
+        height: 34px;
+        margin-left: 6px;
+        border: 1px solid var(--mm-border);
         border-radius: 50%;
-        background: transparent;
-        color: var(--primary-text-color);
+        padding: 0;
+        background: var(--mm-bg-inner);
+        color: var(--mm-icon-color);
+        --mdc-icon-size: 18px;
         cursor: pointer;
-        display: flex;
+        display: inline-flex;
         align-items: center;
         justify-content: center;
-        transition: all 0.2s ease;
+        transition:
+          color var(--mm-dur) var(--mm-ease),
+          background var(--mm-dur) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .schedule-btn:hover {
-        background: rgba(0, 0, 0, 0.1);
+      .schedule-btn:not(:disabled):hover {
+        color: var(--mm-text);
+      }
+      .schedule-btn:not(:disabled):active {
+        transform: scale(0.92);
       }
       .schedule-btn:disabled {
-        opacity: 0.3;
-        cursor: not-allowed;
+        opacity: 0.4;
+        cursor: default;
       }
       .schedule-dialog-overlay {
         position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background: rgba(0, 0, 0, 0.5);
+        inset: 0;
+        background: rgba(0, 0, 0, 0.55);
         display: flex;
         align-items: center;
         justify-content: center;
         z-index: 1000;
-        animation: fadeIn 0.2s ease;
-      }
-      @keyframes fadeIn {
-        from { opacity: 0; }
-        to { opacity: 1; }
+        padding: 16px;
+        box-sizing: border-box;
       }
       .schedule-dialog {
-        background: var(--ha-card-background);
-        border-radius: 16px;
-        padding: 24px;
-        width: 90%;
+        background: var(--mm-bg);
+        border: 1px solid var(--mm-border);
+        border-radius: var(--mm-radius-card);
+        padding: 20px;
+        width: 100%;
         max-width: 400px;
         max-height: 90vh;
         overflow-y: auto;
-        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-        animation: slideUp 0.3s ease;
-      }
-      @keyframes slideUp {
-        from { transform: translateY(20px); opacity: 0; }
-        to { transform: translateY(0); opacity: 1; }
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
       }
       .schedule-dialog-header {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        margin-bottom: 20px;
-        padding-bottom: 16px;
-        border-bottom: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+        margin-bottom: 18px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--mm-border);
       }
       .schedule-dialog-title {
-        font-size: 20px;
+        font-size: 17px;
         font-weight: 600;
-        color: var(--primary-text-color);
+        color: var(--mm-text);
         margin: 0;
       }
       .schedule-dialog-close {
-        background: none;
+        appearance: none;
+        background: transparent;
         border: none;
-        font-size: 24px;
-        color: var(--secondary-text-color);
-        cursor: pointer;
-        padding: 8px;
+        width: 32px;
+        height: 32px;
         border-radius: 50%;
-        transition: background 0.2s;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--mm-muted);
+        cursor: pointer;
+        --mdc-icon-size: 18px;
+        transition: background var(--mm-dur-fast) var(--mm-ease), color var(--mm-dur-fast) var(--mm-ease);
       }
       .schedule-dialog-close:hover {
-        background: rgba(0, 0, 0, 0.1);
+        background: var(--mm-bg-inner);
+        color: var(--mm-text);
       }
       .schedule-form-group {
-        margin-bottom: 20px;
+        margin-bottom: 16px;
       }
       .schedule-form-label {
         display: block;
-        font-size: 13px;
+        font-size: 12px;
         font-weight: 500;
-        color: var(--secondary-text-color);
-        margin-bottom: 8px;
-        text-transform: capitalize;
+        color: var(--mm-muted);
+        margin-bottom: 6px;
       }
       .schedule-form-input,
       .schedule-form-select {
         width: 100%;
-        padding: 12px 16px;
-        border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
-        border-radius: 8px;
-        font-size: 16px;
-        background: var(--ha-card-background);
-        color: var(--primary-text-color);
-        transition: border-color 0.2s;
+        box-sizing: border-box;
+        padding: 10px 12px;
+        border: 1px solid var(--mm-border);
+        border-radius: var(--mm-radius-inner, 10px);
+        font-size: 14px;
+        font-family: inherit;
+        background: var(--mm-bg-inner);
+        color: var(--mm-text);
+        transition: border-color var(--mm-dur-fast) var(--mm-ease);
       }
       .schedule-form-input:focus,
       .schedule-form-select:focus {
         outline: none;
-        border-color: var(--accent-color);
+        border-color: var(--mm-accent, var(--accent-color));
       }
       .schedule-form-hint {
-        font-size: 12px;
-        color: var(--secondary-text-color);
-        margin-top: 6px;
+        font-size: 11px;
+        color: var(--mm-subtle, var(--mm-muted));
+        margin-top: 4px;
       }
       .action-buttons {
         display: flex;
-        gap: 12px;
-        margin-top: 24px;
+        gap: 10px;
+        margin-top: 20px;
       }
       .schedule-btn-primary {
         flex: 1;
-        padding: 14px 20px;
+        appearance: none;
+        font-family: inherit;
+        padding: 11px 16px;
         border: none;
-        border-radius: 8px;
-        font-size: 15px;
+        border-radius: var(--mm-radius-pill);
+        font-size: 14px;
         font-weight: 500;
         cursor: pointer;
-        background: var(--accent-color);
-        color: white;
-        transition: all 0.2s;
+        background: var(--mm-accent, var(--accent-color, #38bdf8));
+        color: #fff;
+        transition:
+          opacity var(--mm-dur-fast) var(--mm-ease),
+          transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .schedule-btn-primary:hover {
-        opacity: 0.9;
-        transform: translateY(-1px);
+      .schedule-btn-primary:hover:not(:disabled) {
+        opacity: 0.92;
+      }
+      .schedule-btn-primary:active:not(:disabled) {
+        transform: scale(0.97);
+      }
+      .schedule-btn-primary:disabled {
+        opacity: 0.6;
+        cursor: default;
       }
       .schedule-btn-secondary {
         flex: 1;
-        padding: 14px 20px;
-        border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
-        border-radius: 8px;
-        font-size: 15px;
+        appearance: none;
+        font-family: inherit;
+        padding: 11px 16px;
+        border: 1px solid var(--mm-border);
+        border-radius: var(--mm-radius-pill);
+        font-size: 14px;
         font-weight: 500;
         cursor: pointer;
-        background: transparent;
-        color: var(--secondary-text-color);
-        transition: all 0.2s;
+        background: var(--mm-bg-inner);
+        color: var(--mm-text);
+        transition: border-color var(--mm-dur-fast) var(--mm-ease);
       }
-      .schedule-btn-secondary:hover {
-        background: rgba(0, 0, 0, 0.05);
+      .schedule-btn-secondary:hover:not(:disabled) {
+        border-color: var(--mm-muted);
+      }
+      .schedule-error {
+        color: #ef4444;
+        font-size: 12px;
+        margin-top: 10px;
       }
     `,
   ];
@@ -531,6 +559,16 @@ export class MatteClimateCard extends LitElement {
           window.clearTimeout(this._clearDraftTimer);
           this._clearDraftTimer = null;
         }
+      }
+    }
+    if (this._scheduleDialogOpen) {
+      const hvacSelect = this.shadowRoot?.querySelector<HTMLSelectElement>('select[name="hvac_mode"]');
+      if (hvacSelect && hvacSelect.value !== this._scheduleHvacMode) {
+        hvacSelect.value = this._scheduleHvacMode;
+      }
+      const fanSelect = this.shadowRoot?.querySelector<HTMLSelectElement>('select[name="fan_mode"]');
+      if (fanSelect && fanSelect.value !== this._scheduleFanMode) {
+        fanSelect.value = this._scheduleFanMode;
       }
     }
   }
@@ -596,8 +634,9 @@ export class MatteClimateCard extends LitElement {
           },
           gridRow(
             { name: "show_power", selector: { boolean: {} } },
-            { name: "read_only", selector: { boolean: {} } },
+            { name: "show_schedule", selector: { boolean: {} } },
           ),
+          { name: "read_only", selector: { boolean: {} } },
         ]),
         expandableSection("Temperature Range & Colors", "mdi:thermometer-lines", [
           gridRow(
@@ -639,6 +678,7 @@ export class MatteClimateCard extends LitElement {
         show_steppers: "Show − / + Steppers",
         show_swing_modes: "Show Swing Modes",
         show_power: "Show Header Power Toggle",
+        show_schedule: "Show Schedule Button",
         min_temp: "Minimum Temperature",
         max_temp: "Maximum Temperature",
         step: "Temperature Step",
@@ -648,6 +688,7 @@ export class MatteClimateCard extends LitElement {
       computeHelper: makeHelperComputer({
         hvac_modes: "Leave empty to auto-detect supported modes from the entity.",
         humidity_entity: "Optional override if the thermostat lacks current_humidity.",
+        show_schedule: "Displays a timer button to queue delayed HVAC actions using helper entities.",
         min_temp: "Leave blank to use the entity's default minimum.",
         max_temp: "Leave blank to use the entity's default maximum.",
       }),
@@ -808,6 +849,39 @@ export class MatteClimateCard extends LitElement {
   }
 
   private _openScheduleDialog() {
+    const entity = this.hass?.states[this._config.entity];
+    const zone = this._config.entity.split('.').pop() || 'climate';
+    const queuedMode = this.hass?.states[`input_select.${zone}_ac_queued_mode`];
+    const queuedTemp = this.hass?.states[`input_number.${zone}_ac_queued_temp`];
+    const queuedFan = this.hass?.states[`input_select.${zone}_ac_queued_fan`];
+
+    const fallbackMode =
+      entity?.state && entity.state !== 'unavailable' && entity.state !== 'unknown'
+        ? entity.state
+        : 'off';
+    const fallbackTemp =
+      typeof entity?.attributes?.temperature === 'number'
+        ? entity.attributes.temperature
+        : 21;
+    const fallbackFan =
+      typeof entity?.attributes?.fan_mode === 'string'
+        ? entity.attributes.fan_mode
+        : Array.isArray(entity?.attributes?.fan_modes) && entity.attributes.fan_modes.length > 0
+          ? entity.attributes.fan_modes[0]
+          : 'auto';
+
+    this._scheduleMinutes = 30;
+    this._scheduleHvacMode =
+      queuedMode?.state && queuedMode.state !== 'unavailable' && queuedMode.state !== 'unknown'
+        ? queuedMode.state
+        : fallbackMode;
+    const parsedTemp = queuedTemp?.state ? parseFloat(queuedTemp.state) : NaN;
+    this._scheduleTemperature = !Number.isNaN(parsedTemp) ? parsedTemp : fallbackTemp;
+    this._scheduleFanMode =
+      queuedFan?.state && queuedFan.state !== 'unavailable' && queuedFan.state !== 'unknown'
+        ? queuedFan.state
+        : fallbackFan;
+
     this._scheduleDialogOpen = true;
   }
 
@@ -815,39 +889,45 @@ export class MatteClimateCard extends LitElement {
     this._scheduleDialogOpen = false;
   }
 
-  private _executeScheduledAction(minutes: number, hvacMode: string, temperature?: number, fanMode?: string) {
+  private _executeScheduledAction(
+    minutes: number,
+    hvacMode: string,
+    temperature?: number,
+    fanMode?: string,
+  ) {
     const entity = this.hass?.states[this._config.entity];
     if (!entity) return;
 
     const zone = this._config.entity.split('.').pop() || 'climate';
+    const clampedMinutes = Math.min(480, Math.max(1, Math.round(Number(minutes)) || 30));
 
-    // Set input entities
-    this.hass.callService("input_select", "select_option", {
-      entity_id: `input_select.${zone}_ac_queued_mode`,
-      option: hvacMode,
-    });
-
-    if (hvacMode !== "off" && temperature !== undefined) {
-      this.hass.callService("input_number", "set_value", {
-        entity_id: `input_number.${zone}_ac_queued_temp`,
-        value: temperature,
+    this._feedback.run(async () => {
+      await this.hass.callService("input_select", "select_option", {
+        entity_id: `input_select.${zone}_ac_queued_mode`,
+        option: hvacMode,
       });
-    }
 
-    if (hvacMode !== "off" && fanMode !== undefined) {
-      this.hass.callService("input_select", "select_option", {
-        entity_id: `input_select.${zone}_ac_queued_fan`,
-        option: fanMode,
+      if (hvacMode !== "off" && temperature !== undefined && !Number.isNaN(temperature)) {
+        await this.hass.callService("input_number", "set_value", {
+          entity_id: `input_number.${zone}_ac_queued_temp`,
+          value: temperature,
+        });
+      }
+
+      if (hvacMode !== "off" && fanMode) {
+        await this.hass.callService("input_select", "select_option", {
+          entity_id: `input_select.${zone}_ac_queued_fan`,
+          option: fanMode,
+        });
+      }
+
+      await this.hass.callService("timer", "start", {
+        entity_id: `timer.${zone}_ac_delay`,
+        duration: Math.round(clampedMinutes * 60),
       });
-    }
 
-    // Start timer
-    this.hass.callService("timer", "start", {
-      entity_id: `timer.${zone}_ac_delay`,
-      duration: minutes * 60,
+      this._closeScheduleDialog();
     });
-
-    this._closeScheduleDialog();
   }
 
   render() {
@@ -1550,14 +1630,39 @@ export class MatteClimateCard extends LitElement {
     const entity = this.hass?.states[this._config.entity];
     if (!entity) return nothing;
 
-    const zone = this._config.entity.split('.').pop() || 'climate';
+    const unit = this.hass?.config?.unit_system?.temperature || "°C";
+    const isFahrenheit = unit === "°F";
+    const minTemp = this._config.min_temp ?? entity.attributes.min_temp ?? (isFahrenheit ? 60 : 16);
+    const maxTemp = this._config.max_temp ?? entity.attributes.max_temp ?? (isFahrenheit ? 86 : 30);
+    const step = this._config.step ?? entity.attributes.target_temp_step ?? 0.5;
+    const hvacModes: string[] =
+      Array.isArray(entity.attributes.hvac_modes) && entity.attributes.hvac_modes.length > 0
+        ? entity.attributes.hvac_modes
+        : ["off", "heat", "cool", "dry", "fan_only", "auto"];
+    const fanModes: string[] =
+      Array.isArray(entity.attributes.fan_modes) && entity.attributes.fan_modes.length > 0
+        ? entity.attributes.fan_modes
+        : ["auto", "low", "medium", "high"];
 
     return html`
       <div class="schedule-dialog-overlay" @click=${this._closeScheduleDialog}>
-        <div class="schedule-dialog" @click=${(e: Event) => e.stopPropagation()}>
+        <div
+          class="schedule-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Schedule HVAC Action"
+          @click=${(e: Event) => e.stopPropagation()}
+        >
           <div class="schedule-dialog-header">
             <h2 class="schedule-dialog-title">Schedule HVAC Action</h2>
-            <button class="schedule-dialog-close" @click=${this._closeScheduleDialog}>×</button>
+            <button
+              type="button"
+              class="schedule-dialog-close"
+              aria-label="Close"
+              @click=${this._closeScheduleDialog}
+            >
+              <ha-icon .icon=${"mdi:close"}></ha-icon>
+            </button>
           </div>
 
           <div class="schedule-dialog-content">
@@ -1566,10 +1671,10 @@ export class MatteClimateCard extends LitElement {
               <input
                 type="number"
                 class="schedule-form-input"
-                .value="30"
+                .value=${String(this._scheduleMinutes)}
                 @input=${(e: Event) => {
-                  const minutes = parseFloat((e.target as HTMLInputElement).value) || 30;
-                  this._scheduleMinutes = minutes;
+                  const val = parseFloat((e.target as HTMLInputElement).value);
+                  this._scheduleMinutes = Number.isNaN(val) ? 30 : val;
                 }}
                 min="1"
                 max="480"
@@ -1581,57 +1686,86 @@ export class MatteClimateCard extends LitElement {
               <label class="schedule-form-label">HVAC Mode</label>
               <select
                 class="schedule-form-select"
-                .value=${entity.state === 'off' ? 'off' : (entity.state as string)}
+                name="hvac_mode"
                 @change=${(e: Event) => {
                   this._scheduleHvacMode = (e.target as HTMLSelectElement).value;
                 }}
               >
-                ${entity.attributes.hvac_mode ? entity.attributes.hvac_mode.map((mode: string) => html`
-                  <option value="${mode}">${mode}</option>
-                `) : html`
-                  <option value="off">off</option>
-                  <option value="heat">heat</option>
-                  <option value="cool">cool</option>
-                  <option value="dry">dry</option>
-                  <option value="fan_only">fan_only</option>
-                  <option value="auto">auto</option>
-                `}
+                ${hvacModes.map(
+                  (mode: string) => html`
+                    <option value=${mode} .selected=${this._scheduleHvacMode === mode}>
+                      ${this._formatOptionLabel(mode)}
+                    </option>
+                  `,
+                )}
               </select>
               <div class="schedule-form-hint">Target HVAC mode</div>
             </div>
 
             <div class="schedule-form-group">
-              <label class="schedule-form-label">Temperature (°C)</label>
+              <label class="schedule-form-label">Temperature (${unit})</label>
               <input
                 type="number"
                 class="schedule-form-input"
-                .value=${entity.attributes.temperature ?? 21}
+                .value=${String(this._scheduleTemperature)}
                 @input=${(e: Event) => {
-                  this._scheduleTemperature = parseFloat((e.target as HTMLInputElement).value) || 21;
+                  const val = parseFloat((e.target as HTMLInputElement).value);
+                  this._scheduleTemperature = Number.isNaN(val) ? 21 : val;
                 }}
-                min="16"
-                max="30"
-                step="0.5"
+                min=${minTemp}
+                max=${maxTemp}
+                step=${step}
               />
               <div class="schedule-form-hint">Target temperature (ignored when mode is off)</div>
             </div>
 
+            <div class="schedule-form-group">
+              <label class="schedule-form-label">Fan Mode</label>
+              <select
+                class="schedule-form-select"
+                name="fan_mode"
+                @change=${(e: Event) => {
+                  this._scheduleFanMode = (e.target as HTMLSelectElement).value;
+                }}
+              >
+                ${fanModes.map(
+                  (mode: string) => html`
+                    <option value=${mode} .selected=${this._scheduleFanMode === mode}>
+                      ${this._formatOptionLabel(mode)}
+                    </option>
+                  `,
+                )}
+              </select>
+              <div class="schedule-form-hint">Target fan mode (ignored when mode is off)</div>
+            </div>
+
             <div class="action-buttons">
               <button
+                type="button"
                 class="schedule-btn-primary"
-                @click=${() => this._executeScheduledAction(
-                  this._scheduleMinutes,
-                  this._scheduleHvacMode,
-                  this._scheduleTemperature,
-                  this._scheduleFanMode
-                )}
+                ?disabled=${this._feedback.pending}
+                @click=${() =>
+                  this._executeScheduledAction(
+                    this._scheduleMinutes,
+                    this._scheduleHvacMode,
+                    this._scheduleTemperature,
+                    this._scheduleFanMode,
+                  )}
               >
                 Schedule Action
               </button>
-              <button class="schedule-btn-secondary" @click=${this._closeScheduleDialog}>
+              <button
+                type="button"
+                class="schedule-btn-secondary"
+                @click=${this._closeScheduleDialog}
+              >
                 Cancel
               </button>
             </div>
+
+            ${this._feedback.error
+              ? html`<div class="schedule-error" role="alert">Failed to schedule action</div>`
+              : nothing}
           </div>
         </div>
       </div>

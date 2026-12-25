@@ -1,6 +1,6 @@
 import { LitElement, html, css, PropertyValues, nothing } from 'lit';
 import { matteTokens } from '../styles/tokens';
-import { labeledPillSectionStyles, powerButtonStyles } from '../styles/shared';
+import { labeledPillSectionStyles, powerButtonStyles, scheduleDialogStyles } from '../styles/shared';
 import {
   accentTextColor,
   ACCENTS,
@@ -28,6 +28,7 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
+import { ScheduleTimerController } from '../utils/schedule';
 import { defineCustomElement } from '../utils/entities';
 import {
   ACCENT_OPTIONS,
@@ -58,6 +59,7 @@ export interface MatteLightCardConfig {
   name?: string;
   icon?: string;
   show_power?: boolean;
+  show_schedule?: boolean;
   dimmable?: boolean;
   color_support?: boolean;
   color_temp?: boolean;
@@ -212,6 +214,7 @@ export class MatteLightCard extends LitElement {
   private _clearSceneTimer: number | null = null;
   private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
+  private _schedule = new ScheduleTimerController(this);
   private _optimistic = new OptimisticToggleController(this);
 
   private _isEntityUnavailable(): boolean {
@@ -279,6 +282,7 @@ export class MatteLightCard extends LitElement {
     matteTokens,
     powerButtonStyles,
     labeledPillSectionStyles,
+    scheduleDialogStyles,
     css`
       .card {
         height: 100%;
@@ -663,6 +667,7 @@ export class MatteLightCard extends LitElement {
     super.disconnectedCallback();
     this._gesture.clear();
     this._feedback.clear();
+    this._schedule.clear();
     this._optimistic.clear();
     if (this._clearDraftTimer !== null) {
       window.clearTimeout(this._clearDraftTimer);
@@ -705,6 +710,7 @@ export class MatteLightCard extends LitElement {
     ) {
       this._draftScene = null;
     }
+    this._schedule.syncSelects(this.shadowRoot);
   }
 
   setConfig(config: MatteLightCardConfig) {
@@ -1168,7 +1174,7 @@ export class MatteLightCard extends LitElement {
                 </div>`
               : ''}
           </div>
-          ${(dimmable && showSliderFill) || showPower
+          ${(dimmable && showSliderFill) || showPower || this._config.show_schedule
             ? html`
                 <div class="header-right">
                   ${dimmable && showSliderFill
@@ -1199,6 +1205,17 @@ export class MatteLightCard extends LitElement {
                           <ha-icon .icon=${'mdi:power'}></ha-icon>
                         </button>
                       `
+                    : nothing}
+                  ${this._config.show_schedule
+                    ? this._schedule.renderButton({
+                        disabled: isUnavailable,
+                        onOpen: () =>
+                          this._schedule.openDialog({
+                            minutes: 30,
+                            action: isOn ? 'turn_off' : 'turn_on',
+                            level: pct > 0 ? pct : 100,
+                          }),
+                      })
                     : nothing}
                 </div>
               `
@@ -1530,6 +1547,37 @@ export class MatteLightCard extends LitElement {
             `
           : ''}
       </div>
+      ${this._config.show_schedule
+        ? this._schedule.renderDialog({
+            hass: this.hass,
+            entity,
+            feedback: this._feedback,
+            title: `Schedule ${name}`,
+            actions: [
+              { value: 'turn_off', label: 'Turn Off' },
+              { value: 'turn_on', label: 'Turn On' },
+            ],
+            levelLabel: dimmable ? 'Brightness (%)' : undefined,
+            levelMin: 1,
+            levelMax: 100,
+            levelStep: 1,
+            showLevelForActions: ['turn_on'],
+            onSubmit: ({ minutes, action, level }) => {
+              const label = action === 'turn_on' ? (dimmable ? `On ${Math.round(level)}%` : 'Turn on') : 'Turn off';
+              this._schedule.scheduleDelayed(minutes, label, this._feedback, () => {
+                const domain = this._config.entity.split('.')[0] === 'scene' ? 'scene' : 'light';
+                if (action === 'turn_off') {
+                  return this.hass.callService(domain, 'turn_off', { entity_id: this._config.entity });
+                }
+                const data: Record<string, any> = { entity_id: this._config.entity };
+                if (domain === 'light' && dimmable && level > 0) {
+                  data.brightness_pct = Math.min(100, Math.max(1, Math.round(level)));
+                }
+                return this.hass.callService(domain, 'turn_on', data);
+              });
+            },
+          })
+        : nothing}
     `;
   }
 }
@@ -1539,6 +1587,7 @@ const LIGHT_TOP_KEYS: Array<keyof MatteLightCardConfig> = [
   'name',
   'icon',
   'show_power',
+  'show_schedule',
   'dimmable',
   'color_support',
   'color_temp',
@@ -1567,16 +1616,17 @@ const LIGHT_TOP_SCHEMA = [
   expandableSection('Controls & Features', 'mdi:tune-variant', [
     gridRow(
       { name: 'show_power', selector: { boolean: {} } },
+      { name: 'show_schedule', selector: { boolean: {} } },
+    ),
+    gridRow(
       { name: 'dimmable', selector: { boolean: {} } },
-    ),
-    gridRow(
       { name: 'color_support', selector: { boolean: {} } },
-      { name: 'color_temp', selector: { boolean: {} } },
     ),
     gridRow(
+      { name: 'color_temp', selector: { boolean: {} } },
       { name: 'show_effects', selector: { boolean: {} } },
-      { name: 'collapse_when_off', selector: { boolean: {} } },
     ),
+    { name: 'collapse_when_off', selector: { boolean: {} } },
   ]),
 ];
 
@@ -1646,6 +1696,7 @@ const HA_SCENE_PRESET_SCHEMA = [
 const computeLightEditorLabel = makeLabelComputer({
   entity: 'Light / Scene Entity',
   show_power: 'Show Header Power Toggle',
+  show_schedule: 'Show Schedule Button',
   dimmable: 'Dimmable',
   color_support: 'Color Support',
   color_temp: 'Color Temperature',

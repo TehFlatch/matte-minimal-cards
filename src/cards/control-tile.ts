@@ -1,5 +1,6 @@
 import { LitElement, html, svg, css, nothing } from "lit";
 import { matteTokens } from "../styles/tokens";
+import { scheduleDialogStyles } from "../styles/shared";
 import {
   accentTextColor,
   ACCENTS,
@@ -26,6 +27,7 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
+import { isSchedulableDomain, ScheduleTimerController } from "../utils/schedule";
 import { defineCustomElement, isEntityUnavailable } from "../utils/entities";
 import { SparklineController } from "../utils/history";
 import {
@@ -48,6 +50,7 @@ export interface MatteControlTileConfig {
   accent?: string;
   auto_color?: boolean;
   thresholds?: ThresholdStop[];
+  show_schedule?: boolean;
   show_sparkline?: boolean;
   sparkline_layout?: SparklineLayout;
   sparkline_hours?: number;
@@ -99,6 +102,7 @@ export class MatteControlTile extends LitElement {
   private _ticker = new RelativeTimeTicker(this);
   private _sparkline = new SparklineController(this);
   private _feedback = new ServiceFeedbackController(this);
+  private _schedule = new ScheduleTimerController(this);
   private _optimistic = new OptimisticToggleController(this);
 
   private _isEntityUnavailable(): boolean {
@@ -179,6 +183,7 @@ export class MatteControlTile extends LitElement {
 
   static styles = [
     matteTokens,
+    scheduleDialogStyles,
     css`
       :host {
         height: 100%;
@@ -399,6 +404,7 @@ export class MatteControlTile extends LitElement {
     super.disconnectedCallback();
     this._gesture.clear();
     this._feedback.clear();
+    this._schedule.clear();
     this._optimistic.clear();
     this._ticker.clear();
   }
@@ -425,6 +431,7 @@ export class MatteControlTile extends LitElement {
   }
 
   updated() {
+    this._schedule.syncSelects(this.shadowRoot);
     if (!this.hass || !this._config || !this._config.show_sparkline) return;
     void this._sparkline.maybeFetch(
       this.hass,
@@ -470,15 +477,18 @@ export class MatteControlTile extends LitElement {
             },
             { name: "auto_color", selector: { boolean: {} } },
           ),
-          {
-            name: "secondary_info",
-            selector: {
-              select: {
-                options: SECONDARY_INFO_OPTIONS,
-                mode: "dropdown",
+          gridRow(
+            {
+              name: "secondary_info",
+              selector: {
+                select: {
+                  options: SECONDARY_INFO_OPTIONS,
+                  mode: "dropdown",
+                },
               },
             },
-          },
+            { name: "show_schedule", selector: { boolean: {} } },
+          ),
         ]),
         expandableSection("Sparkline", "mdi:chart-line", [
           { name: "show_sparkline", selector: { boolean: {} } },
@@ -506,6 +516,7 @@ export class MatteControlTile extends LitElement {
       ],
       computeLabel: makeLabelComputer({
         sparkline_layout: "Sparkline Layout",
+        show_schedule: "Show Schedule Button",
       }),
       computeHelper: makeHelperComputer({
         show_sparkline: "Displays a subtle history curve for numeric sensors.",
@@ -715,7 +726,43 @@ export class MatteControlTile extends LitElement {
                     : ""
                 : ""}
             `}
+        ${this._config.show_schedule && isSchedulableDomain(domain)
+          ? this._schedule.renderButton({
+              disabled: isUnavailable,
+              onOpen: () =>
+                this._schedule.openDialog({
+                  minutes: 30,
+                  action: isOn ? "turn_off" : "turn_on",
+                }),
+            })
+          : nothing}
       </div>
+      ${this._config.show_schedule && isSchedulableDomain(domain)
+        ? this._schedule.renderDialog({
+            hass: this.hass,
+            entity,
+            feedback: this._feedback,
+            title: `Schedule ${name}`,
+            actions: [
+              { value: "turn_off", label: "Turn Off" },
+              { value: "turn_on", label: "Turn On" },
+              { value: "toggle", label: "Toggle" },
+            ],
+            onSubmit: ({ minutes, action }) => {
+              const label =
+                action === "turn_on"
+                  ? "Turn on"
+                  : action === "toggle"
+                    ? "Toggle"
+                    : "Turn off";
+              this._schedule.scheduleDelayed(minutes, label, this._feedback, () =>
+                this.hass.callService("homeassistant", action, {
+                  entity_id: this._config.entity,
+                }),
+              );
+            },
+          })
+        : nothing}
     `;
   }
 }

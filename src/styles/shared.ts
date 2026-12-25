@@ -290,3 +290,260 @@ export const labeledPillSectionStyles = css`
     max-width: 100%;
   }
 `;
+
+/** Shared timer/schedule button and dialog styles used across controllable cards. */
+export const scheduleDialogStyles = css`
+  .schedule-btn {
+    appearance: none;
+    font-family: inherit;
+    min-width: var(--mm-schedule-btn-size, 34px);
+    height: var(--mm-schedule-btn-size, 34px);
+    padding: 0 8px;
+    border: 1px solid var(--mm-border);
+    border-radius: var(--mm-radius-pill);
+    background: var(--mm-bg-inner);
+    color: var(--mm-icon-color);
+    --mdc-icon-size: 17px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    flex-shrink: 0;
+    user-select: none;
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    transition:
+      color var(--mm-dur) var(--mm-ease),
+      background var(--mm-dur) var(--mm-ease),
+      border-color var(--mm-dur) var(--mm-ease),
+      box-shadow var(--mm-dur-glow) var(--mm-ease),
+      transform var(--mm-dur-fast) var(--mm-ease);
+  }
+  .schedule-btn:not(.active) {
+    width: var(--mm-schedule-btn-size, 34px);
+    padding: 0;
+  }
+  .schedule-btn.active {
+    color: var(--mm-accent, #38bdf8);
+    border-color: color-mix(in srgb, var(--mm-accent, #38bdf8) 45%, transparent);
+    background: color-mix(in srgb, var(--mm-accent, #38bdf8) 14%, var(--mm-bg-inner));
+    box-shadow: 0 0 10px color-mix(in srgb, var(--mm-accent, #38bdf8) 25%, transparent);
+  }
+  .schedule-btn:not(:disabled):hover {
+    color: var(--mm-text);
+  }
+  .schedule-btn:not(:disabled):active {
+    transform: scale(0.92);
+  }
+  .schedule-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .schedule-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--mm-focus-ring);
+  }
+  .schedule-dialog-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 16px;
+    box-sizing: border-box;
+  }
+  .schedule-dialog {
+    background: var(--mm-bg);
+    border: 1px solid var(--mm-border);
+    border-radius: var(--mm-radius-card);
+    padding: 20px;
+    width: 100%;
+    max-width: 400px;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    text-align: left;
+  }
+  .schedule-dialog-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--mm-border);
+  }
+  .schedule-dialog-title {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--mm-text);
+    margin: 0;
+  }
+  .schedule-dialog-close {
+    appearance: none;
+    background: transparent;
+    border: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--mm-muted);
+    cursor: pointer;
+    --mdc-icon-size: 18px;
+    transition: background var(--mm-dur-fast) var(--mm-ease), color var(--mm-dur-fast) var(--mm-ease);
+  }
+  .schedule-dialog-close:hover {
+    background: var(--mm-bg-inner);
+    color: var(--mm-text);
+  }
+  .schedule-active-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    margin-bottom: 16px;
+    border-radius: var(--mm-radius-inner, 10px);
+    background: color-mix(in srgb, var(--mm-accent, #38bdf8) 12%, var(--mm-bg-inner));
+    border: 1px solid color-mix(in srgb, var(--mm-accent, #38bdf8) 35%, transparent);
+    color: var(--mm-text);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .schedule-cancel-link {
+    appearance: none;
+    background: transparent;
+    border: none;
+    color: #ef4444;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 4px 6px;
+    border-radius: 6px;
+  }
+  .schedule-cancel-link:hover {
+    background: rgba(239, 68, 68, 0.12);
+  }
+  .schedule-presets {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+  .schedule-preset-btn {
+    appearance: none;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: var(--mm-radius-pill);
+    border: 1px solid var(--mm-border);
+    background: var(--mm-bg-inner);
+    color: var(--mm-muted);
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+    transition: all var(--mm-dur-fast) var(--mm-ease);
+  }
+  .schedule-preset-btn:hover {
+    color: var(--mm-text);
+    border-color: var(--mm-muted);
+  }
+  .schedule-preset-btn.active {
+    color: var(--mm-accent, #38bdf8);
+    border-color: color-mix(in srgb, var(--mm-accent, #38bdf8) 50%, transparent);
+    background: color-mix(in srgb, var(--mm-accent, #38bdf8) 14%, var(--mm-bg-inner));
+  }
+  .schedule-form-group {
+    margin-bottom: 16px;
+  }
+  .schedule-form-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--mm-muted);
+    margin-bottom: 6px;
+  }
+  .schedule-form-input,
+  .schedule-form-select {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid var(--mm-border);
+    border-radius: var(--mm-radius-inner, 10px);
+    font-size: 14px;
+    font-family: inherit;
+    background: var(--mm-bg-inner);
+    color: var(--mm-text);
+    transition: border-color var(--mm-dur-fast) var(--mm-ease);
+  }
+  .schedule-form-input:focus,
+  .schedule-form-select:focus {
+    outline: none;
+    border-color: var(--mm-accent, var(--accent-color, #38bdf8));
+  }
+  .schedule-form-hint {
+    font-size: 11px;
+    color: var(--mm-subtle, var(--mm-muted));
+    margin-top: 4px;
+  }
+  .action-buttons {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+  }
+  .schedule-btn-primary {
+    flex: 1;
+    appearance: none;
+    font-family: inherit;
+    padding: 11px 16px;
+    border: none;
+    border-radius: var(--mm-radius-pill);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    background: var(--mm-accent, var(--accent-color, #38bdf8));
+    color: #fff;
+    transition:
+      opacity var(--mm-dur-fast) var(--mm-ease),
+      transform var(--mm-dur-fast) var(--mm-ease);
+  }
+  .schedule-btn-primary:hover:not(:disabled) {
+    opacity: 0.92;
+  }
+  .schedule-btn-primary:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .schedule-btn-primary:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .schedule-btn-secondary {
+    flex: 1;
+    appearance: none;
+    font-family: inherit;
+    padding: 11px 16px;
+    border: 1px solid var(--mm-border);
+    border-radius: var(--mm-radius-pill);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    background: var(--mm-bg-inner);
+    color: var(--mm-text);
+    transition: border-color var(--mm-dur-fast) var(--mm-ease);
+  }
+  .schedule-btn-secondary:hover:not(:disabled) {
+    border-color: var(--mm-muted);
+  }
+  .schedule-error {
+    color: #ef4444;
+    font-size: 12px;
+    margin-top: 10px;
+  }
+`;
+

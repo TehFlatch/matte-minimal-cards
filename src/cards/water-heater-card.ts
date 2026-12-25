@@ -3,6 +3,7 @@ import { matteTokens } from "../styles/tokens";
 import {
   labeledPillSectionStyles,
   powerButtonStyles,
+  scheduleDialogStyles,
   temperatureSliderStyles,
 } from "../styles/shared";
 import {
@@ -32,6 +33,7 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
+import { ScheduleTimerController } from "../utils/schedule";
 import { defineCustomElement, isEntityUnavailable } from "../utils/entities";
 import {
   expandableSection,
@@ -52,6 +54,7 @@ export interface MatteWaterHeaterCardConfig {
   step?: number;
   show_modes?: boolean;
   show_power?: boolean;
+  show_schedule?: boolean;
   show_steppers?: boolean;
   power_entity?: string;
   switches?: string[];
@@ -85,6 +88,7 @@ export class MatteWaterHeaterCard extends LitElement {
 
   private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
+  private _schedule = new ScheduleTimerController(this);
   private _optimistic = new OptimisticToggleController(this);
   private _lastEntityRef: any = null;
   private _clearDraftTimer: number | null = null;
@@ -146,6 +150,7 @@ export class MatteWaterHeaterCard extends LitElement {
     powerButtonStyles,
     temperatureSliderStyles,
     labeledPillSectionStyles,
+    scheduleDialogStyles,
     css`
       .card {
         height: 100%;
@@ -354,6 +359,7 @@ export class MatteWaterHeaterCard extends LitElement {
     super.disconnectedCallback();
     this._gesture.clear();
     this._feedback.clear();
+    this._schedule.clear();
     this._optimistic.clear();
     if (this._clearDraftTimer !== null) {
       window.clearTimeout(this._clearDraftTimer);
@@ -379,6 +385,7 @@ export class MatteWaterHeaterCard extends LitElement {
         }
       }
     }
+    this._schedule.syncSelects(this.shadowRoot);
   }
 
   setConfig(config: MatteWaterHeaterCardConfig) {
@@ -415,13 +422,14 @@ export class MatteWaterHeaterCard extends LitElement {
         ),
         expandableSection("Controls & Switches", "mdi:tune-variant", [
           gridRow(
-            { name: "show_modes", selector: { boolean: {} } },
             { name: "show_power", selector: { boolean: {} } },
+            { name: "show_schedule", selector: { boolean: {} } },
           ),
           gridRow(
+            { name: "show_modes", selector: { boolean: {} } },
             { name: "show_steppers", selector: { boolean: {} } },
-            { name: "read_only", selector: { boolean: {} } },
           ),
+          { name: "read_only", selector: { boolean: {} } },
           {
             name: "power_entity",
             selector: { entity: { domain: "sensor", device_class: "power" } },
@@ -471,6 +479,7 @@ export class MatteWaterHeaterCard extends LitElement {
         step: "Temperature Step",
         show_modes: "Show Operation Modes",
         show_power: "Show Header Power Toggle",
+        show_schedule: "Show Schedule Button",
         show_steppers: "Show − / + Steppers",
         power_entity: "Power Sensor",
         switches: "Nested Switches",
@@ -742,7 +751,7 @@ export class MatteWaterHeaterCard extends LitElement {
                   `
               : ""}
           </div>
-          ${curr !== null || showPower
+          ${curr !== null || showPower || this._config.show_schedule
             ? html`
                 <div class="header-right">
                   ${curr !== null
@@ -774,6 +783,22 @@ export class MatteWaterHeaterCard extends LitElement {
                           <ha-icon icon="mdi:power"></ha-icon>
                         </button>
                       `
+                    : nothing}
+                  ${this._config.show_schedule
+                    ? this._schedule.renderButton({
+                        disabled: readOnly || isUnavailable,
+                        onOpen: () => {
+                          const opModes: string[] = Array.isArray(entity.attributes.operation_list)
+                            ? entity.attributes.operation_list
+                            : [];
+                          this._schedule.openDialog({
+                            minutes: 30,
+                            action: isOff ? "turn_on" : "turn_off",
+                            mode: String(entity.attributes.operation_mode || opModes[0] || ""),
+                            temperature: hasTargetTemp ? Number(rawTarget) : clamped,
+                          });
+                        },
+                      })
                     : nothing}
                 </div>
               `
@@ -959,6 +984,62 @@ export class MatteWaterHeaterCard extends LitElement {
             `
           : ""}
       </div>
+      ${this._config.show_schedule
+        ? this._schedule.renderDialog({
+            hass: this.hass,
+            entity,
+            feedback: this._feedback,
+            title: `Schedule ${name}`,
+            actions: [
+              { value: "turn_off", label: "Turn Off" },
+              { value: "turn_on", label: "Turn On" },
+              { value: "set_mode", label: "Set Mode / Temperature" },
+            ],
+            modeLabel: "Operation Mode",
+            modes: Array.isArray(entity.attributes.operation_list)
+              ? entity.attributes.operation_list
+              : [],
+            showModeForActions: ["turn_on", "set_mode"],
+            tempLabel: `Temperature (${tempUnit})`,
+            tempMin: min,
+            tempMax: max,
+            tempStep: step,
+            showTempForActions: ["turn_on", "set_mode"],
+            onSubmit: ({ minutes, action, mode, temperature }) => {
+              const label =
+                action === "turn_off"
+                  ? "Turn off"
+                  : action === "set_mode"
+                    ? `${mode || "Set"} ${temperature}${tempUnit}`
+                    : `Turn on ${temperature}${tempUnit}`;
+              this._schedule.scheduleDelayed(minutes, label, this._feedback, async () => {
+                if (action === "turn_off") {
+                  await this.hass.callService("water_heater", "turn_off", {
+                    entity_id: this._config.entity,
+                  });
+                  return;
+                }
+                if (action === "turn_on") {
+                  await this.hass.callService("water_heater", "turn_on", {
+                    entity_id: this._config.entity,
+                  });
+                }
+                if (mode) {
+                  await this.hass.callService("water_heater", "set_operation_mode", {
+                    entity_id: this._config.entity,
+                    operation_mode: mode,
+                  });
+                }
+                if (!Number.isNaN(temperature)) {
+                  await this.hass.callService("water_heater", "set_temperature", {
+                    entity_id: this._config.entity,
+                    temperature,
+                  });
+                }
+              });
+            },
+          })
+        : nothing}
     `;
   }
 }
