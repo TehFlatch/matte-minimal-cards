@@ -605,8 +605,6 @@ export class ScheduleTimerController {
     if (!this.open) return nothing;
 
     const targetEntityId = trimOptional(options.targetEntityId) || options.entity?.entity_id;
-    const autoIds = targetEntityId ? getAutoScheduleIds(targetEntityId) : null;
-    const hasAutoHaTimer = Boolean(autoIds && hasStateEntity(options.hass, autoIds.timerEntityId));
     const backendReady = Boolean(targetEntityId && canUseHaBackend(options.hass));
 
     const actions = options.actions || [];
@@ -623,10 +621,6 @@ export class ScheduleTimerController {
       (!options.showTempForActions || options.showTempForActions.includes(this.action));
 
     const remaining = this.getRemaining(options.hass, targetEntityId);
-    const activeHaTimerId =
-      hasAutoHaTimer && autoIds && getHaTimerRemaining(options.hass.states[autoIds.timerEntityId])
-        ? autoIds.timerEntityId
-        : null;
 
     const title = options.title || 'Schedule Action';
     const close = () => {
@@ -671,13 +665,13 @@ export class ScheduleTimerController {
             </button>
           </div>
 
-          ${remaining && (activeHaTimerId || this.active)
+          ${remaining
             ? html`
                 <div class="schedule-active-banner" role="status">
                   <span>
-                    Active:
-                    ${activeHaTimerId ? activeHaTimerId : this.active!.label}
-                    in ${remaining}
+                    ${remaining === 'active'
+                      ? 'Timer active'
+                      : `Timer active · ${remaining} remaining`}
                   </span>
                   <button
                     type="button"

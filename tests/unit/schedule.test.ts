@@ -282,9 +282,9 @@ describe('schedule timer utility & card integrations', () => {
 
     expect(container.querySelector('select[name="schedule_action"]')).not.toBeNull();
     expect(container.querySelector('.schedule-btn-primary')?.textContent?.trim()).toBe('Schedule Action');
-    expect(container.querySelector('.schedule-active-banner')?.textContent).toContain(
-      'timer.matte_schedule_light_desk',
-    );
+    const bannerText = container.querySelector('.schedule-active-banner')?.textContent ?? '';
+    expect(bannerText).toContain('Timer active · 15m remaining');
+    expect(bannerText).not.toContain('timer.matte_schedule_light_desk');
 
     (container.querySelector('.schedule-cancel-link') as HTMLButtonElement).click();
     expect(hass.serviceCalls[0]).toEqual({
@@ -357,6 +357,49 @@ describe('schedule timer utility & card integrations', () => {
 
     expect(() => ctrl.cancelActive(throwingHass, 'light.sleep')).not.toThrow();
     expect(host.requestUpdate).toHaveBeenCalled();
+  });
+
+  it('shows "Timer active" without entity ID when HA timer has no finishes_at', () => {
+    const host = {
+      isConnected: true,
+      requestUpdate: vi.fn(),
+      dispatchEvent: vi.fn(),
+    } as any;
+    const ctrl = new ScheduleTimerController(host);
+    const feedback = new ServiceFeedbackController(host);
+    const hass = createMockHass({
+      states: {
+        'timer.matte_schedule_light_hall': {
+          entity_id: 'timer.matte_schedule_light_hall',
+          state: 'active',
+          attributes: {},
+        },
+        'light.hall': {
+          entity_id: 'light.hall',
+          state: 'on',
+          attributes: { friendly_name: 'Hall Light' },
+        },
+      },
+    });
+
+    ctrl.openDialog({ minutes: 15 });
+    const container = document.createElement('div');
+    render(
+      ctrl.renderDialog({
+        hass,
+        entity: hass.states['light.hall'],
+        feedback,
+        targetEntityId: 'light.hall',
+        onSubmit: () => {},
+      }),
+      container,
+    );
+
+    const bannerText = container.querySelector('.schedule-active-banner')?.textContent ?? '';
+    expect(bannerText).toContain('Timer active');
+    expect(bannerText).not.toContain('active remaining');
+    expect(bannerText).not.toContain('timer.matte_schedule_light_hall');
+    ctrl.clear();
   });
 
   it('prevents duplicate callService on rapid double-click within 80ms and preserves async error display', async () => {
