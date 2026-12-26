@@ -29,7 +29,6 @@ import {
 } from "../utils/feedback";
 import {
   isSchedulableDomain,
-  resolveHaTimerEntity,
   ScheduleTimerController,
 } from "../utils/schedule";
 import { defineCustomElement, isEntityUnavailable } from "../utils/entities";
@@ -55,7 +54,6 @@ export interface MatteControlTileConfig {
   auto_color?: boolean;
   thresholds?: ThresholdStop[];
   show_schedule?: boolean;
-  timer_entity?: string;
   show_sparkline?: boolean;
   sparkline_layout?: SparklineLayout;
   sparkline_hours?: number;
@@ -437,7 +435,7 @@ export class MatteControlTile extends LitElement {
 
   updated() {
     this._schedule.syncSelects(this.shadowRoot);
-    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity, this._config?.entity);
+    this._schedule.syncHaTimer(this.hass, this._config?.entity);
     if (!this.hass || !this._config || !this._config.show_sparkline) return;
     void this._sparkline.maybeFetch(
       this.hass,
@@ -742,7 +740,6 @@ export class MatteControlTile extends LitElement {
           ? this._schedule.renderButton({
               disabled: isUnavailable,
               hass: this.hass,
-              timerEntity: this._config.timer_entity,
               targetEntityId: this._config.entity,
               feedback: this._feedback,
               onOpen: () =>
@@ -758,7 +755,6 @@ export class MatteControlTile extends LitElement {
             hass: this.hass,
             entity,
             feedback: this._feedback,
-            timerEntity: this._config.timer_entity,
             targetEntityId: this._config.entity,
             title: `Schedule ${name}`,
             actions: [
@@ -767,11 +763,6 @@ export class MatteControlTile extends LitElement {
               { value: "toggle", label: "Toggle" },
             ],
             onSubmit: ({ minutes, action }) => {
-              const haTimerEntity = resolveHaTimerEntity(this.hass, this._config.timer_entity);
-              if (haTimerEntity) {
-                this._schedule.startHaTimer(this.hass, haTimerEntity, minutes, this._feedback);
-                return;
-              }
               const label =
                 action === "turn_on"
                   ? "Turn on"

@@ -229,122 +229,7 @@ describe('matte-climate-card', () => {
     expect(roHBtn.disabled).toBe(true);
   });
 
-  it('opens schedule dialog when show_schedule is enabled and dispatches legacy helper + timer calls when present in hass.states', async () => {
-    const hass = createMockHass({
-      states: {
-        'climate.living': {
-          entity_id: 'climate.living',
-          state: 'cool',
-          attributes: {
-            friendly_name: 'Living AC',
-            current_temperature: 23,
-            temperature: 22,
-            min_temp: 17,
-            max_temp: 28,
-            hvac_modes: ['off', 'cool', 'heat', 'fan_only'],
-            fan_mode: 'low',
-            fan_modes: ['auto', 'low', 'high'],
-          },
-        },
-        'input_select.living_ac_queued_mode': {
-          entity_id: 'input_select.living_ac_queued_mode',
-          state: 'cool',
-          attributes: {},
-        },
-        'input_number.living_ac_queued_temp': {
-          entity_id: 'input_number.living_ac_queued_temp',
-          state: '22',
-          attributes: {},
-        },
-        'input_select.living_ac_queued_fan': {
-          entity_id: 'input_select.living_ac_queued_fan',
-          state: 'low',
-          attributes: {},
-        },
-        'timer.living_ac_delay': {
-          entity_id: 'timer.living_ac_delay',
-          state: 'idle',
-          attributes: {},
-        },
-      },
-    });
-    const el = await mountCard(
-      'matte-climate-card',
-      { type: 'custom:matte-climate-card', entity: 'climate.living', show_schedule: true },
-      hass,
-    );
-
-    const scheduleBtn = el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement;
-    expect(scheduleBtn).not.toBeNull();
-    scheduleBtn.click();
-    await el.updateComplete;
-
-    const dialog = el.shadowRoot!.querySelector('.schedule-dialog');
-    expect(dialog).not.toBeNull();
-
-    const inputs = dialog!.querySelectorAll<HTMLInputElement>('input');
-    const selects = dialog!.querySelectorAll<HTMLSelectElement>('select');
-    expect(inputs[0].value).toBe('30');
-    expect(inputs[1].value).toBe('22');
-    expect(selects[0].value).toBe('cool');
-    expect(selects[1].value).toBe('low');
-    expect(Array.from(selects[0].options).map((o) => o.value)).toEqual([
-      'off',
-      'cool',
-      'heat',
-      'fan_only',
-    ]);
-
-    inputs[0].value = '60';
-    inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
-    selects[0].value = 'heat';
-    selects[0].dispatchEvent(new Event('change', { bubbles: true }));
-    inputs[1].value = '24';
-    inputs[1].dispatchEvent(new Event('input', { bubbles: true }));
-    selects[1].value = 'high';
-    selects[1].dispatchEvent(new Event('change', { bubbles: true }));
-    await el.updateComplete;
-
-    // Verify controlled values did not reset on re-render
-    expect(inputs[0].value).toBe('60');
-    expect(selects[0].value).toBe('heat');
-    expect(inputs[1].value).toBe('24');
-    expect(selects[1].value).toBe('high');
-
-    (dialog!.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
-    for (let i = 0; i < 6; i++) await Promise.resolve();
-    await el.updateComplete;
-
-    expect(hass.serviceCalls).toEqual([
-      {
-        domain: 'input_select',
-        service: 'select_option',
-        data: { option: 'heat' },
-        target: { entity_id: 'input_select.living_ac_queued_mode' },
-      },
-      {
-        domain: 'input_number',
-        service: 'set_value',
-        data: { value: 24 },
-        target: { entity_id: 'input_number.living_ac_queued_temp' },
-      },
-      {
-        domain: 'input_select',
-        service: 'select_option',
-        data: { option: 'high' },
-        target: { entity_id: 'input_select.living_ac_queued_fan' },
-      },
-      {
-        domain: 'timer',
-        service: 'start',
-        data: { duration: '01:00:00' },
-        target: { entity_id: 'timer.living_ac_delay' },
-      },
-    ]);
-    expect(el.shadowRoot!.querySelector('.schedule-dialog')).toBeNull();
-  });
-
-  it('falls back to an in-browser timer when no helpers are configured and supports cancellation', async () => {
+  it('falls back to an in-browser timer when backend APIs are unavailable and supports cancellation', async () => {
     vi.useFakeTimers();
     try {
       const hass = createMockHass({
@@ -432,125 +317,7 @@ describe('matte-climate-card', () => {
     }
   });
 
-  it('supports explicit helpers without guessing legacy slugs', async () => {
-    const hass = createMockHass({
-      states: {
-        'climate.living': {
-          entity_id: 'climate.living',
-          state: 'cool',
-          attributes: {
-            friendly_name: 'Living AC',
-            temperature: 22,
-            hvac_modes: ['off', 'cool', 'heat'],
-            fan_mode: 'low',
-            fan_modes: ['auto', 'low', 'high'],
-          },
-        },
-        'timer.custom_hvac': {
-          entity_id: 'timer.custom_hvac',
-          state: 'idle',
-          attributes: {},
-        },
-        // Legacy helpers exist but must NOT be touched when explicit fields are set
-        'input_select.living_ac_queued_mode': {
-          entity_id: 'input_select.living_ac_queued_mode',
-          state: 'heat',
-          attributes: {},
-        },
-      },
-    });
-
-    const el = await mountCard(
-      'matte-climate-card',
-      {
-        type: 'custom:matte-climate-card',
-        entity: 'climate.living',
-        show_schedule: true,
-        timer_entity: 'timer.custom_hvac',
-      },
-      hass,
-    );
-
-    (el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement).click();
-    await el.updateComplete;
-    const dialog = el.shadowRoot!.querySelector('.schedule-dialog')!;
-    // Pre-populated from climate entity, NOT from ignored legacy helper
-    expect(dialog.querySelector<HTMLSelectElement>('select[name="schedule_action"]')!.value).toBe('cool');
-
-    (dialog.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
-    for (let i = 0; i < 6; i++) await Promise.resolve();
-    await el.updateComplete;
-
-    expect(hass.serviceCalls).toEqual([
-      {
-        domain: 'timer',
-        service: 'start',
-        data: { duration: '00:30:00' },
-        target: { entity_id: 'timer.custom_hvac' },
-      },
-    ]);
-  });
-
-  it('calls script.turn_on with variables and target when script_entity is configured', async () => {
-    const hass = createMockHass({
-      states: {
-        'climate.living': {
-          entity_id: 'climate.living',
-          state: 'cool',
-          attributes: {
-            friendly_name: 'Living AC',
-            temperature: 21,
-            hvac_modes: ['off', 'cool', 'heat'],
-            fan_mode: 'auto',
-            fan_modes: ['auto', 'high'],
-          },
-        },
-        'script.schedule_hvac': {
-          entity_id: 'script.schedule_hvac',
-          state: 'off',
-          attributes: {},
-        },
-      },
-    });
-
-    const el = await mountCard(
-      'matte-climate-card',
-      {
-        type: 'custom:matte-climate-card',
-        entity: 'climate.living',
-        show_schedule: true,
-        script_entity: 'script.schedule_hvac',
-        mode_helper: 'input_select.ignored',
-      },
-      hass,
-    );
-
-    (el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement).click();
-    await el.updateComplete;
-    (el.shadowRoot!.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
-    for (let i = 0; i < 6; i++) await Promise.resolve();
-    await el.updateComplete;
-
-    expect(hass.serviceCalls).toEqual([
-      {
-        domain: 'script',
-        service: 'turn_on',
-        data: {
-          variables: {
-            entity_id: 'climate.living',
-            minutes: 30,
-            duration: '00:30:00',
-            hvac_mode: 'cool',
-            temperature: 21,
-            fan_mode: 'auto',
-          },
-        },
-        target: { entity_id: 'script.schedule_hvac' },
-      },
-    ]);
-  });
-
-  it('shows active countdown and cancels its own zone timer via header or dialog', async () => {
+  it('shows active countdown and cancels its auto-managed timer via header or dialog', async () => {
     const finishesAt = new Date(Date.now() + 10 * 60_000).toISOString();
     const hass = createMockHass({
       states: {
@@ -559,8 +326,8 @@ describe('matte-climate-card', () => {
           state: 'cool',
           attributes: { friendly_name: 'Living AC', temperature: 22, hvac_modes: ['off', 'cool'] },
         },
-        'timer.living_ac_delay': {
-          entity_id: 'timer.living_ac_delay',
+        'timer.matte_schedule_climate_living': {
+          entity_id: 'timer.matte_schedule_climate_living',
           state: 'active',
           attributes: { finishes_at: finishesAt },
         },
@@ -581,7 +348,7 @@ describe('matte-climate-card', () => {
       domain: 'timer',
       service: 'cancel',
       data: {},
-      target: { entity_id: 'timer.living_ac_delay' },
+      target: { entity_id: 'timer.matte_schedule_climate_living' },
     });
 
     // Dialog also shows active banner with Cancel Timer button

@@ -32,11 +32,8 @@ import {
   ServiceFeedbackController,
 } from "../utils/feedback";
 import {
-  formatTimerDuration,
-  resolveHvacHelpers,
   ScheduleTimerController,
   type BackendActionStep,
-  type ScheduleHelperConfig,
 } from "../utils/schedule";
 import {
   capitalizeState,
@@ -52,7 +49,7 @@ import {
   SECONDARY_INFO_OPTIONS,
 } from "../utils/editor";
 
-export interface MatteClimateCardConfig extends ScheduleHelperConfig {
+export interface MatteClimateCardConfig {
   type: string;
   entity: string;
   name?: string;
@@ -94,14 +91,12 @@ export class MatteClimateCard extends LitElement {
     _config: { state: true },
     _draftTemp: { state: true },
     _draftHumidity: { state: true },
-    _scheduleError: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare private _config: MatteClimateCardConfig;
   declare private _draftTemp: number | null;
   declare private _draftHumidity: number | null;
-  declare private _scheduleError: string | null;
 
   private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
@@ -164,7 +159,6 @@ export class MatteClimateCard extends LitElement {
     super();
     this._draftTemp = null;
     this._draftHumidity = null;
-    this._scheduleError = null;
   }
 
   static styles = [
@@ -422,14 +416,6 @@ export class MatteClimateCard extends LitElement {
     }
   }
 
-  private _resolveScheduleHelpers() {
-    if (!this._config?.entity) {
-      return { mode: "none" as const };
-    }
-    const fallbackZone = this._config.entity.split(".").pop() || "climate";
-    return resolveHvacHelpers(this._config, this.hass, fallbackZone);
-  }
-
   updated(changed: Map<string, unknown>) {
     if (changed.has("hass")) {
       const entity = this.hass?.states[this._config?.entity ?? ""];
@@ -453,8 +439,7 @@ export class MatteClimateCard extends LitElement {
         }
       }
     }
-    const resolved = this._resolveScheduleHelpers();
-    this._schedule.syncHaTimer(this.hass, resolved.timerEntity, this._config?.entity);
+    this._schedule.syncHaTimer(this.hass, this._config?.entity);
     this._schedule.syncSelects(this.shadowRoot);
   }
 
@@ -803,10 +788,6 @@ export class MatteClimateCard extends LitElement {
 
   private _openScheduleDialog() {
     const entity = this.hass?.states[this._config.entity];
-    const resolved = this._resolveScheduleHelpers();
-    const queuedMode = resolved.modeHelper ? this.hass?.states[resolved.modeHelper] : undefined;
-    const queuedTemp = resolved.tempHelper ? this.hass?.states[resolved.tempHelper] : undefined;
-    const queuedFan = resolved.fanHelper ? this.hass?.states[resolved.fanHelper] : undefined;
 
     const fallbackMode =
       entity?.state && entity.state !== "unavailable" && entity.state !== "unknown"
@@ -823,19 +804,11 @@ export class MatteClimateCard extends LitElement {
           ? entity.attributes.fan_modes[0]
           : "auto";
 
-    const parsedTemp = queuedTemp?.state ? parseFloat(queuedTemp.state) : NaN;
-    this._scheduleError = null;
     this._schedule.openDialog({
       minutes: 30,
-      action:
-        queuedMode?.state && queuedMode.state !== "unavailable" && queuedMode.state !== "unknown"
-          ? queuedMode.state
-          : fallbackMode,
-      temperature: !Number.isNaN(parsedTemp) ? parsedTemp : fallbackTemp,
-      mode:
-        queuedFan?.state && queuedFan.state !== "unavailable" && queuedFan.state !== "unknown"
-          ? queuedFan.state
-          : fallbackFan,
+      action: fallbackMode,
+      temperature: fallbackTemp,
+      mode: fallbackFan,
     });
   }
 
@@ -1290,7 +1263,6 @@ export class MatteClimateCard extends LitElement {
                         disabled: readOnly || isUnavailable,
                         title: "Schedule action",
                         hass: this.hass,
-                        timerEntity: this._resolveScheduleHelpers().timerEntity,
                         targetEntityId: this._config.entity,
                         feedback: this._feedback,
                         onOpen: () => this._openScheduleDialog(),
@@ -1623,7 +1595,6 @@ export class MatteClimateCard extends LitElement {
     step: number,
     tempUnit: string,
   ) {
-    const resolved = this._resolveScheduleHelpers();
     const hvacModes: string[] =
       Array.isArray(entity.attributes.hvac_modes) && entity.attributes.hvac_modes.length > 0
         ? entity.attributes.hvac_modes
@@ -1633,23 +1604,12 @@ export class MatteClimateCard extends LitElement {
         ? entity.attributes.fan_modes
         : ["auto", "low", "medium", "high"];
 
-    const customHint =
-      resolved.mode === "script"
-        ? `Calls ${resolved.scriptEntity} when scheduled.`
-        : resolved.mode === "explicit" || resolved.mode === "legacy"
-          ? resolved.timerEntity
-            ? `Starts ${resolved.timerEntity} with your configured HVAC helpers.`
-            : "Applies values to your configured HVAC helpers."
-          : undefined;
-
     return this._schedule.renderDialog({
       hass: this.hass,
       entity,
       feedback: this._feedback,
-      timerEntity: resolved.timerEntity,
       targetEntityId: this._config.entity,
       title: `Schedule ${displayName}`,
-      alwaysShowControls: true,
       actionLabel: "HVAC Mode",
       actions: hvacModes.map((mode) => ({
         value: mode,
@@ -1661,138 +1621,41 @@ export class MatteClimateCard extends LitElement {
       tempMin: minTemp,
       tempMax: maxTemp,
       tempStep: step,
-      customHint,
-      customError: this._scheduleError,
-      onClose: () => {
-        this._scheduleError = null;
-      },
       onSubmit: ({ minutes, action: hvacMode, mode: fanMode, temperature }) => {
-        this._scheduleError = null;
-        const duration = formatTimerDuration(minutes);
-
-        if (resolved.mode === "none") {
-          const entityId = this._config.entity;
-          const label = hvacMode === "off" ? "Turn off" : this._formatOptionLabel(hvacMode);
-          const supportsFan =
-            Array.isArray(entity.attributes.fan_modes) && entity.attributes.fan_modes.length > 0;
-          const steps: BackendActionStep[] = [
-            {
-              action: "climate.set_hvac_mode",
-              target: { entity_id: entityId },
-              data: { hvac_mode: hvacMode },
-            },
-          ];
-          if (hvacMode !== "off" && !Number.isNaN(temperature)) {
-            steps.push({
-              action: "climate.set_temperature",
-              target: { entity_id: entityId },
-              data: { temperature },
-            });
-          }
-          if (hvacMode !== "off" && fanMode && supportsFan) {
-            steps.push({
-              action: "climate.set_fan_mode",
-              target: { entity_id: entityId },
-              data: { fan_mode: fanMode },
-            });
-          }
-          this._schedule.scheduleWithBackend({
-            hass: this.hass,
-            targetEntityId: entityId,
-            aliasName: displayName,
-            minutes,
-            label,
-            steps,
-            feedback: this._feedback,
-          });
-          return;
-        }
-
-        if (resolved.mode === "script" && resolved.scriptEntity) {
-          const scriptEntity = resolved.scriptEntity;
-          return Promise.resolve(
-            this.hass.callService(
-              "script",
-              "turn_on",
-              {
-                variables: {
-                  entity_id: this._config.entity,
-                  minutes,
-                  duration,
-                  hvac_mode: hvacMode,
-                  temperature,
-                  fan_mode: fanMode,
-                },
-              },
-              { entity_id: scriptEntity },
-            ),
-          ).then(() => {
-            this._scheduleError = null;
-            this._schedule.closeDialog();
-          });
-        }
-
-        const steps: Array<{
-          domain: string;
-          service: string;
-          data: Record<string, any>;
-          target: Record<string, any>;
-        }> = [];
-
-        if (resolved.modeHelper) {
+        const entityId = this._config.entity;
+        const label = hvacMode === "off" ? "Turn off" : this._formatOptionLabel(hvacMode);
+        const supportsFan =
+          Array.isArray(entity.attributes.fan_modes) && entity.attributes.fan_modes.length > 0;
+        const steps: BackendActionStep[] = [
+          {
+            action: "climate.set_hvac_mode",
+            target: { entity_id: entityId },
+            data: { hvac_mode: hvacMode },
+          },
+        ];
+        if (hvacMode !== "off" && !Number.isNaN(temperature)) {
           steps.push({
-            domain: "input_select",
-            service: "select_option",
-            data: { option: hvacMode },
-            target: { entity_id: resolved.modeHelper },
+            action: "climate.set_temperature",
+            target: { entity_id: entityId },
+            data: { temperature },
           });
         }
-
-        if (resolved.tempHelper && hvacMode !== "off" && !Number.isNaN(temperature)) {
+        if (hvacMode !== "off" && fanMode && supportsFan) {
           steps.push({
-            domain: "input_number",
-            service: "set_value",
-            data: { value: temperature },
-            target: { entity_id: resolved.tempHelper },
+            action: "climate.set_fan_mode",
+            target: { entity_id: entityId },
+            data: { fan_mode: fanMode },
           });
         }
-
-        if (resolved.fanHelper && hvacMode !== "off" && fanMode) {
-          steps.push({
-            domain: "input_select",
-            service: "select_option",
-            data: { option: fanMode },
-            target: { entity_id: resolved.fanHelper },
-          });
-        }
-
-        if (resolved.timerEntity) {
-          steps.push({
-            domain: "timer",
-            service: "start",
-            data: { duration },
-            target: { entity_id: resolved.timerEntity },
-          });
-        }
-
-        if (steps.length === 0) {
-          this._scheduleError =
-            "No configured schedule helpers apply to this action. Configure a Timer Entity, Mode Helper, or Script Entity.";
-          return;
-        }
-
-        return (async () => {
-          for (const stepCall of steps) {
-            await this.hass.callService(
-              stepCall.domain,
-              stepCall.service,
-              stepCall.data,
-              stepCall.target,
-            );
-          }
-          this._scheduleError = null;
-          this._schedule.closeDialog();
-        })();
+        this._schedule.scheduleWithBackend({
+          hass: this.hass,
+          targetEntityId: entityId,
+          aliasName: displayName,
+          minutes,
+          label,
+          steps,
+          feedback: this._feedback,
+        });
       },
     });
   }

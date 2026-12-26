@@ -34,7 +34,6 @@ import {
   ServiceFeedbackController,
 } from "../utils/feedback";
 import {
-  resolveHaTimerEntity,
   ScheduleTimerController,
 } from "../utils/schedule";
 import { defineCustomElement, isEntityUnavailable } from "../utils/entities";
@@ -58,7 +57,6 @@ export interface MatteWaterHeaterCardConfig {
   show_modes?: boolean;
   show_power?: boolean;
   show_schedule?: boolean;
-  timer_entity?: string;
   show_steppers?: boolean;
   power_entity?: string;
   switches?: string[];
@@ -390,7 +388,7 @@ export class MatteWaterHeaterCard extends LitElement {
       }
     }
     this._schedule.syncSelects(this.shadowRoot);
-    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity, this._config?.entity);
+    this._schedule.syncHaTimer(this.hass, this._config?.entity);
   }
 
   setConfig(config: MatteWaterHeaterCardConfig) {
@@ -801,7 +799,6 @@ export class MatteWaterHeaterCard extends LitElement {
                     ? this._schedule.renderButton({
                         disabled: readOnly || isUnavailable,
                         hass: this.hass,
-                        timerEntity: this._config.timer_entity,
                         targetEntityId: this._config.entity,
                         feedback: this._feedback,
                         onOpen: () => {
@@ -1006,7 +1003,6 @@ export class MatteWaterHeaterCard extends LitElement {
             hass: this.hass,
             entity,
             feedback: this._feedback,
-            timerEntity: this._config.timer_entity,
             targetEntityId: this._config.entity,
             title: `Schedule ${this._config.name || entity.attributes.friendly_name || this._config.entity}`,
             actions: [
@@ -1025,11 +1021,6 @@ export class MatteWaterHeaterCard extends LitElement {
             tempStep: step,
             showTempForActions: ["turn_on", "set_mode"],
             onSubmit: ({ minutes, action, mode, temperature }) => {
-              const haTimerEntity = resolveHaTimerEntity(this.hass, this._config.timer_entity);
-              if (haTimerEntity) {
-                this._schedule.startHaTimer(this.hass, haTimerEntity, minutes, this._feedback);
-                return;
-              }
               const label =
                 action === "turn_off"
                   ? "Turn off"

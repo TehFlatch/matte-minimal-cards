@@ -28,7 +28,6 @@ import {
   ServiceFeedbackController,
 } from '../utils/feedback';
 import {
-  resolveHaTimerEntity,
   ScheduleTimerController,
 } from '../utils/schedule';
 import { defineCustomElement, isEntityUnavailable } from '../utils/entities';
@@ -54,7 +53,6 @@ export interface MatteMediaPlayerCardConfig {
   show_sound_modes?: boolean;
   show_shuffle_repeat?: boolean;
   show_schedule?: boolean;
-  timer_entity?: string;
   secondary_info?: SecondaryInfoMode;
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
@@ -550,7 +548,7 @@ export class MatteMediaPlayerCard extends LitElement {
 
   updated() {
     this._schedule.syncSelects(this.shadowRoot);
-    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity, this._config?.entity);
+    this._schedule.syncHaTimer(this.hass, this._config?.entity);
   }
 
   static getConfigForm() {
@@ -928,7 +926,6 @@ export class MatteMediaPlayerCard extends LitElement {
                 disabled: isUnavailable,
                 title: 'Sleep timer / schedule',
                 hass: this.hass,
-                timerEntity: this._config.timer_entity,
                 targetEntityId: this._config.entity,
                 feedback: this._feedback,
                 onOpen: () =>
@@ -1144,7 +1141,6 @@ export class MatteMediaPlayerCard extends LitElement {
             hass: this.hass,
             entity,
             feedback: this._feedback,
-            timerEntity: this._config.timer_entity,
             targetEntityId: this._config.entity,
             title: `Schedule ${name}`,
             actions: [
@@ -1154,11 +1150,6 @@ export class MatteMediaPlayerCard extends LitElement {
               { value: 'turn_on', label: 'Turn On' },
             ],
             onSubmit: ({ minutes, action }) => {
-              const haTimerEntity = resolveHaTimerEntity(this.hass, this._config.timer_entity);
-              if (haTimerEntity) {
-                this._schedule.startHaTimer(this.hass, haTimerEntity, minutes, this._feedback);
-                return;
-              }
               const label =
                 action === 'media_pause'
                   ? 'Pause'

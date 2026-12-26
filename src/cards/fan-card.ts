@@ -27,7 +27,6 @@ import {
   ServiceFeedbackController,
 } from '../utils/feedback';
 import {
-  resolveHaTimerEntity,
   ScheduleTimerController,
 } from '../utils/schedule';
 import { defineCustomElement, isEntityUnavailable } from '../utils/entities';
@@ -49,7 +48,6 @@ export interface MatteFanCardConfig {
   accent?: 'cyan' | 'blue' | 'amber' | 'green' | 'red' | string;
   show_power?: boolean;
   show_schedule?: boolean;
-  timer_entity?: string;
   show_percentage?: boolean;
   show_oscillate?: boolean;
   show_direction?: boolean;
@@ -476,7 +474,7 @@ export class MatteFanCard extends LitElement {
 
   updated() {
     this._schedule.syncSelects(this.shadowRoot);
-    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity, this._config?.entity);
+    this._schedule.syncHaTimer(this.hass, this._config?.entity);
   }
 
   static getConfigForm() {
@@ -796,7 +794,6 @@ export class MatteFanCard extends LitElement {
                     ? this._schedule.renderButton({
                         disabled: isUnavailable,
                         hass: this.hass,
-                        timerEntity: this._config.timer_entity,
                         targetEntityId: this._config.entity,
                         feedback: this._feedback,
                         onOpen: () =>
@@ -901,7 +898,6 @@ export class MatteFanCard extends LitElement {
             hass: this.hass,
             entity,
             feedback: this._feedback,
-            timerEntity: this._config.timer_entity,
             targetEntityId: this._config.entity,
             title: `Schedule ${name}`,
             actions: [
@@ -914,11 +910,6 @@ export class MatteFanCard extends LitElement {
             levelStep: 1,
             showLevelForActions: ['turn_on'],
             onSubmit: ({ minutes, action, level }) => {
-              const haTimerEntity = resolveHaTimerEntity(this.hass, this._config.timer_entity);
-              if (haTimerEntity) {
-                this._schedule.startHaTimer(this.hass, haTimerEntity, minutes, this._feedback);
-                return;
-              }
               const label = action === 'turn_on' ? (showPercentage ? `On ${Math.round(level)}%` : 'Turn on') : 'Turn off';
               const data: Record<string, any> = {};
               if (action === 'turn_on' && showPercentage && level > 0) {

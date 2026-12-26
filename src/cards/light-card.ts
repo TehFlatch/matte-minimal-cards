@@ -29,7 +29,6 @@ import {
   ServiceFeedbackController,
 } from '../utils/feedback';
 import {
-  resolveHaTimerEntity,
   ScheduleTimerController,
 } from '../utils/schedule';
 import { defineCustomElement } from '../utils/entities';
@@ -63,7 +62,6 @@ export interface MatteLightCardConfig {
   icon?: string;
   show_power?: boolean;
   show_schedule?: boolean;
-  timer_entity?: string;
   dimmable?: boolean;
   color_support?: boolean;
   color_temp?: boolean;
@@ -718,7 +716,7 @@ export class MatteLightCard extends LitElement {
 
   updated() {
     this._schedule.syncSelects(this.shadowRoot);
-    this._schedule.syncHaTimer(this.hass, this._config?.timer_entity, this._config?.entity);
+    this._schedule.syncHaTimer(this.hass, this._config?.entity);
   }
 
   setConfig(config: MatteLightCardConfig) {
@@ -1238,7 +1236,6 @@ export class MatteLightCard extends LitElement {
                     ? this._schedule.renderButton({
                         disabled: isUnavailable,
                         hass: this.hass,
-                        timerEntity: this._config.timer_entity,
                         targetEntityId: this._config.entity,
                         feedback: this._feedback,
                         onOpen: () =>
@@ -1584,7 +1581,6 @@ export class MatteLightCard extends LitElement {
             hass: this.hass,
             entity,
             feedback: this._feedback,
-            timerEntity: this._config.timer_entity,
             targetEntityId: this._config.entity,
             title: `Schedule ${name}`,
             actions: [
@@ -1597,11 +1593,6 @@ export class MatteLightCard extends LitElement {
             levelStep: 1,
             showLevelForActions: ['turn_on'],
             onSubmit: ({ minutes, action, level }) => {
-              const haTimerEntity = resolveHaTimerEntity(this.hass, this._config.timer_entity);
-              if (haTimerEntity) {
-                this._schedule.startHaTimer(this.hass, haTimerEntity, minutes, this._feedback);
-                return;
-              }
               const domain = this._config.entity.split('.')[0] === 'scene' ? 'scene' : 'light';
               const label = action === 'turn_on' ? (dimmable ? `On ${Math.round(level)}%` : 'Turn on') : 'Turn off';
               const data: Record<string, any> = {};

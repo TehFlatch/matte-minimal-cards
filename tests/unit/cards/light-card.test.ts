@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import '../../../src/cards/light-card';
 import { createMockHass } from '../../helpers/mock-hass';
 import { mountCard } from '../../setup';
@@ -230,19 +230,22 @@ describe('matte-light-card', () => {
     expect(chips.map((c) => c.textContent?.trim())).toEqual(['Sunset', 'Aurora', 'Ocean']);
     chips[1].click();
     expect(lastConfig?.pinned_scenes).toEqual(['Aurora']);
-    expect(lastConfig?.timer_entity).toBe('timer.strip_sleep');
   });
 
-  it('starts and cancels native HA timer_entity and reports getCardSize()', async () => {
+  it('starts and cancels auto-managed HA backend timer and reports getCardSize()', async () => {
+    const callWS = vi.fn(async (msg: any) => {
+      if (msg.type === 'timer/list') return [];
+      if (msg.type === 'timer/create') return { id: 'matte_schedule_light_desk' };
+      return null;
+    });
+    const callApi = vi.fn().mockResolvedValue({});
     const hass = createMockHass({
       states: {
         'light.desk': { entity_id: 'light.desk', state: 'on', attributes: { friendly_name: 'Desk' } },
-        'timer.desk_sleep': {
-          entity_id: 'timer.desk_sleep',
-          state: 'idle',
-          attributes: {},
-        },
       },
+      callWS,
+      callApi,
+      user: { is_admin: true },
     });
     const el = await mountCard(
       'matte-light-card',
@@ -250,7 +253,6 @@ describe('matte-light-card', () => {
         type: 'custom:matte-light-card',
         entity: 'light.desk',
         show_schedule: true,
-        timer_entity: 'timer.desk_sleep',
       },
       hass,
     );
@@ -279,21 +281,22 @@ describe('matte-light-card', () => {
     minInput.dispatchEvent(new Event('input', { bubbles: true }));
     await el.updateComplete;
     (dialog.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
+    for (let i = 0; i < 8; i++) await Promise.resolve();
     await el.updateComplete;
 
     expect(hass.serviceCalls).toContainEqual({
       domain: 'timer',
       service: 'start',
       data: { duration: '00:25:00' },
-      target: { entity_id: 'timer.desk_sleep' },
+      target: { entity_id: 'timer.matte_schedule_light_desk' },
     });
 
     // Simulate active HA timer -> quick-cancel calls timer.cancel with target
     el.hass = createMockHass({
       states: {
         'light.desk': { entity_id: 'light.desk', state: 'on', attributes: { friendly_name: 'Desk' } },
-        'timer.desk_sleep': {
-          entity_id: 'timer.desk_sleep',
+        'timer.matte_schedule_light_desk': {
+          entity_id: 'timer.matte_schedule_light_desk',
           state: 'active',
           attributes: { finishes_at: new Date(Date.now() + 10 * 60_000).toISOString() },
         },
@@ -308,7 +311,7 @@ describe('matte-light-card', () => {
       domain: 'timer',
       service: 'cancel',
       data: {},
-      target: { entity_id: 'timer.desk_sleep' },
+      target: { entity_id: 'timer.matte_schedule_light_desk' },
     });
   });
 

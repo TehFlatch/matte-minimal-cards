@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import '../../../src/cards/cover-card';
 import { createMockHass } from '../../helpers/mock-hass';
 import { mountCard } from '../../setup';
@@ -191,7 +191,7 @@ describe('matte-cover-card', () => {
     expect(hiddenEl.shadowRoot!.querySelector('[aria-label="Cover speed"]')).toBeNull();
   });
 
-  it('omits timer_entity from getConfigForm(), exposes show_speed and show_schedule, supports YAML HA timer start, and returns getCardSize() = 3', async () => {
+  it('omits timer_entity from getConfigForm(), exposes show_speed and show_schedule, supports HA backend timer start, and returns getCardSize() = 3', async () => {
     const form = (customElements.get('matte-cover-card') as any).getConfigForm();
     const flatten = (items: any[]): any[] =>
       items.flatMap((it) => (Array.isArray(it?.schema) ? flatten(it.schema) : [it]));
@@ -200,11 +200,19 @@ describe('matte-cover-card', () => {
     expect(flat.find((f) => f.name === 'show_schedule')).toBeDefined();
     expect(flat.find((f) => f.name === 'show_speed')).toBeDefined();
 
+    const callWS = vi.fn(async (msg: any) => {
+      if (msg.type === 'timer/list') return [];
+      if (msg.type === 'timer/create') return { id: 'matte_schedule_cover_motor' };
+      return null;
+    });
+    const callApi = vi.fn().mockResolvedValue({});
     const hass = createMockHass({
       states: {
         'cover.motor': { entity_id: 'cover.motor', state: 'open', attributes: {} },
-        'timer.blinds': { entity_id: 'timer.blinds', state: 'idle', attributes: {} },
       },
+      callWS,
+      callApi,
+      user: { is_admin: true },
     });
     const el = await mountCard(
       'matte-cover-card',
@@ -212,7 +220,6 @@ describe('matte-cover-card', () => {
         type: 'custom:matte-cover-card',
         entity: 'cover.motor',
         show_schedule: true,
-        timer_entity: 'timer.blinds',
       },
       hass,
     );
@@ -221,12 +228,13 @@ describe('matte-cover-card', () => {
     (el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement).click();
     await el.updateComplete;
     (el.shadowRoot!.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
+    for (let i = 0; i < 8; i++) await Promise.resolve();
     await el.updateComplete;
     expect(hass.serviceCalls).toContainEqual({
       domain: 'timer',
       service: 'start',
       data: { duration: '00:30:00' },
-      target: { entity_id: 'timer.blinds' },
+      target: { entity_id: 'timer.matte_schedule_cover_motor' },
     });
   });
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import '../../../src/cards/control-tile';
 import { createMockHass } from '../../helpers/mock-hass';
 import { mountCard } from '../../setup';
@@ -54,11 +54,19 @@ describe('matte-control-tile', () => {
     expect(flat.find((f) => f.name === 'timer_entity')).toBeUndefined();
     expect(flat.find((f) => f.name === 'show_schedule')).toBeDefined();
 
+    const callWS = vi.fn(async (msg: any) => {
+      if (msg.type === 'timer/list') return [];
+      if (msg.type === 'timer/create') return { id: 'matte_schedule_switch_heater' };
+      return null;
+    });
+    const callApi = vi.fn().mockResolvedValue({});
     const hass = createMockHass({
       states: {
         'switch.heater': { entity_id: 'switch.heater', state: 'on', attributes: { friendly_name: 'Heater' } },
-        'timer.heater': { entity_id: 'timer.heater', state: 'idle', attributes: {} },
       },
+      callWS,
+      callApi,
+      user: { is_admin: true },
     });
     const el = await mountCard(
       'matte-control-tile',
@@ -66,7 +74,6 @@ describe('matte-control-tile', () => {
         type: 'custom:matte-control-tile',
         entity: 'switch.heater',
         show_schedule: true,
-        timer_entity: 'timer.heater',
       },
       hass,
     );
@@ -83,18 +90,18 @@ describe('matte-control-tile', () => {
       type: 'custom:matte-control-tile',
       entity: 'switch.heater',
       show_schedule: true,
-      timer_entity: 'timer.heater',
     });
     await el.updateComplete;
     (el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement).click();
     await el.updateComplete;
     (el.shadowRoot!.querySelector('.schedule-btn-primary') as HTMLButtonElement).click();
+    for (let i = 0; i < 8; i++) await Promise.resolve();
     await el.updateComplete;
     expect(hass.serviceCalls).toContainEqual({
       domain: 'timer',
       service: 'start',
       data: { duration: '00:30:00' },
-      target: { entity_id: 'timer.heater' },
+      target: { entity_id: 'timer.matte_schedule_switch_heater' },
     });
   });
 
