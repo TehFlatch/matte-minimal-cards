@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import '../../../src/cards/water-heater-card';
 import { createMockHass } from '../../helpers/mock-hass';
 import { mountCard } from '../../setup';
@@ -63,16 +63,31 @@ describe('matte-water-heater-card', () => {
       target: { entity_id: 'switch.recirc' },
     });
 
-    // Change slider temperature
-    const slider = el.shadowRoot!.querySelector('input[type="range"]') as HTMLInputElement;
-    slider.value = '60';
-    slider.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(hass.serviceCalls).toContainEqual({
-      domain: 'water_heater',
-      service: 'set_temperature',
-      data: { temperature: 60 },
-      target: { entity_id: 'water_heater.boiler' },
-    });
+    // Change slider temperature (debounced by 250ms)
+    vi.useFakeTimers();
+    try {
+      const slider = el.shadowRoot!.querySelector('input[type="range"]') as HTMLInputElement;
+      slider.value = '58';
+      slider.dispatchEvent(new Event('change', { bubbles: true }));
+      slider.value = '60';
+      slider.dispatchEvent(new Event('change', { bubbles: true }));
+
+      expect(hass.serviceCalls.filter((c) => c.service === 'set_temperature')).toHaveLength(0);
+      vi.advanceTimersByTime(249);
+      expect(hass.serviceCalls.filter((c) => c.service === 'set_temperature')).toHaveLength(0);
+      vi.advanceTimersByTime(1);
+
+      const tempCalls = hass.serviceCalls.filter((c) => c.service === 'set_temperature');
+      expect(tempCalls).toHaveLength(1);
+      expect(tempCalls[0]).toEqual({
+        domain: 'water_heater',
+        service: 'set_temperature',
+        data: { temperature: 60 },
+        target: { entity_id: 'water_heater.boiler' },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
 
     // Click eco mode
     const ecoBtn = Array.from(el.shadowRoot!.querySelectorAll('button')).find((b) =>

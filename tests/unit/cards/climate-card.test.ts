@@ -59,16 +59,31 @@ describe('matte-climate-card', () => {
       target: { entity_id: 'climate.living' },
     });
 
-    // Change slider temperature
-    const slider = el.shadowRoot!.querySelector('input[type="range"]') as HTMLInputElement;
-    slider.value = '20';
-    slider.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(hass.serviceCalls).toContainEqual({
-      domain: 'climate',
-      service: 'set_temperature',
-      data: { temperature: 20 },
-      target: { entity_id: 'climate.living' },
-    });
+    // Change slider temperature (debounced by 250ms)
+    vi.useFakeTimers();
+    try {
+      const slider = el.shadowRoot!.querySelector('input[type="range"]') as HTMLInputElement;
+      slider.value = '19';
+      slider.dispatchEvent(new Event('change', { bubbles: true }));
+      slider.value = '20';
+      slider.dispatchEvent(new Event('change', { bubbles: true }));
+
+      expect(hass.serviceCalls.filter((c) => c.service === 'set_temperature')).toHaveLength(0);
+      vi.advanceTimersByTime(249);
+      expect(hass.serviceCalls.filter((c) => c.service === 'set_temperature')).toHaveLength(0);
+      vi.advanceTimersByTime(1);
+
+      const tempCalls = hass.serviceCalls.filter((c) => c.service === 'set_temperature');
+      expect(tempCalls).toHaveLength(1);
+      expect(tempCalls[0]).toEqual({
+        domain: 'climate',
+        service: 'set_temperature',
+        data: { temperature: 20 },
+        target: { entity_id: 'climate.living' },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('supports read-only and unavailable states', async () => {

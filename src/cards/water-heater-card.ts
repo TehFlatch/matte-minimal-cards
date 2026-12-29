@@ -83,6 +83,7 @@ export interface MatteWaterHeaterCardConfig {
 const DEFAULT_COLD_RGB: [number, number, number] = [56, 189, 248];
 const DEFAULT_HOT_RGB: [number, number, number] = [245, 158, 11];
 const WH_FEATURE_ON_OFF = 8;
+const TEMP_DEBOUNCE_MS = 250;
 
 function formatStateLabel(state: string): string {
   return state.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
@@ -105,6 +106,7 @@ export class MatteWaterHeaterCard extends LitElement {
   private _optimistic = new OptimisticToggleController(this);
   private _lastEntityRef: any = null;
   private _clearDraftTimer: number | null = null;
+  private _tempDebounceTimer: number | null = null;
   private _isDragging = false;
   private _gesture = new ActionGestureController({
     onTap: () => {
@@ -378,6 +380,10 @@ export class MatteWaterHeaterCard extends LitElement {
       window.clearTimeout(this._clearDraftTimer);
       this._clearDraftTimer = null;
     }
+    if (this._tempDebounceTimer !== null) {
+      window.clearTimeout(this._tempDebounceTimer);
+      this._tempDebounceTimer = null;
+    }
     this._ticker.clear();
   }
 
@@ -399,7 +405,12 @@ export class MatteWaterHeaterCard extends LitElement {
   }
 
   updated(changed: Map<string, unknown>) {
-    if (changed.has("hass") && this._draftTemp !== null && !this._isDragging) {
+    if (
+      changed.has("hass") &&
+      this._draftTemp !== null &&
+      !this._isDragging &&
+      this._tempDebounceTimer === null
+    ) {
       const entity = this.hass?.states[this._config?.entity ?? ""];
       if (entity && entity !== this._lastEntityRef) {
         this._draftTemp = null;
@@ -547,24 +558,35 @@ export class MatteWaterHeaterCard extends LitElement {
     this._lastEntityRef = this.hass?.states[this._config.entity] ?? null;
     if (this._clearDraftTimer !== null) {
       window.clearTimeout(this._clearDraftTimer);
-    }
-    this._clearDraftTimer = window.setTimeout(() => {
-      this._draftTemp = null;
       this._clearDraftTimer = null;
-    }, 1500);
-    fireHaptic(this, haptic);
-    const res = this.hass.callService(
-      "water_heater",
-      "set_temperature",
-      { temperature: val },
-      { entity_id: this._config.entity },
-    );
-    if (res && typeof (res as Promise<any>).catch === "function") {
-      (res as Promise<any>).catch(() => {
-        this._draftTemp = null;
-      });
     }
-    this._feedback.track(res);
+    fireHaptic(this, haptic);
+    if (this._tempDebounceTimer !== null) {
+      window.clearTimeout(this._tempDebounceTimer);
+    }
+    this._tempDebounceTimer = window.setTimeout(() => {
+      this._tempDebounceTimer = null;
+      this._lastEntityRef = this.hass?.states[this._config.entity] ?? null;
+      if (this._clearDraftTimer !== null) {
+        window.clearTimeout(this._clearDraftTimer);
+      }
+      this._clearDraftTimer = window.setTimeout(() => {
+        this._draftTemp = null;
+        this._clearDraftTimer = null;
+      }, 1500);
+      const res = this.hass.callService(
+        "water_heater",
+        "set_temperature",
+        { temperature: val },
+        { entity_id: this._config.entity },
+      );
+      if (res && typeof (res as Promise<any>).catch === "function") {
+        (res as Promise<any>).catch(() => {
+          this._draftTemp = null;
+        });
+      }
+      this._feedback.track(res);
+    }, TEMP_DEBOUNCE_MS);
   }
 
   private _onChange(e: Event) {

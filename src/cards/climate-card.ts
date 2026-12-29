@@ -88,6 +88,7 @@ const CLIMATE_FEATURE_TURN_OFF = 128;
 const CLIMATE_FEATURE_TURN_ON = 256;
 
 const MODE_ORDER = ["heat", "cool", "heat_cool", "auto", "dry", "fan_only", "off"];
+const TEMP_DEBOUNCE_MS = 250;
 
 export class MatteClimateCard extends LitElement {
   static properties = {
@@ -110,6 +111,7 @@ export class MatteClimateCard extends LitElement {
   private _lastHumEntityRef: any = null;
   private _clearDraftTimer: number | null = null;
   private _clearHumDraftTimer: number | null = null;
+  private _tempDebounceTimer: number | null = null;
   private _isDragging = false;
   private _isDraggingHumidity = false;
   private _gesture = new ActionGestureController({
@@ -411,6 +413,10 @@ export class MatteClimateCard extends LitElement {
       window.clearTimeout(this._clearHumDraftTimer);
       this._clearHumDraftTimer = null;
     }
+    if (this._tempDebounceTimer !== null) {
+      window.clearTimeout(this._tempDebounceTimer);
+      this._tempDebounceTimer = null;
+    }
     this._ticker.clear();
   }
 
@@ -432,7 +438,13 @@ export class MatteClimateCard extends LitElement {
   updated(changed: Map<string, unknown>) {
     if (changed.has("hass")) {
       const entity = this.hass?.states[this._config?.entity ?? ""];
-      if (this._draftTemp !== null && !this._isDragging && entity && entity !== this._lastEntityRef) {
+      if (
+        this._draftTemp !== null &&
+        !this._isDragging &&
+        this._tempDebounceTimer === null &&
+        entity &&
+        entity !== this._lastEntityRef
+      ) {
         this._draftTemp = null;
         if (this._clearDraftTimer !== null) {
           window.clearTimeout(this._clearDraftTimer);
@@ -596,24 +608,35 @@ export class MatteClimateCard extends LitElement {
     this._lastEntityRef = this.hass?.states[this._config.entity] ?? null;
     if (this._clearDraftTimer !== null) {
       window.clearTimeout(this._clearDraftTimer);
-    }
-    this._clearDraftTimer = window.setTimeout(() => {
-      this._draftTemp = null;
       this._clearDraftTimer = null;
-    }, 1500);
-    fireHaptic(this, haptic);
-    const res = this.hass.callService(
-      "climate",
-      "set_temperature",
-      { temperature: val },
-      { entity_id: this._config.entity },
-    );
-    if (res && typeof (res as Promise<any>).catch === "function") {
-      (res as Promise<any>).catch(() => {
-        this._draftTemp = null;
-      });
     }
-    this._feedback.track(res);
+    fireHaptic(this, haptic);
+    if (this._tempDebounceTimer !== null) {
+      window.clearTimeout(this._tempDebounceTimer);
+    }
+    this._tempDebounceTimer = window.setTimeout(() => {
+      this._tempDebounceTimer = null;
+      this._lastEntityRef = this.hass?.states[this._config.entity] ?? null;
+      if (this._clearDraftTimer !== null) {
+        window.clearTimeout(this._clearDraftTimer);
+      }
+      this._clearDraftTimer = window.setTimeout(() => {
+        this._draftTemp = null;
+        this._clearDraftTimer = null;
+      }, 1500);
+      const res = this.hass.callService(
+        "climate",
+        "set_temperature",
+        { temperature: val },
+        { entity_id: this._config.entity },
+      );
+      if (res && typeof (res as Promise<any>).catch === "function") {
+        (res as Promise<any>).catch(() => {
+          this._draftTemp = null;
+        });
+      }
+      this._feedback.track(res);
+    }, TEMP_DEBOUNCE_MS);
   }
 
   private _onChange(e: Event) {
