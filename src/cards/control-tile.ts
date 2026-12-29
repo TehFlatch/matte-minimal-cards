@@ -7,6 +7,7 @@ import {
   ActionConfig,
   activeCardStyle,
   activeIconStyle,
+  HassEntity,
   HomeAssistant,
   parseRgb,
   SecondaryInfoMode,
@@ -34,7 +35,13 @@ import {
   isSchedulableDomain,
   ScheduleTimerController,
 } from "../utils/schedule";
-import { defineCustomElement, isEntityUnavailable, shouldUpdateForHass } from "../utils/entities";
+import {
+  defineCustomElement,
+  getLockAccentKey,
+  isEntityUnavailable,
+  resolveEntityIcon,
+  shouldUpdateForHass,
+} from "../utils/entities";
 import { SparklineController } from "../utils/history";
 import {
   ACCENT_OPTIONS,
@@ -51,6 +58,7 @@ export type SparklineLayout = "background" | "bottom" | "right";
 export interface MatteControlTileConfig {
   type: string;
   entity: string;
+  fallback_entity?: string;
   name?: string;
   icon?: string;
   accent?: string;
@@ -112,29 +120,50 @@ export class MatteControlTile extends LitElement {
   private _schedule = new ScheduleTimerController(this);
   private _optimistic = new OptimisticToggleController(this);
 
+  private _resolveActiveTarget(): {
+    entityId: string;
+    entity: HassEntity | undefined;
+    mainEntity: HassEntity | undefined;
+  } {
+    const mainId = this._config?.entity ?? "";
+    const mainEntity = this.hass?.states?.[mainId];
+    if (!isEntityUnavailable(mainEntity)) {
+      return { entityId: mainId, entity: mainEntity, mainEntity };
+    }
+    const fallbackId = this._config?.fallback_entity?.trim();
+    if (fallbackId) {
+      const fallbackEntity = this.hass?.states?.[fallbackId];
+      if (!isEntityUnavailable(fallbackEntity)) {
+        return { entityId: fallbackId, entity: fallbackEntity, mainEntity };
+      }
+    }
+    return { entityId: mainId, entity: mainEntity, mainEntity };
+  }
+
   private _isEntityUnavailable(): boolean {
-    return isEntityUnavailable(this.hass?.states?.[this._config?.entity ?? ""]);
+    return isEntityUnavailable(this._resolveActiveTarget().entity);
   }
 
   private _effectiveTapAction(): ActionConfig | undefined {
     if (!this._config) return undefined;
     if (this._config.tap_action !== undefined) return this._config.tap_action;
-    if (this._isEntityUnavailable()) return { action: "more-info" };
-    const domain = this._config.entity.split(".")[0];
+    const { entityId, entity } = this._resolveActiveTarget();
+    if (isEntityUnavailable(entity)) return { action: "more-info" };
+    const domain = entityId.split(".")[0];
     if (!TOGGLEABLE_DOMAINS.has(domain)) return undefined;
     return { action: "toggle" };
   }
 
   private _executeTileAction(actionConfig: ActionConfig | undefined) {
     if (!this.hass || !this._config || !hasAction(actionConfig)) return;
-    const id = this._config.entity;
+    const { entityId: id, entity } = this._resolveActiveTarget();
     const domain = id.split(".")[0];
     const haptic = domain === "lock" ? "medium" : "light";
     const targetId = actionConfig?.entity || id;
     const canOptimistic =
       actionConfig?.action === "toggle" &&
       targetId === id &&
-      !this._isEntityUnavailable() &&
+      !isEntityUnavailable(entity) &&
       BINARY_OPTIMISTIC_DOMAINS.has(domain);
 
     if (!canOptimistic) {
@@ -142,9 +171,8 @@ export class MatteControlTile extends LitElement {
       return;
     }
 
-    const entity = this.hass.states[id];
     const rawIsOn =
-      Boolean(entity) && ["on", "playing", "unlocked", "open"].includes(entity.state);
+      Boolean(entity) && ["on", "playing", "unlocked", "open"].includes(entity!.state);
     const nextIsOn = !(this._optimistic.value ?? rawIsOn);
     const callbacks = {
       onConfirm: (text: string, run: () => void) => {
@@ -434,25 +462,29 @@ export class MatteControlTile extends LitElement {
 
   protected willUpdate(changed: Map<string, unknown>) {
     if (changed.has("hass") && this._config?.entity) {
-      this._optimistic.reconcile(this.hass?.states[this._config.entity]);
+      this._optimistic.reconcile(this._resolveActiveTarget().entity);
     }
   }
 
   protected shouldUpdate(changedProps: PropertyValues): boolean {
     const id = this._config?.entity;
+    const fallbackId = this._config?.fallback_entity?.trim() || undefined;
     return shouldUpdateForHass(changedProps, this.hass, [
       id,
+      fallbackId,
       id ? getAutoScheduleIds(id).timerEntityId : undefined,
+      fallbackId ? getAutoScheduleIds(fallbackId).timerEntityId : undefined,
     ]);
   }
 
   updated() {
     this._schedule.syncSelects(this.shadowRoot);
-    this._schedule.syncHaTimer(this.hass, this._config?.entity);
+    const { entityId } = this._resolveActiveTarget();
+    this._schedule.syncHaTimer(this.hass, entityId);
     if (!this.hass || !this._config || !this._config.show_sparkline) return;
     void this._sparkline.maybeFetch(
       this.hass,
-      this._config.entity,
+      entityId,
       this._config.sparkline_hours || 12,
     );
   }
@@ -483,6 +515,7 @@ export class MatteControlTile extends LitElement {
     return {
       schema: [
         { name: "entity", required: true, selector: { entity: {} } },
+        { name: "fallback_entity", selector: { entity: {} } },
         gridRow(
           { name: "name", selector: { text: {} } },
           { name: "icon", selector: { icon: {} } },
@@ -538,10 +571,12 @@ export class MatteControlTile extends LitElement {
         interactionsSection(),
       ],
       computeLabel: makeLabelComputer({
+        fallback_entity: "Fallback Entity",
         sparkline_layout: "Sparkline Layout",
         show_schedule: "Show Schedule Button",
       }),
       computeHelper: makeHelperComputer({
+        fallback_entity: "Optional entity used when the main entity is unavailable or unknown.",
         show_sparkline: "Displays a subtle history curve for numeric sensors.",
         sparkline_layout: "Right automatically falls back to Background on narrow tiles.",
         sparkline_hours: "History lookback window (1–72 hours).",
@@ -592,10 +627,10 @@ export class MatteControlTile extends LitElement {
 
   render() {
     if (!this.hass || !this._config) return html``;
-    const entity = this.hass.states[this._config.entity];
+    const { entityId, entity, mainEntity } = this._resolveActiveTarget();
     if (!entity) return renderMissingEntity(this._config.entity);
 
-    const domain = this._config.entity.split(".")[0];
+    const domain = entityId.split(".")[0];
     const isUnavailable = isEntityUnavailable(entity);
     const rawIsOn =
       !isUnavailable &&
@@ -616,10 +651,8 @@ export class MatteControlTile extends LitElement {
               ? "on"
               : "off";
     const accentKey =
-      domain === "lock"
-        ? effectiveState === "locked"
-          ? "green"
-          : "red"
+      domain === "lock" && this._config.auto_color !== false
+        ? getLockAccentKey(effectiveState)
         : this._config.accent || "amber";
     const accent = ACCENTS[accentKey] || ACCENTS.amber;
     const active = isUnavailable ? false : domain === "lock" ? true : isOn;
@@ -671,6 +704,7 @@ export class MatteControlTile extends LitElement {
       secMode === "last-changed" || secMode === "last-updated";
     const name =
       this._config.name ||
+      mainEntity?.attributes.friendly_name ||
       entity.attributes.friendly_name ||
       this._config.entity;
 
@@ -688,7 +722,7 @@ export class MatteControlTile extends LitElement {
       ? this._schedule.renderSubtitleBadge({
           disabled: isUnavailable,
           hass: this.hass,
-          targetEntityId: this._config.entity,
+          targetEntityId: entityId,
           hasPrefix: Boolean(secondaryText),
           onOpen: () =>
             this._schedule.openDialog({
@@ -698,13 +732,17 @@ export class MatteControlTile extends LitElement {
         })
       : nothing;
 
+    const icon = resolveEntityIcon(
+      entityId,
+      effectiveState,
+      this._config.icon || entity.attributes.icon,
+      "mdi:lightbulb",
+      String(entity.attributes.device_class || ""),
+    );
+
     const mainContent = html`
       <div class="icon-circle" style=${iconStyle}>
-        <ha-icon
-          .icon=${this._config.icon ||
-          entity.attributes.icon ||
-          "mdi:lightbulb"}
-        ></ha-icon>
+        <ha-icon .icon=${icon}></ha-icon>
       </div>
       <div class="text">
         <div class="name" title=${name}>${name}</div>
@@ -772,7 +810,7 @@ export class MatteControlTile extends LitElement {
           ? this._schedule.renderButton({
               disabled: isUnavailable,
               hass: this.hass,
-              targetEntityId: this._config.entity,
+              targetEntityId: entityId,
               feedback: this._feedback,
               onOpen: () =>
                 this._schedule.openDialog({
@@ -787,17 +825,17 @@ export class MatteControlTile extends LitElement {
             hass: this.hass,
             entity,
             feedback: this._feedback,
-            targetEntityId: this._config.entity,
+            targetEntityId: entityId,
             title: `Schedule ${name}`,
             actions: domainSchedule.actions,
             onSubmit: ({ minutes, action }) => {
               const { label, step } = domainSchedule.resolveStep(
                 action,
-                this._config.entity,
+                entityId,
               );
               this._schedule.scheduleWithBackend({
                 hass: this.hass,
-                targetEntityId: this._config.entity,
+                targetEntityId: entityId,
                 aliasName: name,
                 notifyService: this._config.schedule_notify_service,
                 minutes,

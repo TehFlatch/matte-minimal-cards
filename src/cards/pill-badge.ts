@@ -9,7 +9,13 @@ import {
 } from '../types';
 import { ActionGestureController, executeAction, hasAction } from '../utils/actions';
 import { ServiceFeedbackController } from '../utils/feedback';
-import { defineCustomElement, shouldUpdateForHass } from '../utils/entities';
+import {
+  defineCustomElement,
+  getLockAccentKey,
+  getLockIcon,
+  resolveEntityIcon,
+  shouldUpdateForHass,
+} from '../utils/entities';
 import {
   ACCENT_OPTIONS,
   expandableSection,
@@ -275,8 +281,8 @@ export class MattePillBadge extends LitElement {
     if (domain === 'lock') {
       const locked = e.state === 'locked';
       return {
-        icon: locked ? 'mdi:lock' : 'mdi:lock-open-variant',
-        color: locked ? ACCENTS.green.hex : ACCENTS.red.hex,
+        icon: getLockIcon(e.state),
+        color: ACCENTS[getLockAccentKey(e.state)].hex,
         text: customName || (locked ? 'Locked' : 'Unlocked'),
         sub: customName ? (locked ? 'Locked' : 'Unlocked') : undefined,
       };
@@ -328,7 +334,13 @@ export class MattePillBadge extends LitElement {
     }
     if (domain === 'binary_sensor') {
       return {
-        icon: e.attributes.icon || getBinarySensorIcon(dc),
+        icon: resolveEntityIcon(
+          e.entity_id,
+          e.state,
+          e.attributes.icon,
+          getBinarySensorIcon(dc, e.state),
+          dc,
+        ),
         color: active ? resolvePillAccent(e) : 'var(--mm-icon-color)',
         text: name,
       };
@@ -349,7 +361,13 @@ export class MattePillBadge extends LitElement {
     }
     if (domain === 'cover') {
       return {
-        icon: e.attributes.icon || (active ? 'mdi:blinds-open' : 'mdi:blinds'),
+        icon: resolveEntityIcon(
+          e.entity_id,
+          e.state,
+          e.attributes.icon,
+          active ? 'mdi:blinds-open' : 'mdi:blinds',
+          dc,
+        ),
         color: active ? resolvePillAccent(e) : 'var(--mm-icon-color)',
         text: name,
       };

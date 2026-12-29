@@ -53,7 +53,7 @@ export const SHARED_LABELS: Record<string, string> = {
 };
 
 export const SHARED_HELPERS: Record<string, string> = {
-  auto_color: 'Automatically tints numeric sensors by device class (battery, CO₂, temp, humidity).',
+  auto_color: 'Automatically tints numeric sensors by device class (battery, CO₂, temp, humidity) and locks by state.',
   read_only: 'Display-only mode: disables slider and buttons so they only indicate state.',
   secondary_info: 'Choose what appears in the subtitle line.',
   show_schedule: 'Displays a timer button to schedule delayed actions.',

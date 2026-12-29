@@ -25,11 +25,15 @@ import {
 import {
   capitalizeState,
   defineCustomElement,
+  getLockAccentKey,
+  getLockIcon,
+  getOpeningIcon,
   HAZARD_BINARY_CLASSES,
   isEntityUnavailable,
   isNumericState,
   MOTION_BINARY_CLASSES,
   OPENING_BINARY_CLASSES,
+  resolveEntityIcon,
 } from '../utils/entities';
 import { SparklineController } from '../utils/history';
 import {
@@ -188,7 +192,11 @@ const BADGE_ACTIVE_STATES = new Set([
   'cool',
 ]);
 
-function getDomainFallbackIcon(entityId: string, state?: string): string {
+function getDomainFallbackIcon(
+  entityId: string,
+  state?: string,
+  deviceClass?: string,
+): string {
   const domain = entityId.split('.')[0];
   switch (domain) {
     case 'light':
@@ -196,15 +204,15 @@ function getDomainFallbackIcon(entityId: string, state?: string): string {
     case 'climate':
       return 'mdi:thermostat';
     case 'lock':
-      return state === 'locked' ? 'mdi:lock' : 'mdi:lock-open-variant';
+      return getLockIcon(state);
     case 'binary_sensor':
-      return 'mdi:motion-sensor';
+      return getOpeningIcon(deviceClass, state) ?? 'mdi:motion-sensor';
     case 'switch':
       return 'mdi:toggle-switch';
     case 'fan':
       return 'mdi:fan';
     case 'cover':
-      return 'mdi:window-shutter';
+      return getOpeningIcon(deviceClass, state) ?? 'mdi:window-shutter';
     case 'media_player':
       return 'mdi:speaker';
     case 'water_heater':
@@ -833,7 +841,14 @@ export class MatteRoomCard extends LitElement {
     return html`
       <div class="badges-row">
         ${visible.map(({ badge, ent, s, visual, isUnavailable, isActive }) => {
-          const icon = badge.icon || ent?.attributes.icon || getDomainFallbackIcon(badge.entity, s);
+          const dc = String(ent?.attributes.device_class || '');
+          const icon = resolveEntityIcon(
+            badge.entity,
+            s,
+            badge.icon || ent?.attributes.icon,
+            getDomainFallbackIcon(badge.entity, s, dc),
+            dc,
+          );
           let style = '';
           if (isActive) {
             const customAccent = badge.accent?.trim();
@@ -956,7 +971,12 @@ export class MatteRoomCard extends LitElement {
     }
     if (domain === 'lock') {
       if (s === 'locked') return idle(fmt('Locked'));
-      return active(fmt(s === 'unlocked' ? 'Unlocked' : cap), ACCENTS.red, true);
+      const lockAccent = getLockAccentKey(s);
+      return active(
+        fmt(s === 'unlocked' ? 'Unlocked' : cap),
+        ACCENTS[lockAccent],
+        lockAccent === 'red',
+      );
     }
     if (domain === 'alarm_control_panel') {
       if (s === 'disarmed') return idle(fmt('Disarmed'));
@@ -1149,6 +1169,16 @@ export class MatteRoomCard extends LitElement {
     const iconInteractive = hasAction(this._config.icon_tap_action);
     const cardInteractive = this._hasCardAction();
 
+    const statusEntity = status.entityId ? this.hass.states[status.entityId] : undefined;
+    const statusDomain = status.entityId?.split('.')[0];
+    const openingIcon =
+      statusDomain === 'binary_sensor' || statusDomain === 'cover'
+        ? getOpeningIcon(String(statusEntity?.attributes.device_class || ''), statusEntity?.state)
+        : null;
+    const roomIcon = status.entityId?.startsWith('lock.')
+      ? getLockIcon(statusEntity?.state)
+      : openingIcon ?? ctx.icon;
+
     const iconCircle = html`
       <div
         class="icon-circle ${iconInteractive ? 'interactive' : ''}"
@@ -1167,7 +1197,7 @@ export class MatteRoomCard extends LitElement {
             }
           : nothing}
       >
-        <ha-icon .icon=${ctx.icon}></ha-icon>
+        <ha-icon .icon=${roomIcon}></ha-icon>
       </div>
     `;
     const badgesHtml = this._renderBadges(ctx);

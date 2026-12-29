@@ -21,9 +21,13 @@ import {
 import { ServiceFeedbackController } from '../utils/feedback';
 import {
   defineCustomElement,
+  getLockAccentKey,
+  getLockIcon,
+  getOpeningIcon,
   HAZARD_BINARY_CLASSES,
   MOTION_BINARY_CLASSES,
   OPENING_BINARY_CLASSES,
+  resolveEntityIcon,
 } from '../utils/entities';
 import {
   expandableSection,
@@ -192,9 +196,9 @@ export function resolvePillAccent(e: HassEntity): string {
   const dc = String(e.attributes?.device_class ?? '').toLowerCase();
   const hvacAction = String(e.attributes?.hvac_action ?? '').toLowerCase();
 
-  // Red: security / hazards / errors
-  if (domain === 'lock' && (s === 'unlocked' || s === 'jammed' || s === 'unlocking')) {
-    return ACCENTS.red.hex;
+  // Lock: green locked, amber transitioning, red unlocked/jammed
+  if (domain === 'lock') {
+    return ACCENTS[getLockAccentKey(s)].hex;
   }
   if (domain === 'binary_sensor' && (HAZARD_BINARY_CLASSES.has(dc) || dc === 'battery')) {
     return ACCENTS.red.hex;
@@ -245,16 +249,10 @@ export function highlightedPillStyle(hex: string): string {
   return `background:color-mix(in srgb, ${hex} 16%, var(--mm-bg));border-color:${rgba(rgb, 0.48)};box-shadow:0 0 12px ${rgba(rgb, 0.22)};`;
 }
 
-export function getBinarySensorIcon(dc: string): string {
+export function getBinarySensorIcon(dc: string, state?: string): string {
+  const openingIcon = getOpeningIcon(dc, state ?? 'on');
+  if (openingIcon) return openingIcon;
   switch (dc) {
-    case 'door':
-      return 'mdi:door-open';
-    case 'garage_door':
-      return 'mdi:garage-open';
-    case 'window':
-      return 'mdi:window-open-variant';
-    case 'opening':
-      return 'mdi:door-open';
     case 'moisture':
       return 'mdi:water-alert';
     case 'smoke':
@@ -766,8 +764,8 @@ export class MattePillBar extends LitElement {
     if (domain === 'lock') {
       const locked = e.state === 'locked';
       return {
-        icon: locked ? 'mdi:lock' : 'mdi:lock-open-variant',
-        color: locked ? ACCENTS.green.hex : ACCENTS.red.hex,
+        icon: getLockIcon(e.state),
+        color: ACCENTS[getLockAccentKey(e.state)].hex,
         text: locked ? 'Locked' : 'Unlocked',
       };
     }
@@ -828,7 +826,13 @@ export class MattePillBar extends LitElement {
     }
     if (domain === 'binary_sensor') {
       return {
-        icon: e.attributes.icon || getBinarySensorIcon(dc),
+        icon: resolveEntityIcon(
+          e.entity_id,
+          e.state,
+          e.attributes.icon,
+          getBinarySensorIcon(dc, e.state),
+          dc,
+        ),
         color: active ? resolvePillAccent(e) : 'var(--mm-icon-color)',
         text: name,
       };
@@ -849,7 +853,13 @@ export class MattePillBar extends LitElement {
     }
     if (domain === 'cover') {
       return {
-        icon: e.attributes.icon || (active ? 'mdi:blinds-open' : 'mdi:blinds'),
+        icon: resolveEntityIcon(
+          e.entity_id,
+          e.state,
+          e.attributes.icon,
+          active ? 'mdi:blinds-open' : 'mdi:blinds',
+          dc,
+        ),
         color: active ? resolvePillAccent(e) : 'var(--mm-icon-color)',
         text: name,
       };

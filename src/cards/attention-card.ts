@@ -14,7 +14,7 @@ import {
 import { ActionGestureController, executeAction, hasAction } from "../utils/actions";
 import { resolveColorRgb } from "../utils/thresholds";
 import { ServiceFeedbackController } from "../utils/feedback";
-import { defineCustomElement } from "../utils/entities";
+import { defineCustomElement, resolveEntityIcon } from "../utils/entities";
 import {
   expandableSection,
   gridRow,
@@ -489,9 +489,12 @@ export class MatteAttentionCard extends LitElement {
         entityId: entity.entity_id,
         name,
         detail: isJammed ? "Jammed" : "Unlocked",
-        icon:
-          entity.attributes.icon ||
-          (isJammed ? "mdi:lock-alert" : "mdi:lock-open-variant"),
+        icon: resolveEntityIcon(
+          entity.entity_id,
+          stateLower,
+          entity.attributes.icon,
+          isJammed ? "mdi:lock-alert" : "mdi:lock-open-variant",
+        ),
         rgb: RED_RGB,
         priority: 0,
         unavailable: false,

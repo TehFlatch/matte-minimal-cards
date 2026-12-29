@@ -2,8 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   capitalizeState,
   defineCustomElement,
+  getLockAccentKey,
+  getLockIcon,
+  getOpeningIcon,
   isEntityUnavailable,
   isNumericState,
+  resolveEntityIcon,
   shouldUpdateForHass,
 } from '../../src/utils/entities';
 import {
@@ -52,6 +56,42 @@ describe('shared entities utils', () => {
     defineCustomElement(tag, DummyEl);
     expect(customElements.get(tag)).toBe(DummyEl);
     expect(() => defineCustomElement(tag, DummyEl)).not.toThrow();
+  });
+
+  it('maps lock states to icons and swaps generic lock icons dynamically', () => {
+    expect(getLockIcon('locked')).toBe('mdi:lock');
+    expect(getLockIcon('unlocked')).toBe('mdi:lock-open-variant');
+    expect(getLockIcon('jammed')).toBe('mdi:lock-alert');
+    expect(getLockIcon('locking')).toBe('mdi:lock-clock');
+    expect(getLockIcon('unlocking')).toBe('mdi:lock-clock');
+
+    expect(getLockAccentKey('locked')).toBe('green');
+    expect(getLockAccentKey('locking')).toBe('amber');
+    expect(getLockAccentKey('unlocking')).toBe('amber');
+    expect(getLockAccentKey('opening')).toBe('amber');
+    expect(getLockAccentKey('unlocked')).toBe('red');
+    expect(getLockAccentKey('jammed')).toBe('red');
+
+    expect(resolveEntityIcon('lock.front', 'locked', undefined, 'mdi:lightbulb')).toBe('mdi:lock');
+    expect(resolveEntityIcon('lock.front', 'unlocked', 'mdi:lock', 'mdi:lightbulb')).toBe('mdi:lock-open-variant');
+    expect(resolveEntityIcon('lock.front', 'jammed', 'mdi:lock-open', 'mdi:lightbulb')).toBe('mdi:lock-alert');
+    expect(resolveEntityIcon('lock.front', 'unlocked', 'mdi:door', 'mdi:lightbulb')).toBe('mdi:door');
+    expect(resolveEntityIcon('light.desk', 'on', undefined, 'mdi:lightbulb')).toBe('mdi:lightbulb');
+
+    expect(getOpeningIcon('door', 'on')).toBe('mdi:door-open');
+    expect(getOpeningIcon('door', 'off')).toBe('mdi:door-closed');
+    expect(getOpeningIcon('garage_door', 'open')).toBe('mdi:garage-open');
+    expect(getOpeningIcon('garage_door', 'closed')).toBe('mdi:garage');
+    expect(getOpeningIcon('window', 'on')).toBe('mdi:window-open-variant');
+    expect(getOpeningIcon('window', 'off')).toBe('mdi:window-closed-variant');
+    expect(getOpeningIcon('motion', 'on')).toBeNull();
+
+    expect(
+      resolveEntityIcon('binary_sensor.front_door', 'off', 'mdi:door-open', 'mdi:lightbulb', 'door'),
+    ).toBe('mdi:door-closed');
+    expect(
+      resolveEntityIcon('binary_sensor.front_door', 'on', 'mdi:shield', 'mdi:lightbulb', 'door'),
+    ).toBe('mdi:shield');
   });
 });
 

@@ -370,4 +370,113 @@ describe('matte-room-card', () => {
     expect(badges[0].getAttribute('style') ?? '').toContain(ACCENTS.cyan.hex);
     expect(badges[1].getAttribute('style') ?? '').toBe('');
   });
+
+  it('updates room icon and badge icon when status entity is a lock', async () => {
+    const lockedHass = createMockHass({
+      states: {
+        'lock.front': {
+          entity_id: 'lock.front',
+          state: 'locked',
+          attributes: { friendly_name: 'Front Door', icon: 'mdi:lock' },
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-room-card',
+      {
+        type: 'custom:matte-room-card',
+        name: 'Entry',
+        icon: 'mdi:door',
+        status_entity: 'lock.front',
+        active_only_badges: false,
+        badges: [{ entity: 'lock.front', icon: 'mdi:lock' }],
+      },
+      lockedHass,
+    );
+    expect((el.shadowRoot!.querySelector('.icon-circle ha-icon') as any).icon).toBe('mdi:lock');
+    expect((el.shadowRoot!.querySelector('.mini-badge ha-icon') as any).icon).toBe('mdi:lock');
+
+    (el as any).hass = createMockHass({
+      states: {
+        'lock.front': {
+          entity_id: 'lock.front',
+          state: 'unlocked',
+          attributes: { friendly_name: 'Front Door', icon: 'mdi:lock' },
+        },
+      },
+    });
+    await el.updateComplete;
+    expect((el.shadowRoot!.querySelector('.icon-circle ha-icon') as any).icon).toBe(
+      'mdi:lock-open-variant',
+    );
+    expect((el.shadowRoot!.querySelector('.mini-badge ha-icon') as any).icon).toBe(
+      'mdi:lock-open-variant',
+    );
+    expect((el.shadowRoot!.querySelector('.icon-circle') as HTMLElement).style.cssText).toContain(
+      ACCENTS.red.hex,
+    );
+
+    (el as any).hass = createMockHass({
+      states: {
+        'lock.front': {
+          entity_id: 'lock.front',
+          state: 'locking',
+          attributes: { friendly_name: 'Front Door', icon: 'mdi:lock' },
+        },
+      },
+    });
+    await el.updateComplete;
+    expect((el.shadowRoot!.querySelector('.icon-circle ha-icon') as any).icon).toBe(
+      'mdi:lock-clock',
+    );
+    expect((el.shadowRoot!.querySelector('.icon-circle') as HTMLElement).style.cssText).toContain(
+      ACCENTS.amber.hex,
+    );
+  });
+
+  it('updates room icon and badge icon for door binary_sensor entities', async () => {
+    const el = await mountCard(
+      'matte-room-card',
+      {
+        type: 'custom:matte-room-card',
+        name: 'Entry',
+        icon: 'mdi:home',
+        status_entity: 'binary_sensor.entry_door',
+        active_only_badges: false,
+        badges: [{ entity: 'binary_sensor.entry_door' }],
+      },
+      createMockHass({
+        states: {
+          'binary_sensor.entry_door': {
+            entity_id: 'binary_sensor.entry_door',
+            state: 'off',
+            attributes: { friendly_name: 'Entry Door', device_class: 'door' },
+          },
+        },
+      }),
+    );
+    expect((el.shadowRoot!.querySelector('.icon-circle ha-icon') as any).icon).toBe(
+      'mdi:door-closed',
+    );
+    expect((el.shadowRoot!.querySelector('.mini-badge ha-icon') as any).icon).toBe(
+      'mdi:door-closed',
+    );
+
+    (el as any).hass = createMockHass({
+      states: {
+        'binary_sensor.entry_door': {
+          entity_id: 'binary_sensor.entry_door',
+          state: 'on',
+          attributes: { friendly_name: 'Entry Door', device_class: 'door' },
+        },
+      },
+    });
+    await el.updateComplete;
+    expect((el.shadowRoot!.querySelector('.icon-circle ha-icon') as any).icon).toBe(
+      'mdi:door-open',
+    );
+    expect((el.shadowRoot!.querySelector('.mini-badge ha-icon') as any).icon).toBe(
+      'mdi:door-open',
+    );
+  });
 });
