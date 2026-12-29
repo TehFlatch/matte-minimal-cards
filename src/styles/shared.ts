@@ -404,9 +404,18 @@ export const scheduleDialogStyles = css`
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    vertical-align: -1px;
+    vertical-align: baseline;
     cursor: pointer;
     transition: opacity var(--mm-dur-fast) var(--mm-ease);
+  }
+  .schedule-sub-badge ha-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--mdc-icon-size, 13px);
+    height: var(--mdc-icon-size, 13px);
+    line-height: 1;
+    flex-shrink: 0;
   }
   .schedule-sub-badge:hover:not(:disabled) {
     opacity: 0.8;
