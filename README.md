@@ -89,7 +89,7 @@ Every card adapts automatically to Home Assistant **light**, **dark**, and custo
 
 1. Download `matte-minimal-cards.js` from the [latest release](https://github.com/TehFlatch/matte-minimal-cards/releases/latest).
 2. Copy it to `<config>/www/matte-minimal-cards.js`.
-3. Add `/local/matte-minimal-cards.js?v=1.0.0` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
+3. Add `/local/matte-minimal-cards.js?v=1.0.1` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
 
 > **Cache busting for `/local/` resources:** Home Assistant serves `/local/` files with a 31-day browser cache (`public, max-age=2678400`). On manual installs (and YAML-mode dashboard resources even when using HACS or Marketplace), bump the `?v=...` query string whenever you update the file. Storage-mode HACS (`?hacstag=...`) and Marketplace (`?v=<id>-<version>`) auto-version resource URLs automatically. If a client stays stale, do a hard browser refresh or open **Settings → Reset frontend cache** in the Home Assistant Companion app.
 
@@ -256,6 +256,7 @@ secondary_info: state        # state | last-changed | last-updated | none
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `entity` | string | Required | Any controllable or sensor entity. |
+| `fallback_entity` | string | — | Optional secondary entity used when `entity` is `unavailable` or `unknown`. |
 | `name` | string | Entity friendly name | Custom display label. |
 | `icon` | string | Entity icon | Icon override. |
 | `accent` | string | `amber` | `amber`, `blue`, `cyan`, `green`, or `red`. |
