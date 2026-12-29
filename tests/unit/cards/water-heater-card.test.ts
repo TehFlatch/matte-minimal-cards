@@ -140,11 +140,11 @@ describe('matte-water-heater-card', () => {
       hass,
     );
     const subText = el.shadowRoot!.querySelector('.sub')?.textContent ?? '';
-    expect(subText).toContain('1h 30min');
-    expect(subText).not.toContain('90min');
+    expect(subText).toContain('1h 30m left');
+    expect(subText).not.toContain('90m');
   });
 
-  it('formats ISO 8601 timestamp time_left_entity as remaining duration (e.g. 1h 20min)', async () => {
+  it('formats ISO 8601 timestamp time_left_entity as remaining duration (e.g. 1h 20m left)', async () => {
     const finishIso = new Date(Date.now() + 80 * 60_000).toISOString();
     const hass = createMockHass({
       states: {
@@ -170,7 +170,7 @@ describe('matte-water-heater-card', () => {
       hass,
     );
     const subText = el.shadowRoot!.querySelector('.sub')?.textContent ?? '';
-    expect(subText).toContain('1h 20min');
+    expect(subText).toContain('1h 20m left');
     expect(subText).not.toContain(finishIso);
   });
 

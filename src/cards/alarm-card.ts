@@ -22,6 +22,7 @@ import {
   ServiceFeedbackController,
 } from '../utils/feedback';
 import { defineCustomElement } from '../utils/entities';
+import { formatDurationSeconds } from '../utils/time';
 import {
   expandableSection,
   gridRow,
@@ -1440,7 +1441,9 @@ export class MatteAlarmCard extends LitElement {
                 <div class="countdown-head">
                   <span>${state === 'arming' ? 'Arming' : 'Entry delay'}</span>
                   <span>
-                    ${remainingSec !== null ? `${remainingSec}s` : 'In progress…'}
+                    ${remainingSec !== null
+                      ? formatDurationSeconds(remainingSec)
+                      : 'In progress…'}
                   </span>
                 </div>
                 <div class="countdown-track">

@@ -40,10 +40,10 @@ import {
 } from "../utils/schedule";
 import {
   defineCustomElement,
-  formatTimeRemainingEntity,
   isEntityUnavailable,
   shouldUpdateForHass,
 } from "../utils/entities";
+import { formatTimeLeft, formatTimeRemainingEntity } from "../utils/time";
 import {
   ACCENT_OPTIONS,
   expandableSection,
@@ -752,7 +752,7 @@ export class MatteWaterHeaterCard extends LitElement {
     const timeLeftEntity = this._config.time_left_entity
       ? this.hass.states[this._config.time_left_entity]
       : undefined;
-    const timeLeftText = formatTimeRemainingEntity(timeLeftEntity);
+    const timeLeftText = formatTimeLeft(formatTimeRemainingEntity(timeLeftEntity));
 
     const detailLabel = [powerDetail, timeLeftText].filter(Boolean).join(" · ");
 

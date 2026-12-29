@@ -8,6 +8,10 @@ import {
   SecondaryInfoMode,
 } from '../types';
 
+import { formatTimeSince } from './time';
+
+export { formatTimeSince as formatRelativeTime };
+
 export function fireHaptic(node: HTMLElement, haptic: HapticType = 'light') {
   node.dispatchEvent(
     new CustomEvent('haptic', {
@@ -18,21 +22,6 @@ export function fireHaptic(node: HTMLElement, haptic: HapticType = 'light') {
   );
 }
 
-export function formatRelativeTime(iso?: string): string {
-  if (!iso) return '';
-  const ts = Date.parse(iso);
-  if (Number.isNaN(ts)) return '';
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (diffSec < 10) return 'Just now';
-  if (diffSec < 60) return `${diffSec}s ago`;
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDays = Math.floor(diffHr / 24);
-  return `${diffDays}d ago`;
-}
-
 export function formatSecondaryInfo(
   entity: HassEntity | undefined,
   mode: SecondaryInfoMode | undefined,
@@ -40,10 +29,10 @@ export function formatSecondaryInfo(
 ): string {
   if (mode === 'none') return '';
   if (mode === 'last-changed') {
-    return formatRelativeTime(entity?.last_changed) || stateFallback;
+    return formatTimeSince(entity?.last_changed) || stateFallback;
   }
   if (mode === 'last-updated') {
-    return formatRelativeTime(entity?.last_updated) || stateFallback;
+    return formatTimeSince(entity?.last_updated) || stateFallback;
   }
   return stateFallback;
 }

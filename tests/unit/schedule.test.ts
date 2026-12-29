@@ -34,7 +34,7 @@ describe('schedule timer utility & card integrations', () => {
     expect(formatRemaining(45_000)).toBe('45s');
     expect(formatRemaining(120_000)).toBe('2m');
     expect(formatRemaining(3_600_000)).toBe('1h');
-    expect(formatRemaining(5_400_000)).toBe('1h30m');
+    expect(formatRemaining(5_400_000)).toBe('1h 30m');
 
     expect(isSchedulableDomain('light')).toBe(true);
     expect(isSchedulableDomain('switch')).toBe(true);
@@ -290,7 +290,7 @@ describe('schedule timer utility & card integrations', () => {
     expect(container.querySelector('select[name="schedule_action"]')).not.toBeNull();
     expect(container.querySelector('.schedule-btn-primary')?.textContent?.trim()).toBe('Schedule Action');
     const bannerText = container.querySelector('.schedule-active-banner')?.textContent ?? '';
-    expect(bannerText).toContain('Timer active · 15m remaining');
+    expect(bannerText).toContain('Timer active · 15m left');
     expect(bannerText).not.toContain('timer.matte_schedule_light_desk');
 
     (container.querySelector('.schedule-cancel-link') as HTMLButtonElement).click();

@@ -23,7 +23,8 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from "../utils/feedback";
-import { defineCustomElement, formatTimeRemainingEntity } from "../utils/entities";
+import { defineCustomElement } from "../utils/entities";
+import { formatTimeLeft, formatTimeRemainingEntity } from "../utils/time";
 import {
   ACCENT_OPTIONS,
   expandableSection,
@@ -198,7 +199,6 @@ export class MatteApplianceCard extends LitElement {
       .sub {
         font-size: var(--mm-sub-size);
         color: var(--mm-muted);
-        text-transform: capitalize;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -406,12 +406,7 @@ export class MatteApplianceCard extends LitElement {
     const timeLeftEntity = this._config.time_left_entity
       ? this.hass.states[this._config.time_left_entity]
       : undefined;
-    const formattedMins = formatTimeRemainingEntity(timeLeftEntity);
-    const minsText = formattedMins
-      ? /^\d+(?:h(?:\s+\d+min)?|min)$/.test(formattedMins)
-        ? `${formattedMins} left`
-        : formattedMins
-      : "";
+    const minsText = formatTimeLeft(formatTimeRemainingEntity(timeLeftEntity));
     const baseAccent = ACCENTS[this._config.accent || "blue"] || ACCENTS.blue;
     const severity = !isUnavailable
       ? resolveSensorSeverity(
@@ -481,7 +476,7 @@ export class MatteApplianceCard extends LitElement {
             ${secondaryText
               ? html`<div class="sub">
                   ${useDefaultRunningHtml
-                    ? html`<span style="color:${accentText};font-weight:500;"
+                    ? html`<span style="color:${accentText};font-weight:500;text-transform:capitalize;"
                           >${phase}</span
                         >${minsText ? ` · ${minsText}` : ""}`
                     : secondaryText}

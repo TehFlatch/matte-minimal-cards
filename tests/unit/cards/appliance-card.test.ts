@@ -95,7 +95,7 @@ describe('matte-appliance-card', () => {
     expect(elUnavail.shadowRoot!.querySelector('.card')?.classList.contains('unavailable')).toBe(true);
   });
 
-  it('formats numeric time_left_entity as hours and minutes (e.g. 90 -> 1h 30min left)', async () => {
+  it('formats numeric time_left_entity as hours and minutes (e.g. 90 -> 1h 30m left)', async () => {
     const hass = createMockHass({
       states: {
         'binary_sensor.dryer_run': { entity_id: 'binary_sensor.dryer_run', state: 'on', attributes: {} },
@@ -117,7 +117,7 @@ describe('matte-appliance-card', () => {
       hass,
     );
     const subText = el.shadowRoot!.querySelector('.sub')?.textContent ?? '';
-    expect(subText).toContain('1h 30min left');
+    expect(subText).toContain('1h 30m left');
     expect(subText).not.toContain('90 min');
   });
 });

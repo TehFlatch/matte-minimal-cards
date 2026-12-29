@@ -1,6 +1,9 @@
 import { LitElement, html, nothing } from 'lit';
 import type { HassEntity, HomeAssistant } from '../types';
 import type { ServiceFeedbackController } from './feedback';
+import { formatDurationMs, formatTimeLeft } from './time';
+
+export { formatDurationMs as formatRemaining };
 
 export interface ScheduleOption {
   value: string;
@@ -341,16 +344,6 @@ function formatOptionLabel(value: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export function formatRemaining(ms: number): string {
-  const totalSec = Math.max(0, Math.ceil(ms / 1000));
-  if (totalSec < 60) return `${totalSec}s`;
-  const mins = Math.ceil(totalSec / 60);
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  const remMins = mins % 60;
-  return remMins > 0 ? `${hrs}h${remMins}m` : `${hrs}h`;
-}
-
 /**
  * Returns remaining countdown string for an active Home Assistant `timer.*` entity,
  * or `null` if the timer is idle/paused/missing.
@@ -362,7 +355,7 @@ export function getHaTimerRemaining(entity: HassEntity | undefined): string | nu
     const endMs = Date.parse(finishesAt);
     if (!Number.isNaN(endMs)) {
       const diff = endMs - Date.now();
-      return diff > 0 ? formatRemaining(diff) : '0s';
+      return diff > 0 ? formatDurationMs(diff) : '0s';
     }
   }
   return 'active';
@@ -477,7 +470,7 @@ export class ScheduleTimerController {
       if (haRemaining) return haRemaining;
     }
     if (!this.active) return null;
-    return formatRemaining(this.active.expiresAt - Date.now());
+    return formatDurationMs(this.active.expiresAt - Date.now());
   }
 
   /**
@@ -698,7 +691,10 @@ export class ScheduleTimerController {
     const remaining = this.getRemaining(options.hass, options.targetEntityId);
     if (!remaining) return nothing;
 
-    const label = `Timer active (${remaining} remaining)`;
+    const label =
+      remaining === 'active'
+        ? 'Timer active'
+        : `Timer active (${formatTimeLeft(remaining)})`;
     const hasPrefix = options.hasPrefix !== false;
 
     return html`<button
@@ -803,7 +799,7 @@ export class ScheduleTimerController {
                   <span>
                     ${remaining === 'active'
                       ? 'Timer active'
-                      : `Timer active · ${remaining} remaining`}
+                      : `Timer active · ${formatTimeLeft(remaining)}`}
                   </span>
                   <button
                     type="button"

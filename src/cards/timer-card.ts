@@ -9,6 +9,7 @@ import {
   ScheduleTimerController,
   type BackendActionStep,
 } from '../utils/schedule';
+import { formatTimeLeft } from '../utils/time';
 import { gridRow, makeHelperComputer, makeLabelComputer } from '../utils/editor';
 
 export interface MatteTimerCardConfig {
@@ -307,7 +308,11 @@ export class MatteTimerCard extends LitElement {
           <div>
             <h2 class="card-title">${title}</h2>
             <p class="card-subtitle">
-              ${remaining ? `Active · ${remaining} remaining` : 'Schedule HVAC action'}
+              ${remaining
+                ? remaining === 'active'
+                  ? 'Active'
+                  : `Active · ${formatTimeLeft(remaining)}`
+                : 'Schedule HVAC action'}
             </p>
           </div>
           <div class="header-actions">
