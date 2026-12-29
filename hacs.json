@@ -1,0 +1,7 @@
+{
+  "name": "Matte Minimal Cards",
+  "filename": "matte-minimal-cards.js",
+  "render_readme": true,
+  "hide_default_branch": true,
+  "homeassistant": "2024.8.0"
+}

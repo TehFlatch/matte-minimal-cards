@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "contrib-pr-review": {
+      "commit": "cb73de8954e5a1be99bae93e97e27dd10ba3fb5a",
+      "computedHash": "501ab81bb57d16a3522ebd03a706dc1c398559084292f84b589a261a112668e2",
+      "skillPath": ".claude/skills/contrib-pr-review/SKILL.md",
+      "source": "homeassistant-ai/skills",
+      "sourceType": "github"
+    },
+    "home-assistant-best-practices": {
+      "commit": "cb73de8954e5a1be99bae93e97e27dd10ba3fb5a",
+      "computedHash": "cb48cf65bfb3e20cb9970d21b13ebf608e609508762c3ce3ccbdcb6ccd1573cf",
+      "skillPath": "skills/home-assistant-best-practices/SKILL.md",
+      "source": "homeassistant-ai/skills",
+      "sourceType": "github"
+    },
+    "my-pr-checker": {
+      "commit": "cb73de8954e5a1be99bae93e97e27dd10ba3fb5a",
+      "computedHash": "d5b80483b93b0351356bb9349c9ca01e27819efd75230edb485da9f9903b1364",
+      "skillPath": ".claude/skills/my-pr-checker/SKILL.md",
+      "source": "homeassistant-ai/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
