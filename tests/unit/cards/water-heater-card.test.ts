@@ -146,6 +146,7 @@ describe('matte-water-heater-card', () => {
     const tile = el.shadowRoot!.querySelector('.sw-tile') as HTMLElement;
     expect(tile).not.toBeNull();
     expect(tile.textContent).toContain('Boost Mode');
+    expect((tile.querySelector('ha-icon') as any)?.icon).toBe('mdi:toggle-switch-off-outline');
     tile.click();
     expect(hass.serviceCalls).toContainEqual({
       domain: 'input_boolean',
@@ -153,6 +154,39 @@ describe('matte-water-heater-card', () => {
       data: {},
       target: { entity_id: 'input_boolean.boost_mode' },
     });
+
+    // When on without a custom icon, uses mdi:toggle-switch
+    const onEl = await mountCard(
+      'matte-water-heater-card',
+      {
+        type: 'custom:matte-water-heater-card',
+        entity: 'water_heater.boiler',
+        switches: ['switch.recirc', 'switch.custom'],
+      },
+      createMockHass({
+        states: {
+          'water_heater.boiler': {
+            entity_id: 'water_heater.boiler',
+            state: 'electric',
+            attributes: { friendly_name: 'Main Boiler', current_temperature: 48, temperature: 55 },
+          },
+          'switch.recirc': {
+            entity_id: 'switch.recirc',
+            state: 'on',
+            attributes: { friendly_name: 'Recirc' },
+          },
+          'switch.custom': {
+            entity_id: 'switch.custom',
+            state: 'off',
+            attributes: { friendly_name: 'Custom', icon: 'mdi:water-pump' },
+          },
+        },
+      }),
+    );
+    const icons = Array.from(onEl.shadowRoot!.querySelectorAll('.sw-tile ha-icon')).map(
+      (i: any) => i.icon,
+    );
+    expect(icons).toEqual(['mdi:toggle-switch', 'mdi:water-pump']);
   });
 
   it('renders optional time_left_entity formatted as hours and minutes next to state', async () => {

@@ -128,7 +128,8 @@ describe('actions utilities', () => {
     const moreInfoSpy = vi.fn();
     document.body.addEventListener('hass-more-info', moreInfoSpy);
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const confirmSpy = vi.fn().mockReturnValue(false);
+    vi.stubGlobal('confirm', confirmSpy);
 
     executeAction(node, hass, { action: 'none' }, 'light.a');
     executeAction(node, hass, { action: 'more-info' }, 'light.a');

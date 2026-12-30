@@ -20,6 +20,7 @@ A minimalist, matte-styled suite of **18 custom Lovelace cards and 1 native Home
   - [Media, Appliances & Robotics](#media-appliances--robotics)
   - [Security, Monitoring & Trends](#security-monitoring--trends)
 - [Theme Compatibility](#theme-compatibility)
+- [Development & Release Workflow](#development--release-workflow)
 - [Support](#support)
 - [License](#license)
 
@@ -89,7 +90,7 @@ Every card adapts automatically to Home Assistant **light**, **dark**, and custo
 
 1. Download `matte-minimal-cards.js` from the [latest release](https://github.com/TehFlatch/matte-minimal-cards/releases/latest).
 2. Copy it to `<config>/www/matte-minimal-cards.js`.
-3. Add `/local/matte-minimal-cards.js?v=1.0.2` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
+3. Add `/local/matte-minimal-cards.js?v=1.0.3` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
 
 > **Cache busting for `/local/` resources:** Home Assistant serves `/local/` files with a 31-day browser cache (`public, max-age=2678400`). On manual installs (and YAML-mode dashboard resources even when using HACS or Marketplace), bump the `?v=...` query string whenever you update the file. Storage-mode HACS (`?hacstag=...`) and Marketplace (`?v=<id>-<version>`) auto-version resource URLs automatically. If a client stays stale, do a hard browser refresh or open **Settings → Reset frontend cache** in the Home Assistant Companion app.
 
@@ -131,7 +132,10 @@ In any card or badge editor, click **Show Code Editor** to paste one of the YAML
     data:
       brightness_pct: 60
   ```
-- **Delayed Scheduling (`show_schedule`)**: All eight controllable/scheduling cards (`climate`, `timer`, `water-heater`, `light`, `fan`, `cover`, `media-player`, and `control-tile` on schedulable domains) share a unified timer dialog with preset chips (`15m`/`30m`/`1h`/`2h`) and quick-cancel controls. Out of the box (for admin users), each card automatically creates and manages its own Home Assistant `timer.matte_schedule_<entity>` helper (`restore: true`) and `matte_schedule_<entity>` automation for persistent cross-device countdowns that survive reloads and restarts, falling back cleanly to an in-browser timer if backend APIs are unavailable.
+- **Delayed Scheduling (`show_schedule`)**: All eight controllable/scheduling cards (`climate`, `timer`, `water-heater`, `light`, `fan`, `cover`, `media-player`, and `control-tile` on schedulable domains) share a unified timer dialog with preset chips (`15m`/`30m`/`1h`/`2h`) and quick-cancel controls. Out of the box (for admin users), each card automatically creates and manages its own Home Assistant `timer.matte_schedule_<entity>` helper (`restore: true`) and `matte_schedule_<entity>` automation for persistent cross-device countdowns that survive reloads and restarts, falling back cleanly to an in-browser timer if backend APIs are unavailable. Inline countdown indicators (`.schedule-sub-badge`) align on the same text baseline as each card's state readout.
+- **Standardized Time & Duration Formatting**: All timers, remaining times, and relative timestamps share one compact, spaced, lowercase convention (`45s`, `22m`, `1h`, `1h 30m`, `5h 20m`, `… left`, `… ago`, `Just now`) powered by `src/utils/time.ts`. Numeric durations (`min`, `s`, `h`), `HH:MM(:SS)` strings, text durations, and ISO 8601 finish timestamps are normalized automatically.
+- **State-Aware Lock & Opening Icons**: Lock entities dynamically swap icons and status-based auto accent colors (green when locked, red when unlocked) across cards such as Room Card, Control Tile, Pill Bar, Pill Badge, and Attention Card. Opening entities (`door`, `opening`, `garage_door`, `garage`, `window`, `shutter`) automatically swap between open and closed MDI icons while preserving custom non-opening icon overrides.
+- **Debounced Temperature Controls**: Climate and Water Heater cards preview slider changes live while dragging, commit target temperatures on release, and debounce outgoing `set_temperature` service calls by 250ms so rapid stepper taps or adjustments don't flood your device.
 - **Inline Confirmations & Feedback**: Actions with `confirmation` display an inline matte overlay instead of a browser dialog. Service calls show subtle pending/error feedback, and missing entities render a clean dashed placeholder.
 - **Accessibility & Touch Ergonomics**: Keyboard navigation, `:focus-visible` rings, ARIA roles/labels, `tabular-nums` alignment, `36px` slider touch targets with `touch-action: pan-y`, and `prefers-reduced-motion` support across all components.
 - **Native Haptic Feedback**: Triggers Home Assistant Companion App `haptic` events (`light`, `medium`, `selection`, `warning`) on taps, holds, slider commits, mode switches, and alarm keypad presses.
@@ -234,8 +238,8 @@ Compact single-entity tile for toggling switches/lights/locks or surfacing numer
 
 **Setup & Usage**
 - **Setup**: Pick any `entity` and optional `name`/`icon`. Adjust `accent`, `auto_color`, and `secondary_info` under **Appearance**, configure history curves under **Sparkline**, and customize gestures under **Interactions**.
-- **How to use**: Tap controllable tiles (lights, switches, fans, locks, covers, scenes, scripts, media players, climate, vacuums, etc.) to toggle them immediately; sensors are read-only unless you assign a `tap_action` such as `more-info`. Locks automatically highlight green when locked and red when unlocked.
-- **Tips**: Choose `sparkline_layout: background` for a 1-row overlay, `bottom` for a 2-row full-width curve (great for CO₂ or power), or `right` for inline sparklines on wide tiles (automatically falls back to `background` below `240px`).
+- **How to use**: Tap controllable tiles (lights, switches, fans, locks, covers, scenes, scripts, media players, climate, vacuums, etc.) to toggle them immediately; sensors are read-only unless you assign a `tap_action` such as `more-info`. Locks automatically swap icons and highlight green when locked and red when unlocked; `door`, `window`, `garage_door`, `opening`, and `shutter` entities automatically swap between open and closed icons.
+- **Tips**: Set `fallback_entity` to a secondary entity (for example, a backup sensor or alternate source) so the tile automatically falls back when the primary `entity` is `unavailable` or `unknown`. Choose `sparkline_layout: background` for a 1-row overlay, `bottom` for a 2-row full-width curve (great for CO₂ or power), or `right` for inline sparklines on wide tiles (automatically falls back to `background` below `240px`).
 
 ```yaml
 type: custom:matte-control-tile
@@ -431,7 +435,7 @@ Dedicated `climate` card with a large current-temperature readout, header power 
 
 **Setup & Usage**
 - **Setup**: Select a `climate` entity and optional `humidity_entity` (falls back to `attributes.current_humidity`). Toggle `show_power`, `show_steppers`, `show_swing_modes`, `show_target_humidity`, `show_schedule`, and `read_only` under **Controls**; adjust `min_temp`/`max_temp`/`step` and gradient colors under **Temperature Range & Colors**; and set icon/secondary info under **Appearance**.
-- **How to use**: Tap the top-right power circle to turn the unit on or off, drag the glowing slider or tap `−`/`+` steppers to change target temperature (and target humidity when exposed by the entity), and tap any HVAC, fan, swing, or preset pill below to switch modes immediately.
+- **How to use**: Tap the top-right power circle to turn the unit on or off, drag the glowing slider (applies on release) or tap `−`/`+` steppers to change target temperature (debounced by 250ms; target humidity is also adjustable when exposed by the entity), and tap any HVAC, fan, swing, or preset pill below to switch modes immediately.
 - **Tips**: Leave `hvac_modes` omitted to auto-filter to the modes your thermostat reports (including `dry`). With `show_schedule: true`, scheduling works out of the box via an auto-managed HA timer & automation (no manual helper setup needed for admin users). Enable `read_only: true` on wall tablets or hallway views where you want a clean live indicator without accidental edits.
 
 ```yaml
@@ -521,12 +525,12 @@ icon: mdi:timer-outline
 | :---: | :---: |
 | ![Matte Water Heater Card (Dark)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/water-heater-active-dark.png) | ![Matte Water Heater Card (Light)](tests/ui/__screenshots__/visual/cards.visual.spec.ts/water-heater-active-light.png) |
 
-Dedicated `water_heater` boiler card featuring a single-color accent icon circle, glowing blue-to-orange temperature slider with live current-temperature marker, optional `−`/`+` steppers, header power toggle, operation mode pills, live wattage status, optional remaining-time readout (`1h 20min` format), and a 2×2 auxiliary switch grid.
+Dedicated `water_heater` boiler card featuring a single-color accent icon circle, glowing blue-to-orange temperature slider with live current-temperature marker, optional `−`/`+` steppers, header power toggle, operation mode pills, live wattage status, optional remaining-time readout (`1h 20m left` format), and a 2×2 auxiliary switch/helper grid.
 
 **Setup & Usage**
-- **Setup**: Choose a `water_heater` entity and optional `power_entity` / `time_left_entity`. Configure `show_modes`, `show_power`, `show_steppers`, `show_schedule`, `read_only`, and up to 4 auxiliary `switches` under **Controls**, temperature bounds and slider gradient colors under **Temperature Range & Colors**, and `accent` (single-color icon tint/glow) and `secondary_info` under **Appearance**.
-- **How to use**: Drag the slider (or tap `−`/`+`) to adjust boiler target temperature, tap the header power button to toggle power, switch operation modes with the pill row, and toggle boost/schedule/recirculation switches directly in the 2×2 grid.
-- **Tips**: Pair `power_entity` with a watt sensor so the subtitle automatically switches between `Heating · X W` (above 10 W) and `X W standby` (0–10 W). `time_left_entity` accepts numeric durations (`min`, `s`, `h`), `HH:MM(:SS)` strings, or ISO 8601 finish timestamps and displays them as `1h 20min`. Set `read_only: true` for passive status dashboards.
+- **Setup**: Choose a `water_heater` entity and optional `power_entity` / `time_left_entity`. Configure `show_modes`, `show_power`, `show_steppers`, `show_schedule`, `read_only`, and up to 4 auxiliary `switches` (`switch.*` or `input_boolean.*` helpers) under **Controls**, temperature bounds and slider gradient colors under **Temperature Range & Colors**, and `accent` (single-color icon tint/glow) and `secondary_info` under **Appearance**.
+- **How to use**: Drag the slider (applies on release) or tap `−`/`+` to adjust boiler target temperature (debounced by 250ms), tap the header power button to toggle power, switch operation modes with the pill row, and toggle boost/schedule/recirculation switches or `input_boolean` helpers directly in the 2×2 grid.
+- **Tips**: Pair `power_entity` with a watt sensor so the subtitle automatically switches between `Heating · X W` (above 10 W) and `X W standby` (0–10 W). `time_left_entity` accepts numeric durations (`min`, `s`, `h`), `HH:MM(:SS)` strings, or ISO 8601 finish timestamps and displays them in the standardized `1h 20m left` format. Nested switches without a custom icon automatically show `mdi:toggle-switch` when on and `mdi:toggle-switch-off-outline` when off. Set `read_only: true` for passive status dashboards.
 
 ```yaml
 type: custom:matte-water-heater-card
@@ -544,9 +548,9 @@ power_entity: sensor.water_heater_power
 time_left_entity: sensor.water_heater_finish_time
 switches:
   - switch.boiler_boost
-  - switch.boiler_schedule
+  - input_boolean.boiler_schedule
   - switch.boiler_recirc
-  - switch.boiler_holiday
+  - input_boolean.boiler_holiday
 cold_color: [56, 189, 248]
 hot_color: [245, 158, 11]
 read_only: false
@@ -567,8 +571,8 @@ read_only: false
 | `show_steppers` | boolean | `false` | Show `−` / `+` temperature stepper buttons flanking the slider. |
 | `show_schedule` | boolean | `false` | Show a timer button to schedule delayed boiler actions. |
 | `power_entity` | string | — | Power sensor shown in header (`Heating · X W` above 10 W, `X W standby` at 0–10 W). |
-| `time_left_entity` | string | — | Optional remaining time sensor or ISO 8601 finish timestamp shown next to the state as `1h 20min`. |
-| `switches` | list | `[]` | Auxiliary switch entities rendered in a 2×2 grid. |
+| `time_left_entity` | string | — | Optional remaining time sensor or ISO 8601 finish timestamp shown next to the state as `1h 20m left`. |
+| `switches` | list | `[]` | Auxiliary `switch` or `input_boolean` helper entities rendered in a 2×2 grid. Uses each entity's custom icon or falls back to `mdi:toggle-switch` / `mdi:toggle-switch-off-outline`. |
 | `cold_color` / `hot_color` | `[r,g,b]` or hex | `[56,189,248]` / `[245,158,11]` | Slider gradient & thumb glow colors. |
 | `read_only` | boolean | `false` | Display-only mode disabling slider, steppers, power toggle, mode pills, and nested switches. |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
@@ -1180,6 +1184,36 @@ For custom Matte themes, optional `--matte-*` overrides take precedence when def
 - `--matte-track-bg`
 
 All components share unified concentric radius and typography tokens (`--mm-radius-*`, `--mm-focus-ring`), consistent circular icon outlines and glows (`--mm-icon-border`, `--mm-icon-glow-idle`, and uniform active glow), and automatically tint active card surfaces and accent text via `color-mix` with `--mm-bg` / `--mm-text` so contrast stays crisp on both light and dark themes. Continuous animations (fan spin, vacuum/cover/alarm pulse) respect `prefers-reduced-motion: reduce`.
+
+## Development & Release Workflow
+
+See [CHANGELOG.md](CHANGELOG.md) for the full release history.
+
+```bash
+npm ci                  # Install dependencies
+npm run typecheck       # TypeScript checks
+npm run test:unit       # Vitest unit tests
+npm run test:ui         # Playwright functional + visual tests
+npm run build:release   # Production bundle -> dist/matte-minimal-cards.js
+```
+
+### Releasing a New Version
+
+1. Bump `package.json` and the manual install `?v=` query string in this README together:
+
+   ```bash
+   npm run version:bump -- 1.0.3
+   ```
+
+2. Update [CHANGELOG.md](CHANGELOG.md) with the release notes.
+3. Commit and push to `main`, then publish a GitHub Release tagged `v1.0.3`.
+4. `.github/workflows/release.yml` automatically runs CI checks, builds `dist/matte-minimal-cards.js`, and attaches it to the release (`dist/` is gitignored and not committed to Git).
+
+To update Playwright visual regression snapshots after intentional UI changes:
+
+```bash
+npm run test:ui:update
+```
 
 ## Support
 

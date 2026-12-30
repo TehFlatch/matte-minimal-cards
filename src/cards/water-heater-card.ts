@@ -1073,7 +1073,7 @@ export class MatteWaterHeaterCard extends LitElement {
                     >
                       <div class="sw-icon">
                         <ha-icon
-                          .icon=${sw.attributes.icon || "mdi:toggle-switch"}
+                          .icon=${sw.attributes.icon || (on ? "mdi:toggle-switch" : "mdi:toggle-switch-off-outline")}
                         ></ha-icon>
                       </div>
                       <div class="sw-info">

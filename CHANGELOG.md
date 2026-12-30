@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to **Matte Minimal Cards** are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.3] - 2026-12-30
+
+### Changed & Improved
+- Stopped tracking `dist/matte-minimal-cards.js` in Git (it is already in `.gitignore` and built/attached automatically by `.github/workflows/release.yml`).
+- Added `scripts/bump-version.mjs` (`npm run version:bump -- <version>`) to keep `package.json` and the `?v=` cache-busting URL in `README.md` in sync.
+- Added state-aware fallback icons for nested switch/helper tiles on **Matte Water Heater Card** (`mdi:toggle-switch` when on, `mdi:toggle-switch-off-outline` when off).
+- Updated dev dependencies (`vitest` and `happy-dom`) to resolve all `npm audit` vulnerabilities (0 vulnerabilities). Updated `tests/unit/actions.test.ts` to use `vi.stubGlobal('confirm', ...)` for `happy-dom` v21 compatibility.
+- Expanded `README.md` with documentation for standardized time formatting, state-aware lock/opening icons, debounced temperature controls, `fallback_entity` on Control Tile, `input_boolean` helpers & fallback icons on Water Heater Card, and a **Development & Release Workflow** section linking to `CHANGELOG.md`.
+
+## [1.0.2] - 2026-12-30
+
+### Fixed
+- **Water Heater Nested Switches**: Added `input_boolean` helper support in the `switches` visual editor picker (`domain: ["switch", "input_boolean"]`) and derived the toggle service domain from the entity ID so `input_boolean.*` entities call `input_boolean.toggle` instead of `switch.toggle`.
+
+### Docs & Maintenance
+- Updated manual resource cache-busting example in `README.md` to `?v=1.0.2`.
+- Bumped `package.json` to `1.0.2`.
+
+## [1.0.1] - 2026-12-29
+
+### Fixed & Improved
+- **Standardized Timer & Time Formatting** (`62e1a5f`): Introduced shared `src/utils/time.ts` helpers (`formatMinutes`, `formatDurationMs`, `formatDurationSeconds`, `formatTimeLeft`, `formatElapsed`, `formatTimeSince`, `formatTimeRemainingEntity`) so countdowns, time-left, and time-since labels consistently use compact, spaced, lowercase formatting (e.g., `45s`, `22m`, `1h 30m`, `5h 20m`, `… left`, `… ago`, `Just now`).
+- **Climate & Water Heater Debouncing** (`475336c`): Added a 250ms debounce when adjusting target temperatures in Climate and Water Heater cards (slider updates apply on release via `change`, then debounce).
+- **Dynamic Lock & Opening Icons, Auto Colors & Fallback Entity** (`05caae2`): Added dynamic state-aware icons for locks and opening entities (`door`, `opening`, `garage_door`, `garage`, `window`, `shutter`), status-based auto accent colors for locks, and an optional `fallback_entity` on Control Tile for when the primary entity is `unavailable` or `unknown`.
+- **Timer Indicator Alignment** (`c2c72b0`): Aligned inline `.schedule-sub-badge` timer indicators with card state text (`vertical-align: baseline`) and explicitly centered/sized their icons.
+
+### Docs & Maintenance
+- Updated manual resource cache-busting example in `README.md` to `?v=1.0.1` and documented `fallback_entity` on Control Tile.
+- Bumped `package.json` to `1.0.1`.
+
+## [1.0.0] - 2026-12-29
+
+### Added
+- **18 Cards + 1 Badge**: Room Card, Control Tile, Climate, Water Heater, Light, Fan, Cover, Media Player, Vacuum (with visual Rooms editor & map), Appliance, Alarm, Weather, Gauge, Trend, Summary Bar, Pill Bar, Attention, Timer, and Pill Badge.
+- **Unified Visual Editors**: Native Home Assistant Tile-Card editor pattern across all cards, plus custom visual editors for Room badges (with per-badge accent colors), Light live scene pinning, and Vacuum room segmentation.
+- **Built-In Delayed Scheduling**: Zero-setup Home Assistant backend `timer` + `automation` scheduling across controllable domains (`light`, `switch`, `fan`, `climate`, `water_heater`, `cover`, `media_player`, `input_boolean`, `lock`, `humidifier`, `siren`, `valve`), with minimalist inline subtitle countdowns and persistent/optional push error notifications.
+- **Consistent Matte Design System**: Concentric radii, adaptive light/dark theme tokens, unified circular icon outlines and active glows, and `prefers-reduced-motion` support.
