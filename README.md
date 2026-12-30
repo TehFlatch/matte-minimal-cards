@@ -1206,8 +1206,8 @@ npm run build:release   # Production bundle -> dist/matte-minimal-cards.js
    ```
 
 2. Update [CHANGELOG.md](CHANGELOG.md) with the release notes.
-3. Commit and push to `main`, then publish a GitHub Release tagged `v1.0.3`.
-4. `.github/workflows/release.yml` automatically runs CI checks, builds `dist/matte-minimal-cards.js`, and attaches it to the release (`dist/` is gitignored and not committed to Git).
+3. Commit and push to `main`, then either push the version tag (`git tag v1.0.4 && git push origin v1.0.4`) or create a **draft** GitHub Release (`gh release create v1.0.4 --draft --notes "..."`).
+4. `.github/workflows/release.yml` runs all CI checks (`typecheck`, `unit-tests`, `ui-tests`, and `build`) first. Only after **everything passes** does it upload the verified `dist/matte-minimal-cards.js` bundle, publish the release, and run HACS validation (`dist/` is gitignored and never committed to Git).
 
 To update Playwright visual regression snapshots after intentional UI changes:
 

@@ -2,6 +2,10 @@ name: CI Checks
 
 on:
   workflow_call:
+    outputs:
+      bundle-artifact:
+        description: Name of the uploaded dist bundle artifact
+        value: matte-minimal-cards-bundle
 
 jobs:
   typecheck:
@@ -51,3 +55,24 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 14
+
+  build:
+    name: Build Bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:release
+      - name: Verify bundle exists
+        run: test -f dist/matte-minimal-cards.js
+      - name: Upload bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: matte-minimal-cards-bundle
+          path: dist/matte-minimal-cards.js
+          if-no-files-found: error
+          retention-days: 7

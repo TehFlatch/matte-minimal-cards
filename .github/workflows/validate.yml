@@ -16,23 +16,14 @@ jobs:
     if: github.event_name != 'workflow_run'
     uses: ./.github/workflows/ci-checks.yml
 
-  build:
-    name: Build Bundle
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build:release
-      - name: Verify bundle exists
-        run: test -f dist/matte-minimal-cards.js
-
   hacs:
     name: HACS Validation
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    needs: [checks]
+    if: |
+      always() && (
+        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+        (github.event_name != 'workflow_run' && needs.checks.result == 'success')
+      )
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

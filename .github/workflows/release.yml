@@ -1,30 +1,78 @@
 name: Release
 
 on:
+  push:
+    tags:
+      - "v*"
   release:
-    types: [published]
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing Git tag to release (e.g. v1.0.4)"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.event.release.tag_name || github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   checks:
+    name: Run All CI Checks
+    if: github.event_name != 'release' || github.event.release.draft == true
     uses: ./.github/workflows/ci-checks.yml
 
-  build-and-upload:
-    name: Build & Attach Bundle
+  publish:
+    name: Upload Bundle & Publish Release
     needs: [checks]
+    if: success() && (github.event_name != 'release' || github.event.release.draft == true)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build:release
-      - name: Upload matte-minimal-cards.js to release
+          ref: ${{ github.event.release.tag_name || github.event.inputs.tag || github.ref_name }}
+          fetch-depth: 0
+
+      - name: Download verified bundle artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: matte-minimal-cards-bundle
+          path: dist
+
+      - name: Verify bundle exists
+        run: test -f dist/matte-minimal-cards.js
+
+      - name: Ensure draft release, attach bundle, and publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || github.event.inputs.tag || github.ref_name }}
         run: |
-          gh release upload "${{ github.event.release.tag_name }}" dist/matte-minimal-cards.js --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG exists; uploading verified bundle..."
+            gh release upload "$TAG" dist/matte-minimal-cards.js --clobber
+            gh release edit "$TAG" --draft=false
+          else
+            echo "Creating draft release $TAG with verified bundle..."
+            gh release create "$TAG" dist/matte-minimal-cards.js \
+              --draft \
+              --title "$TAG" \
+              --generate-notes
+            gh release edit "$TAG" --draft=false
+          fi
+
+  hacs-verify:
+    name: HACS Validation
+    needs: [publish]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.event.inputs.tag || github.ref_name }}
+      - name: Run HACS validation
+        uses: hacs/action@main
+        with:
+          category: plugin
