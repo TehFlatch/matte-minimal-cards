@@ -482,7 +482,7 @@ export class MatteWaterHeaterCard extends LitElement {
           ),
           {
             name: "switches",
-            selector: { entity: { domain: "switch", multiple: true } },
+            selector: { entity: { domain: ["switch", "input_boolean"], multiple: true } },
           },
         ]),
         expandableSection("Temperature Range & Colors", "mdi:thermometer-lines", [
@@ -1038,8 +1038,9 @@ export class MatteWaterHeaterCard extends LitElement {
                       fireMoreInfo(this, swId);
                     } else {
                       fireHaptic(this, "selection");
+                      const swDomain = swId.split(".")[0] || "switch";
                       this._feedback.run(() =>
-                        this.hass.callService("switch", "toggle", {}, {
+                        this.hass.callService(swDomain, "toggle", {}, {
                           entity_id: swId,
                         }),
                       );

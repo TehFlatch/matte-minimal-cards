@@ -110,9 +110,49 @@ describe('matte-water-heater-card', () => {
     expect(flat.find((f) => f.name === 'timer_entity')).toBeUndefined();
     expect(flat.find((f) => f.name === 'show_schedule')).toBeDefined();
     expect(flat.find((f) => f.name === 'time_left_entity')).toBeDefined();
+    expect(flat.find((f) => f.name === 'switches')?.selector?.entity?.domain).toEqual([
+      'switch',
+      'input_boolean',
+    ]);
     const el = document.createElement('matte-water-heater-card') as any;
     el.setConfig({ type: 'custom:matte-water-heater-card', entity: 'water_heater.boiler' });
     expect(el.getCardSize()).toBe(4);
+  });
+
+  it('supports input_boolean helpers in nested switches', async () => {
+    const hass = createMockHass({
+      states: {
+        'water_heater.boiler': {
+          entity_id: 'water_heater.boiler',
+          state: 'electric',
+          attributes: { friendly_name: 'Main Boiler', current_temperature: 48, temperature: 55 },
+        },
+        'input_boolean.boost_mode': {
+          entity_id: 'input_boolean.boost_mode',
+          state: 'off',
+          attributes: { friendly_name: 'Boost Mode' },
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-water-heater-card',
+      {
+        type: 'custom:matte-water-heater-card',
+        entity: 'water_heater.boiler',
+        switches: ['input_boolean.boost_mode'],
+      },
+      hass,
+    );
+    const tile = el.shadowRoot!.querySelector('.sw-tile') as HTMLElement;
+    expect(tile).not.toBeNull();
+    expect(tile.textContent).toContain('Boost Mode');
+    tile.click();
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'input_boolean',
+      service: 'toggle',
+      data: {},
+      target: { entity_id: 'input_boolean.boost_mode' },
+    });
   });
 
   it('renders optional time_left_entity formatted as hours and minutes next to state', async () => {

@@ -45,7 +45,7 @@ const $s = (r) => new Ya(typeof r == "string" ? r : r + "", void 0, Yn), lt = (r
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const { is: Ss, defineProperty: Ts, getOwnPropertyDescriptor: Cs, getOwnPropertyNames: As, getOwnPropertySymbols: Es, getPrototypeOf: Ps } = Object, fe = globalThis, oa = fe.trustedTypes, Ms = oa ? oa.emptyScript : "", en = fe.reactiveElementPolyfillSupport, Ye = (r, t) => r, pn = { toAttribute(r, t) {
+const { is: Ss, defineProperty: Ts, getOwnPropertyDescriptor: Cs, getOwnPropertyNames: As, getOwnPropertySymbols: Es, getPrototypeOf: Ps } = Object, ge = globalThis, oa = ge.trustedTypes, Ms = oa ? oa.emptyScript : "", en = ge.reactiveElementPolyfillSupport, Ye = (r, t) => r, pn = { toAttribute(r, t) {
   switch (t) {
     case Boolean:
       r = r ? Ms : null;
@@ -74,7 +74,7 @@ const { is: Ss, defineProperty: Ts, getOwnPropertyDescriptor: Cs, getOwnProperty
   }
   return e;
 } }, Xa = (r, t) => !Ss(r, t), ra = { attribute: !0, type: String, converter: pn, reflect: !1, useDefault: !1, hasChanged: Xa };
-Symbol.metadata ?? (Symbol.metadata = Symbol("metadata")), fe.litPropertyMetadata ?? (fe.litPropertyMetadata = /* @__PURE__ */ new WeakMap());
+Symbol.metadata ?? (Symbol.metadata = Symbol("metadata")), ge.litPropertyMetadata ?? (ge.litPropertyMetadata = /* @__PURE__ */ new WeakMap());
 let Ne = class extends HTMLElement {
   static addInitializer(t) {
     this._$Ei(), (this.l ?? (this.l = [])).push(t);
@@ -278,13 +278,13 @@ let Ne = class extends HTMLElement {
   firstUpdated(t) {
   }
 };
-Ne.elementStyles = [], Ne.shadowRootOptions = { mode: "open" }, Ne[Ye("elementProperties")] = /* @__PURE__ */ new Map(), Ne[Ye("finalized")] = /* @__PURE__ */ new Map(), en == null || en({ ReactiveElement: Ne }), (fe.reactiveElementVersions ?? (fe.reactiveElementVersions = [])).push("2.1.2");
+Ne.elementStyles = [], Ne.shadowRootOptions = { mode: "open" }, Ne[Ye("elementProperties")] = /* @__PURE__ */ new Map(), Ne[Ye("finalized")] = /* @__PURE__ */ new Map(), en == null || en({ ReactiveElement: Ne }), (ge.reactiveElementVersions ?? (ge.reactiveElementVersions = [])).push("2.1.2");
 /**
  * @license
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const Xe = globalThis, ca = (r) => r, $i = Xe.trustedTypes, la = $i ? $i.createPolicy("lit-html", { createHTML: (r) => r }) : void 0, Wa = "$lit$", pe = `lit$${Math.random().toFixed(9).slice(2)}$`, Za = "?" + pe, Ns = `<${Za}>`, Se = document, Ze = () => Se.createComment(""), Je = (r) => r === null || typeof r != "object" && typeof r != "function", Xn = Array.isArray, Ds = (r) => Xn(r) || typeof (r == null ? void 0 : r[Symbol.iterator]) == "function", nn = `[ 	
+const Xe = globalThis, ca = (r) => r, $i = Xe.trustedTypes, la = $i ? $i.createPolicy("lit-html", { createHTML: (r) => r }) : void 0, Wa = "$lit$", fe = `lit$${Math.random().toFixed(9).slice(2)}$`, Za = "?" + fe, Ns = `<${Za}>`, Se = document, Ze = () => Se.createComment(""), Je = (r) => r === null || typeof r != "object" && typeof r != "function", Xn = Array.isArray, Ds = (r) => Xn(r) || typeof (r == null ? void 0 : r[Symbol.iterator]) == "function", nn = `[ 	
 \f\r]`, Fe = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, da = /-->/g, ma = />/g, we = RegExp(`>|${nn}(?:([^\\s"'>=/]+)(${nn}*=${nn}*(?:[^ 	
 \f\r"'\`<>=]|("|')|))|$)`, "g"), ha = /'/g, ua = /"/g, Ja = /^(?:script|style|textarea|title)$/i, Qa = (r) => (t, ...e) => ({ _$litType$: r, strings: t, values: e }), d = Qa(1), Qe = Qa(2), Re = Symbol.for("lit-noChange"), f = Symbol.for("lit-nothing"), pa = /* @__PURE__ */ new WeakMap(), xe = Se.createTreeWalker(Se, 129);
 function ts(r, t) {
@@ -299,7 +299,7 @@ const Rs = (r, t) => {
     let l, m, h = -1, u = 0;
     for (; u < o.length && (s.lastIndex = u, m = s.exec(o), m !== null); ) u = s.lastIndex, s === Fe ? m[1] === "!--" ? s = da : m[1] !== void 0 ? s = ma : m[2] !== void 0 ? (Ja.test(m[2]) && (n = RegExp("</" + m[2], "g")), s = we) : m[3] !== void 0 && (s = we) : s === we ? m[0] === ">" ? (s = n ?? Fe, h = -1) : m[1] === void 0 ? h = -2 : (h = s.lastIndex - m[2].length, l = m[1], s = m[3] === void 0 ? we : m[3] === '"' ? ua : ha) : s === ua || s === ha ? s = we : s === da || s === ma ? s = Fe : (s = we, n = void 0);
     const p = s === we && r[c + 1].startsWith("/>") ? " " : "";
-    a += s === Fe ? o + Ns : h >= 0 ? (i.push(l), o.slice(0, h) + Wa + o.slice(h) + pe + p) : o + pe + (h === -2 ? c : p);
+    a += s === Fe ? o + Ns : h >= 0 ? (i.push(l), o.slice(0, h) + Wa + o.slice(h) + fe + p) : o + fe + (h === -2 ? c : p);
   }
   return [ts(r, a + (r[e] || "<?>") + (t === 2 ? "</svg>" : t === 3 ? "</math>" : "")), i];
 };
@@ -316,11 +316,11 @@ class ti {
     for (; (n = xe.nextNode()) !== null && o.length < c; ) {
       if (n.nodeType === 1) {
         if (n.hasAttributes()) for (const h of n.getAttributeNames()) if (h.endsWith(Wa)) {
-          const u = m[s++], p = n.getAttribute(h).split(pe), g = /([.?@])?(.*)/.exec(u);
+          const u = m[s++], p = n.getAttribute(h).split(fe), g = /([.?@])?(.*)/.exec(u);
           o.push({ type: 1, index: a, name: g[2], strings: p, ctor: g[1] === "." ? Os : g[1] === "?" ? Hs : g[1] === "@" ? Is : Yi }), n.removeAttribute(h);
-        } else h.startsWith(pe) && (o.push({ type: 6, index: a }), n.removeAttribute(h));
+        } else h.startsWith(fe) && (o.push({ type: 6, index: a }), n.removeAttribute(h));
         if (Ja.test(n.tagName)) {
-          const h = n.textContent.split(pe), u = h.length - 1;
+          const h = n.textContent.split(fe), u = h.length - 1;
           if (u > 0) {
             n.textContent = $i ? $i.emptyScript : "";
             for (let p = 0; p < u; p++) n.append(h[p], Ze()), xe.nextNode(), o.push({ type: 2, index: ++a });
@@ -330,7 +330,7 @@ class ti {
       } else if (n.nodeType === 8) if (n.data === Za) o.push({ type: 2, index: a });
       else {
         let h = -1;
-        for (; (h = n.data.indexOf(pe, h + 1)) !== -1; ) o.push({ type: 7, index: a }), h += pe.length - 1;
+        for (; (h = n.data.indexOf(fe, h + 1)) !== -1; ) o.push({ type: 7, index: a }), h += fe.length - 1;
       }
       a++;
     }
@@ -3191,7 +3191,7 @@ const li = lt`
     min-width: 0;
     max-width: 100%;
   }
-`, _e = lt`
+`, be = lt`
   .schedule-btn {
     appearance: none;
     font-family: inherit;
@@ -3708,7 +3708,7 @@ function on(r) {
   }
   return "active";
 }
-class be {
+class ve {
   constructor(t) {
     this._host = t, this.open = !1, this.minutes = 30, this.action = "turn_off", this.mode = "", this.level = 100, this.temperature = 21, this.active = null, this._timeoutId = null, this._tickId = null, this._haTimerActive = !1, this._inDialogSubmit = !1, this._dialogSubmitPromise = void 0, this.cancelActive = (e, i, n) => {
       const a = this._resolveActiveHaTimerId(e, i), s = a && on(e.states[a]) ? a : null;
@@ -4271,7 +4271,7 @@ const fo = /* @__PURE__ */ new Set([
   "vacuum"
 ]), Ai = class Ai extends ht {
   constructor() {
-    super(...arguments), this._ticker = new ie(this), this._sparkline = new os(this), this._feedback = new Pt(this), this._schedule = new be(this), this._optimistic = new Oe(this), this._gesture = new At({
+    super(...arguments), this._ticker = new ie(this), this._sparkline = new os(this), this._feedback = new Pt(this), this._schedule = new ve(this), this._optimistic = new Oe(this), this._gesture = new At({
       onTap: () => {
         this._executeTileAction(this._effectiveTapAction());
       },
@@ -4612,7 +4612,7 @@ Ai.properties = {
   _config: { state: !0 }
 }, Ai.styles = [
   Et,
-  _e,
+  be,
   lt`
       :host {
         height: 100%;
@@ -4869,7 +4869,7 @@ function hs(r) {
   const i = t.replace(/_/g, " ");
   return i.charAt(0).toUpperCase() + i.slice(1);
 }
-function ge(r) {
+function _e(r) {
   const t = String(r.state ?? "").trim().toLowerCase();
   if (!t || t === "unavailable" || t === "unknown") return !1;
   switch (r.entity_id.split(".")[0]) {
@@ -5039,7 +5039,7 @@ const cn = {
     plural: "Climate",
     icon: "mdi:thermostat",
     color: k.amber.hex,
-    match: (r) => r.entity_id.startsWith("climate.") && ge(r)
+    match: (r) => r.entity_id.startsWith("climate.") && _e(r)
   },
   cover: {
     label: "Covers Open",
@@ -5047,7 +5047,7 @@ const cn = {
     plural: "Open",
     icon: "mdi:blinds-open",
     color: k.cyan.hex,
-    match: (r) => r.entity_id.startsWith("cover.") && ge(r)
+    match: (r) => r.entity_id.startsWith("cover.") && _e(r)
   },
   media_player: {
     label: "Media Playing",
@@ -5055,7 +5055,7 @@ const cn = {
     plural: "Playing",
     icon: "mdi:play-circle-outline",
     color: k.blue.hex,
-    match: (r) => r.entity_id.startsWith("media_player.") && ge(r)
+    match: (r) => r.entity_id.startsWith("media_player.") && _e(r)
   },
   person: {
     label: "People Home",
@@ -5183,7 +5183,7 @@ const cn = {
     return fs(this.hass, t);
   }
   _describe(t) {
-    const e = t.entity_id.split(".")[0], i = String(t.attributes.device_class || "").toLowerCase(), n = t.attributes.friendly_name || t.entity_id, a = ge(t);
+    const e = t.entity_id.split(".")[0], i = String(t.attributes.device_class || "").toLowerCase(), n = t.attributes.friendly_name || t.entity_id, a = _e(t);
     if (e === "person")
       return {
         icon: this._resolvePersonLocationIcon(t.state),
@@ -5322,7 +5322,7 @@ const cn = {
         });
       }
       const c = n.state !== void 0 ? String(n.state).trim().toLowerCase() : void 0, o = s.filter(
-        (y) => c !== void 0 ? String(y.state ?? "").trim().toLowerCase() === c : ge(y)
+        (y) => c !== void 0 ? String(y.state ?? "").trim().toLowerCase() === c : _e(y)
       );
       if (o.length === 0 && n.hide_when_zero !== !1) return;
       const l = o.length, m = n.name ? `${l} ${n.name}` : `${l} Active`, h = o.map((y) => y.attributes.friendly_name || y.entity_id).join(", "), u = o.length > 0 ? kt(o[0]) : k.blue.hex;
@@ -5642,7 +5642,7 @@ const cn = {
   }
   render() {
     if (!this.hass || !this._config) return d``;
-    const t = (this._config.entities || []).map((c) => this.hass.states[c]).filter((c) => !!c), e = this._collectCountPills(), i = (this._config.active_only_entities || []).map((c) => this.hass.states[c]).filter((c) => !!(c && ge(c))), n = t.length + e.length + i.length, a = [
+    const t = (this._config.entities || []).map((c) => this.hass.states[c]).filter((c) => !!c), e = this._collectCountPills(), i = (this._config.active_only_entities || []).map((c) => this.hass.states[c]).filter((c) => !!(c && _e(c))), n = t.length + e.length + i.length, a = [
       "row",
       this._config.layout === "scroll" ? "scroll" : "",
       this._config.align === "center" ? "align-center" : this._config.align === "right" ? "align-right" : "",
@@ -5997,7 +5997,7 @@ const Pi = class Pi extends ht {
   }
   _describe(t) {
     var c, o;
-    const e = t.entity_id.split(".")[0], i = String(((c = t.attributes) == null ? void 0 : c.device_class) || "").toLowerCase(), n = (o = this._config.name) == null ? void 0 : o.trim(), a = n || t.attributes.friendly_name || t.entity_id, s = ge(t);
+    const e = t.entity_id.split(".")[0], i = String(((c = t.attributes) == null ? void 0 : c.device_class) || "").toLowerCase(), n = (o = this._config.name) == null ? void 0 : o.trim(), a = n || t.attributes.friendly_name || t.entity_id, s = _e(t);
     if (e === "person")
       return {
         icon: fs(this.hass, t.state),
@@ -6087,7 +6087,7 @@ const Pi = class Pi extends ht {
       color: "var(--mm-subtle)",
       text: ((w = this._config.name) == null ? void 0 : w.trim()) || t.attributes.friendly_name || t.entity_id,
       sub: void 0
-    } : this._describe(t), n = ((_ = this._config.icon) == null ? void 0 : _.trim()) || i.icon, a = !e && ge(t), s = ($ = this._config.color) != null && $.trim() ? us(this._config.color, k.blue.hex) : void 0, c = !!this._config.highlight_when_active && a, o = s || kt(t), l = e ? "var(--mm-subtle)" : c ? j(o) : s || i.color, m = c ? yn(o) : f, h = t.entity_id.split(".")[0], u = this._config.show_entity_picture && h === "person" && !e && typeof ((S = t.attributes) == null ? void 0 : S.entity_picture) == "string" && t.attributes.entity_picture.trim() ? t.attributes.entity_picture.trim() : void 0, p = String(t.state).toLowerCase() === "home" ? k.green.hex : String(t.state).toLowerCase() === "not_home" ? "var(--mm-subtle)" : k.blue.hex, g = x(this._effectiveTapAction()) || x(this._config.hold_action) || x(this._config.double_tap_action), v = ((E = this._config.name) == null ? void 0 : E.trim()) || t.attributes.friendly_name || t.entity_id, y = i.sub ? `${v}: ${i.sub}` : i.text === v ? v : `${v}: ${i.text}`;
+    } : this._describe(t), n = ((_ = this._config.icon) == null ? void 0 : _.trim()) || i.icon, a = !e && _e(t), s = ($ = this._config.color) != null && $.trim() ? us(this._config.color, k.blue.hex) : void 0, c = !!this._config.highlight_when_active && a, o = s || kt(t), l = e ? "var(--mm-subtle)" : c ? j(o) : s || i.color, m = c ? yn(o) : f, h = t.entity_id.split(".")[0], u = this._config.show_entity_picture && h === "person" && !e && typeof ((S = t.attributes) == null ? void 0 : S.entity_picture) == "string" && t.attributes.entity_picture.trim() ? t.attributes.entity_picture.trim() : void 0, p = String(t.state).toLowerCase() === "home" ? k.green.hex : String(t.state).toLowerCase() === "not_home" ? "var(--mm-subtle)" : k.blue.hex, g = x(this._effectiveTapAction()) || x(this._config.hold_action) || x(this._config.double_tap_action), v = ((E = this._config.name) == null ? void 0 : E.trim()) || t.attributes.friendly_name || t.entity_id, y = i.sub ? `${v}: ${i.sub}` : i.text === v ? v : `${v}: ${i.text}`;
     return d`
       <div
         class="pill ${e ? "unavailable" : ""} ${u ? "has-avatar" : ""} ${g ? "interactive" : ""} ${this._feedback.stateClass}"
@@ -6460,7 +6460,7 @@ let $n = Mi;
 xt("matte-summary-bar", $n);
 const bo = ["off", "heat", "cool", "dry", "fan_only", "auto"], vo = ["auto", "low", "medium", "high"], Ni = class Ni extends ht {
   constructor() {
-    super(...arguments), this._feedback = new Pt(this), this._schedule = new be(this);
+    super(...arguments), this._feedback = new Pt(this), this._schedule = new ve(this);
   }
   disconnectedCallback() {
     super.disconnectedCallback(), this._feedback.clear(), this._schedule.clear();
@@ -6654,7 +6654,7 @@ Ni.properties = {
   _config: { state: !0 }
 }, Ni.styles = [
   Et,
-  _e,
+  be,
   lt`
       :host {
         display: block;
@@ -6763,9 +6763,9 @@ Ni.properties = {
 ];
 let kn = Ni;
 xt("matte-timer-card", kn);
-const yo = [56, 189, 248], wo = [245, 158, 11], de = [52, 211, 153], Qt = [96, 165, 250], Pe = [56, 189, 248], xo = 4, Ta = 128, Ca = 256, Aa = ["heat", "cool", "heat_cool", "auto", "dry", "fan_only", "off"], $o = 250, Di = class Di extends ht {
+const yo = [56, 189, 248], wo = [245, 158, 11], me = [52, 211, 153], Qt = [96, 165, 250], Pe = [56, 189, 248], xo = 4, Ta = 128, Ca = 256, Aa = ["heat", "cool", "heat_cool", "auto", "dry", "fan_only", "off"], $o = 250, Di = class Di extends ht {
   constructor() {
-    super(), this._ticker = new ie(this), this._feedback = new Pt(this), this._schedule = new be(this), this._optimistic = new Oe(this), this._lastEntityRef = null, this._lastHumEntityRef = null, this._clearDraftTimer = null, this._clearHumDraftTimer = null, this._tempDebounceTimer = null, this._isDragging = !1, this._isDraggingHumidity = !1, this._gesture = new At({
+    super(), this._ticker = new ie(this), this._feedback = new Pt(this), this._schedule = new ve(this), this._optimistic = new Oe(this), this._lastEntityRef = null, this._lastHumEntityRef = null, this._clearDraftTimer = null, this._clearHumDraftTimer = null, this._tempDebounceTimer = null, this._isDragging = !1, this._isDraggingHumidity = !1, this._gesture = new At({
       onTap: () => {
         !this.hass || !this._config || (x(this._config.tap_action) ? N(
           this,
@@ -7123,7 +7123,7 @@ const yo = [56, 189, 248], wo = [245, 158, 11], de = [52, 211, 153], Qt = [96, 1
       if (K == null || K === "") return null;
       const yt = Number(K);
       return Number.isFinite(yt) ? yt : null;
-    }, i = (na = (ia = (ea = this.hass) == null ? void 0 : ea.config) == null ? void 0 : ia.unit_system) == null ? void 0 : na.temperature, n = e(t.attributes.min_temp), a = e(t.attributes.max_temp), s = e(t.attributes.target_temp_step), c = i === "°F" || !i && (a !== null && a > 45 || this._config.max_temp !== void 0 && this._config.max_temp > 45), o = i || (c ? "°F" : "°C"), l = this._config.min_temp ?? (n !== null ? n : c ? 60 : 16), m = this._config.max_temp ?? (a !== null ? a : c ? 86 : 30), h = this._config.step ?? (s !== null && s > 0 ? s : c ? 1 : 0.5), u = m - l > 0 ? m - l : 1, p = t.attributes.temperature, g = p != null && p !== "" && !Number.isNaN(Number(p)), v = t.state === "cool", y = t.state === "dry", w = t.state === "fan_only", _ = t.state === "auto" || t.state === "heat_cool", $ = t.state === "unavailable" || t.state === "unknown", S = t.state === "off" || $, E = $ ? !0 : this._optimistic.value !== null ? !this._optimistic.value : S, O = !E && (this._draftTemp !== null || g), H = this._draftTemp ?? (g ? Number(p) : l), z = Math.min(m, Math.max(l, H)), W = (z - l) / u * 100, A = t.attributes.current_temperature, F = A != null && A !== "" && !Number.isNaN(Number(A)) ? Number(A) : null, G = F !== null ? Math.min(m, Math.max(l, F)) : null, R = G !== null ? (G - l) / u * 100 : null, U = this._config.humidity_entity ? this.hass.states[this._config.humidity_entity] : void 0, Z = U && U.state !== "unavailable" && U.state !== "unknown" && U.state !== "" ? U.state : t.attributes.current_humidity, tt = Z != null && Z !== "" && !Number.isNaN(Number(Z)) ? Math.round(Number(Z)) : null, I = et(this._config.cold_color, yo), Y = et(this._config.hot_color, wo), pt = X(I), dt = X(Y), ft = X(de), ut = X(Qt), M = X(Pe), V = ke(I, Y, W / 100), st = X(V), mt = R !== null ? ke(I, Y, R / 100) : I, rt = X(mt), it = E ? "var(--mm-icon-color)" : v ? pt : y ? M : w ? ut : _ ? ft : dt, St = E ? "" : Ot(v ? I : y ? Pe : w ? Qt : _ ? de : Y, it), $t = E ? "mdi:thermostat" : v ? "mdi:snowflake" : y ? "mdi:water-percent" : w ? "mdi:fan" : _ ? "mdi:autorenew" : "mdi:fire", gt = O ? `width:${te(W)};opacity:1;background:linear-gradient(to right, ${pt} 0%, ${st} 100%);` : "width:0%;opacity:0;", Lt = ns(
+    }, i = (na = (ia = (ea = this.hass) == null ? void 0 : ea.config) == null ? void 0 : ia.unit_system) == null ? void 0 : na.temperature, n = e(t.attributes.min_temp), a = e(t.attributes.max_temp), s = e(t.attributes.target_temp_step), c = i === "°F" || !i && (a !== null && a > 45 || this._config.max_temp !== void 0 && this._config.max_temp > 45), o = i || (c ? "°F" : "°C"), l = this._config.min_temp ?? (n !== null ? n : c ? 60 : 16), m = this._config.max_temp ?? (a !== null ? a : c ? 86 : 30), h = this._config.step ?? (s !== null && s > 0 ? s : c ? 1 : 0.5), u = m - l > 0 ? m - l : 1, p = t.attributes.temperature, g = p != null && p !== "" && !Number.isNaN(Number(p)), v = t.state === "cool", y = t.state === "dry", w = t.state === "fan_only", _ = t.state === "auto" || t.state === "heat_cool", $ = t.state === "unavailable" || t.state === "unknown", S = t.state === "off" || $, E = $ ? !0 : this._optimistic.value !== null ? !this._optimistic.value : S, O = !E && (this._draftTemp !== null || g), H = this._draftTemp ?? (g ? Number(p) : l), z = Math.min(m, Math.max(l, H)), W = (z - l) / u * 100, A = t.attributes.current_temperature, F = A != null && A !== "" && !Number.isNaN(Number(A)) ? Number(A) : null, G = F !== null ? Math.min(m, Math.max(l, F)) : null, R = G !== null ? (G - l) / u * 100 : null, U = this._config.humidity_entity ? this.hass.states[this._config.humidity_entity] : void 0, Z = U && U.state !== "unavailable" && U.state !== "unknown" && U.state !== "" ? U.state : t.attributes.current_humidity, tt = Z != null && Z !== "" && !Number.isNaN(Number(Z)) ? Math.round(Number(Z)) : null, I = et(this._config.cold_color, yo), Y = et(this._config.hot_color, wo), pt = X(I), dt = X(Y), ft = X(me), ut = X(Qt), M = X(Pe), V = ke(I, Y, W / 100), st = X(V), mt = R !== null ? ke(I, Y, R / 100) : I, rt = X(mt), it = E ? "var(--mm-icon-color)" : v ? pt : y ? M : w ? ut : _ ? ft : dt, St = E ? "" : Ot(v ? I : y ? Pe : w ? Qt : _ ? me : Y, it), $t = E ? "mdi:thermostat" : v ? "mdi:snowflake" : y ? "mdi:water-percent" : w ? "mdi:fan" : _ ? "mdi:autorenew" : "mdi:fire", gt = O ? `width:${te(W)};opacity:1;background:linear-gradient(to right, ${pt} 0%, ${st} 100%);` : "width:0%;opacity:0;", Lt = ns(
       t.attributes.hvac_action || t.state || "off"
     ), se = {
       heat: {
@@ -7149,18 +7149,18 @@ const yo = [56, 189, 248], wo = [245, 158, 11], de = [52, 211, 153], Qt = [96, 1
         label: "Auto",
         icon: "mdi:autorenew",
         col: `color-mix(in srgb, ${ft} 85%, var(--mm-text))`,
-        bg: b(de, 0.18),
-        bdr: b(de, 0.45),
-        glow: b(de, 0.28)
+        bg: b(me, 0.18),
+        bdr: b(me, 0.45),
+        glow: b(me, 0.28)
       },
       auto: {
         id: "auto",
         label: "Auto",
         icon: "mdi:autorenew",
         col: `color-mix(in srgb, ${ft} 85%, var(--mm-text))`,
-        bg: b(de, 0.18),
-        bdr: b(de, 0.45),
-        glow: b(de, 0.28)
+        bg: b(me, 0.18),
+        bdr: b(me, 0.45),
+        glow: b(me, 0.28)
       },
       dry: {
         id: "dry",
@@ -7206,7 +7206,7 @@ const yo = [56, 189, 248], wo = [245, 158, 11], de = [52, 211, 153], Qt = [96, 1
       bg: b(Qt, 0.18),
       bdr: b(Qt, 0.45),
       glow: b(Qt, 0.28)
-    }), Bt = Array.isArray(t.attributes.fan_modes) ? t.attributes.fan_modes : [], bt = t.attributes.fan_mode, nt = Bt.length > 0 && !E, _t = Array.isArray(t.attributes.swing_modes) ? t.attributes.swing_modes : [], Wt = t.attributes.swing_mode, ot = this._config.show_swing_modes !== !1 && _t.length > 0 && !E, oe = Array.isArray(t.attributes.swing_horizontal_modes) ? t.attributes.swing_horizontal_modes : [], C = t.attributes.swing_horizontal_mode, ct = this._config.show_swing_modes !== !1 && oe.length > 0 && !E, It = Array.isArray(t.attributes.preset_modes) ? t.attributes.preset_modes : [], T = t.attributes.preset_mode, L = It.length > 0 && !E, q = v ? I : y ? Pe : w ? Qt : _ ? de : Y, vt = X(q), wt = t.attributes.supported_features, Ft = wt != null && wt !== "" && !Number.isNaN(Number(wt)), Ut = Ft ? Number(wt) : 0, Zt = !Ft || (Ut & (Ta | Ca)) !== 0 || Dt.includes("off"), ve = this._config.show_power === !0 || this._config.show_power !== !1 && Zt, He = zt.find((K) => K !== "off") ?? Dt.find((K) => K !== "off"), Ie = this._optimistic.value === !1 && !S ? "Off" : this._optimistic.value === !0 && S ? He ? this._formatOptionLabel(He) : "On" : Lt, Le = !!this._config.show_steppers && O, Ae = e(t.attributes.humidity), me = Ft && (Ut & xo) !== 0 || Ae !== null, Wi = this._config.show_target_humidity !== !1 && me && !E, Jt = e(t.attributes.min_humidity) ?? 30, he = e(t.attributes.max_humidity) ?? 99, Zi = e(t.attributes.target_humidity_step), ye = Zi !== null && Zi > 0 ? Zi : 1, vs = he - Jt > 0 ? he - Jt : 1, ys = this._draftHumidity ?? (Ae !== null ? Ae : Jt), ue = Math.min(he, Math.max(Jt, ys)), ws = (ue - Jt) / vs * 100, Qn = ye < 1 ? ue.toFixed(1) : String(Math.round(ue)), Ji = this._config.secondary_info, ta = Ie, Be = Gt(t, Ji, ta), xs = (Ji === "last-changed" || Ji === "last-updated") && Be !== ta, J = !!this._config.read_only, Qi = x(this._config.tap_action) || x(this._config.hold_action) || x(this._config.double_tap_action) || $;
+    }), Bt = Array.isArray(t.attributes.fan_modes) ? t.attributes.fan_modes : [], bt = t.attributes.fan_mode, nt = Bt.length > 0 && !E, _t = Array.isArray(t.attributes.swing_modes) ? t.attributes.swing_modes : [], Wt = t.attributes.swing_mode, ot = this._config.show_swing_modes !== !1 && _t.length > 0 && !E, oe = Array.isArray(t.attributes.swing_horizontal_modes) ? t.attributes.swing_horizontal_modes : [], C = t.attributes.swing_horizontal_mode, ct = this._config.show_swing_modes !== !1 && oe.length > 0 && !E, It = Array.isArray(t.attributes.preset_modes) ? t.attributes.preset_modes : [], T = t.attributes.preset_mode, L = It.length > 0 && !E, q = v ? I : y ? Pe : w ? Qt : _ ? me : Y, vt = X(q), wt = t.attributes.supported_features, Ft = wt != null && wt !== "" && !Number.isNaN(Number(wt)), Ut = Ft ? Number(wt) : 0, Zt = !Ft || (Ut & (Ta | Ca)) !== 0 || Dt.includes("off"), de = this._config.show_power === !0 || this._config.show_power !== !1 && Zt, He = zt.find((K) => K !== "off") ?? Dt.find((K) => K !== "off"), Ie = this._optimistic.value === !1 && !S ? "Off" : this._optimistic.value === !0 && S ? He ? this._formatOptionLabel(He) : "On" : Lt, Le = !!this._config.show_steppers && O, Ae = e(t.attributes.humidity), he = Ft && (Ut & xo) !== 0 || Ae !== null, Wi = this._config.show_target_humidity !== !1 && he && !E, Jt = e(t.attributes.min_humidity) ?? 30, ue = e(t.attributes.max_humidity) ?? 99, Zi = e(t.attributes.target_humidity_step), ye = Zi !== null && Zi > 0 ? Zi : 1, vs = ue - Jt > 0 ? ue - Jt : 1, ys = this._draftHumidity ?? (Ae !== null ? Ae : Jt), pe = Math.min(ue, Math.max(Jt, ys)), ws = (pe - Jt) / vs * 100, Qn = ye < 1 ? pe.toFixed(1) : String(Math.round(pe)), Ji = this._config.secondary_info, ta = Ie, Be = Gt(t, Ji, ta), xs = (Ji === "last-changed" || Ji === "last-updated") && Be !== ta, J = !!this._config.read_only, Qi = x(this._config.tap_action) || x(this._config.hold_action) || x(this._config.double_tap_action) || $;
     return d`
       <div class="card ${$ ? "unavailable" : ""} ${J ? "read-only" : ""} ${this._feedback.stateClass}">
         ${this._feedback.renderConfirm()}
@@ -7250,7 +7250,7 @@ const yo = [56, 189, 248], wo = [245, 158, 11], de = [52, 211, 153], Qt = [96, 1
                   `;
     })()}
           </div>
-          ${F !== null || tt !== null || ve || this._config.show_schedule ? d`
+          ${F !== null || tt !== null || de || this._config.show_schedule ? d`
                 <div class="header-right">
                   ${F !== null || tt !== null ? d`
                         <div class="big-metrics">
@@ -7263,7 +7263,7 @@ const yo = [56, 189, 248], wo = [245, 158, 11], de = [52, 211, 153], Qt = [96, 1
                               ` : ""}
                         </div>
                       ` : ""}
-                  ${ve ? d`
+                  ${de ? d`
                         <button
                           type="button"
                           class="power-btn"
@@ -7512,9 +7512,9 @@ const yo = [56, 189, 248], wo = [245, 158, 11], de = [52, 211, 153], Qt = [96, 1
                     type="button"
                     class="stepper-btn"
                     aria-label="Decrease humidity"
-                    ?disabled=${J || $ || ue <= Jt}
+                    ?disabled=${J || $ || pe <= Jt}
                     tabindex=${J ? "-1" : f}
-                    @click=${J ? f : () => this._stepHumidity(ue, -ye, Jt, he, ye)}
+                    @click=${J ? f : () => this._stepHumidity(pe, -ye, Jt, ue, ye)}
                   >
                     <ha-icon icon="mdi:minus"></ha-icon>
                   </button>
@@ -7530,23 +7530,23 @@ const yo = [56, 189, 248], wo = [245, 158, 11], de = [52, 211, 153], Qt = [96, 1
                       ?disabled=${J || $}
                       tabindex=${J ? "-1" : f}
                       min=${Jt}
-                      max=${he}
+                      max=${ue}
                       step=${ye}
-                      .value=${String(ue)}
+                      .value=${String(pe)}
                       aria-label="Target humidity"
                       aria-valuetext=${`${Qn}%`}
                       style="--thumb-color:${pt};--thumb-glow:${b(I, 0.55)};"
                       @input=${this._onHumidityInput}
-                      @change=${(K) => this._onHumidityChange(K, Jt, he, ye)}
+                      @change=${(K) => this._onHumidityChange(K, Jt, ue, ye)}
                     />
                   </div>
                   <button
                     type="button"
                     class="stepper-btn"
                     aria-label="Increase humidity"
-                    ?disabled=${J || $ || ue >= he}
+                    ?disabled=${J || $ || pe >= ue}
                     tabindex=${J ? "-1" : f}
-                    @click=${J ? f : () => this._stepHumidity(ue, ye, Jt, he, ye)}
+                    @click=${J ? f : () => this._stepHumidity(pe, ye, Jt, ue, ye)}
                   >
                     <ha-icon icon="mdi:plus"></ha-icon>
                   </button>
@@ -7624,7 +7624,7 @@ Di.properties = {
   li,
   ls,
   Ce,
-  _e,
+  be,
   lt`
       .card {
         height: 100%;
@@ -7853,7 +7853,7 @@ function ln(r) {
 }
 const Ri = class Ri extends ht {
   constructor() {
-    super(), this._ticker = new ie(this), this._feedback = new Pt(this), this._schedule = new be(this), this._optimistic = new Oe(this), this._lastEntityRef = null, this._clearDraftTimer = null, this._tempDebounceTimer = null, this._isDragging = !1, this._gesture = new At({
+    super(), this._ticker = new ie(this), this._feedback = new Pt(this), this._schedule = new ve(this), this._optimistic = new Oe(this), this._lastEntityRef = null, this._clearDraftTimer = null, this._tempDebounceTimer = null, this._isDragging = !1, this._gesture = new At({
       onTap: () => {
         !this.hass || !this._config || (x(this._config.tap_action) ? N(
           this,
@@ -7984,7 +7984,7 @@ const Ri = class Ri extends ht {
           ),
           {
             name: "switches",
-            selector: { entity: { domain: "switch", multiple: !0 } }
+            selector: { entity: { domain: ["switch", "input_boolean"], multiple: !0 } }
           }
         ]),
         Q("Temperature Range & Colors", "mdi:thermometer-lines", [
@@ -8317,11 +8317,18 @@ const Ri = class Ri extends ht {
       if (!q) return "";
       const vt = q.state === "unavailable", wt = !vt && q.state === "on", Ft = (q.attributes.friendly_name || L).replace(/^(?:Electric\s+)?Water Heater\s+/i, ""), Ut = () => {
         var Zt;
-        (Zt = this._config) != null && Zt.read_only || (vt ? (B(this, "light"), Kt(this, L)) : (B(this, "selection"), this._feedback.run(
-          () => this.hass.callService("switch", "toggle", {}, {
-            entity_id: L
-          })
-        )));
+        if (!((Zt = this._config) != null && Zt.read_only))
+          if (vt)
+            B(this, "light"), Kt(this, L);
+          else {
+            B(this, "selection");
+            const de = L.split(".")[0] || "switch";
+            this._feedback.run(
+              () => this.hass.callService(de, "toggle", {}, {
+                entity_id: L
+              })
+            );
+          }
       };
       return d`
                     <div
@@ -8335,8 +8342,8 @@ const Ri = class Ri extends ht {
         (Zt.key === "Enter" || Zt.key === " ") && (Zt.preventDefault(), Ut());
       }}
                       @contextmenu=${ot ? f : (Zt) => {
-        var ve;
-        (ve = this._config) != null && ve.read_only || (Zt.preventDefault(), B(this, "light"), Kt(this, L));
+        var de;
+        (de = this._config) != null && de.read_only || (Zt.preventDefault(), B(this, "light"), Kt(this, L));
       }}
                     >
                       <div class="sw-icon">
@@ -8413,7 +8420,7 @@ Ri.properties = {
   li,
   ls,
   Ce,
-  _e,
+  be,
   lt`
       .card {
         height: 100%;
@@ -8656,7 +8663,7 @@ function Pa(r, t) {
 }
 const zi = class zi extends ht {
   constructor() {
-    super(), this._isDragging = !1, this._isDraggingKelvin = !1, this._lastEntityRef = null, this._lastRgbEntityRef = null, this._lastKelvinEntityRef = null, this._lastSceneRef = null, this._clearDraftTimer = null, this._clearRgbDraftTimer = null, this._clearKelvinDraftTimer = null, this._clearSceneTimer = null, this._ticker = new ie(this), this._feedback = new Pt(this), this._schedule = new be(this), this._optimistic = new Oe(this), this._gesture = new At({
+    super(), this._isDragging = !1, this._isDraggingKelvin = !1, this._lastEntityRef = null, this._lastRgbEntityRef = null, this._lastKelvinEntityRef = null, this._lastSceneRef = null, this._clearDraftTimer = null, this._clearRgbDraftTimer = null, this._clearKelvinDraftTimer = null, this._clearSceneTimer = null, this._ticker = new ie(this), this._feedback = new Pt(this), this._schedule = new ve(this), this._optimistic = new Oe(this), this._gesture = new At({
       onTap: () => {
         const t = this._effectiveTapAction();
         !this.hass || !this._config || !x(t) || N(
@@ -9169,7 +9176,7 @@ const zi = class zi extends ht {
                   ${jt.map((T) => {
       var Le, Ae;
       if (T.entity) {
-        const me = this.hass.states[T.entity], Wi = T.name || ((Le = me == null ? void 0 : me.attributes) == null ? void 0 : Le.friendly_name) || T.entity, Jt = T.icon || ((Ae = me == null ? void 0 : me.attributes) == null ? void 0 : Ae.icon) || "mdi:palette-outline";
+        const he = this.hass.states[T.entity], Wi = T.name || ((Le = he == null ? void 0 : he.attributes) == null ? void 0 : Le.friendly_name) || T.entity, Jt = T.icon || ((Ae = he == null ? void 0 : he.attributes) == null ? void 0 : Ae.icon) || "mdi:palette-outline";
         return d`
                         <button
                           type="button"
@@ -9187,7 +9194,7 @@ const zi = class zi extends ht {
         dn,
         mn,
         D > A ? Math.min(1, Math.max(0, (T.color_temp_kelvin - A) / (D - A))) : 0.5
-      ) : _, vt = X(q), wt = T.name || (T.color_temp_kelvin !== void 0 ? `${T.color_temp_kelvin}K` : T.brightness_pct !== void 0 ? `${T.brightness_pct}%` : "Preset"), Ft = L || T.color_temp_kelvin !== void 0 || T.brightness_pct !== void 0 || !!T.effect, Ut = !L || w !== null && Pa(this._draftRgb ?? w, q), Zt = T.color_temp_kelvin === void 0 || (G || this._draftKelvin !== null) && Math.abs(U - T.color_temp_kelvin) <= 100 && (!l || t.attributes.color_mode === "color_temp" || this._draftKelvin !== null), ve = T.brightness_pct === void 0 || (E || this._draftPct !== null) && Math.abs(H - T.brightness_pct) <= 3, He = !T.effect || $t === T.effect, Ie = n && Ft && Ut && Zt && ve && He;
+      ) : _, vt = X(q), wt = T.name || (T.color_temp_kelvin !== void 0 ? `${T.color_temp_kelvin}K` : T.brightness_pct !== void 0 ? `${T.brightness_pct}%` : "Preset"), Ft = L || T.color_temp_kelvin !== void 0 || T.brightness_pct !== void 0 || !!T.effect, Ut = !L || w !== null && Pa(this._draftRgb ?? w, q), Zt = T.color_temp_kelvin === void 0 || (G || this._draftKelvin !== null) && Math.abs(U - T.color_temp_kelvin) <= 100 && (!l || t.attributes.color_mode === "color_temp" || this._draftKelvin !== null), de = T.brightness_pct === void 0 || (E || this._draftPct !== null) && Math.abs(H - T.brightness_pct) <= 3, He = !T.effect || $t === T.effect, Ie = n && Ft && Ut && Zt && de && He;
       return d`
                       <button
                         type="button"
@@ -9286,7 +9293,7 @@ zi.properties = {
   Et,
   li,
   Ce,
-  _e,
+  be,
   lt`
       .card {
         height: 100%;
@@ -13022,7 +13029,7 @@ function un(r) {
 }
 const Fi = class Fi extends ht {
   constructor() {
-    super(), this._isDragging = !1, this._lastEntityRef = null, this._clearDraftTimer = null, this._ticker = new ie(this), this._feedback = new Pt(this), this._schedule = new be(this), this._optimistic = new Oe(this), this._gestures = new At({
+    super(), this._isDragging = !1, this._lastEntityRef = null, this._clearDraftTimer = null, this._ticker = new ie(this), this._feedback = new Pt(this), this._schedule = new ve(this), this._optimistic = new Oe(this), this._gestures = new At({
       onTap: () => {
         !this.hass || !this._config || (x(this._config.tap_action) ? N(
           this,
@@ -13559,7 +13566,7 @@ Fi.properties = {
   Et,
   li,
   Ce,
-  _e,
+  be,
   lt`
       .card {
         height: 100%;
@@ -13905,7 +13912,7 @@ function vi(r) {
 }
 const Ui = class Ui extends ht {
   constructor() {
-    super(), this._isDraggingPos = !1, this._isDraggingTilt = !1, this._lastEntityRefPos = null, this._lastEntityRefTilt = null, this._clearPosTimer = null, this._clearTiltTimer = null, this._ticker = new ie(this), this._feedback = new Pt(this), this._schedule = new be(this), this._gesture = new At({
+    super(), this._isDraggingPos = !1, this._isDraggingTilt = !1, this._lastEntityRefPos = null, this._lastEntityRefTilt = null, this._clearPosTimer = null, this._clearTiltTimer = null, this._ticker = new ie(this), this._feedback = new Pt(this), this._schedule = new ve(this), this._gesture = new At({
       onTap: () => {
         !this.hass || !this._config || (x(this._config.tap_action) ? N(
           this,
@@ -14425,7 +14432,7 @@ Ui.properties = {
 }, Ui.styles = [
   Et,
   Ce,
-  _e,
+  be,
   lt`
       .card {
         height: 100%;
@@ -14719,7 +14726,7 @@ const lr = [56, 189, 248], yi = {
   PRESET_MODE: 8
 }, Ki = class Ki extends ht {
   constructor() {
-    super(), this._isDragging = !1, this._lastEntityRef = null, this._clearDraftTimer = null, this._ticker = new ie(this), this._feedback = new Pt(this), this._schedule = new be(this), this._optimistic = new Oe(this), this._gesture = new At({
+    super(), this._isDragging = !1, this._lastEntityRef = null, this._clearDraftTimer = null, this._ticker = new ie(this), this._feedback = new Pt(this), this._schedule = new ve(this), this._optimistic = new Oe(this), this._gesture = new At({
       onTap: () => {
         const t = this._effectiveTapAction();
         !this.hass || !this._config || !x(t) || N(
@@ -15159,7 +15166,7 @@ Ki.properties = {
   Et,
   li,
   Ce,
-  _e,
+  be,
   lt`
       .card {
         height: 100%;
