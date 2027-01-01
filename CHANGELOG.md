@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.4] - 2027-01-01
+
+### Added & Fixed
+- **Light Card Default Tap Action**: `matte-light-card` now defaults `tap_action` to `toggle` when none is configured (explicit `tap_action: { action: none }` and other overrides are still respected; unavailable/unknown entities still open `more-info`).
+- **Media Player Volume Steppers**: Added `−` / `+` volume stepper buttons (`show_steppers`, defaulting to `true`) flanking the volume slider on `matte-media-player-card`, matching the climate card style, with ±5% stepping, clamping (`0–100%`), haptic feedback, and a **Show Volume Steppers (− / +)** editor toggle.
+
 ## [1.0.3] - 2026-12-30
 
 ### Changed & Improved

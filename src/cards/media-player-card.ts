@@ -51,6 +51,7 @@ export interface MatteMediaPlayerCardConfig {
   accent?: string;
   show_artwork?: boolean;
   show_volume?: boolean;
+  show_steppers?: boolean;
   show_sources?: boolean;
   show_sound_modes?: boolean;
   show_shuffle_repeat?: boolean;
@@ -314,6 +315,40 @@ export class MatteMediaPlayerCard extends LitElement {
         flex-shrink: 0;
         transition: color var(--mm-dur) var(--mm-ease);
       }
+      .stepper-btn {
+        appearance: none;
+        font-family: inherit;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background: var(--mm-bg-inner);
+        border: 1px solid var(--mm-border);
+        color: var(--mm-icon-color);
+        --mdc-icon-size: 16px;
+        cursor: pointer;
+        user-select: none;
+        transition:
+          background var(--mm-dur) var(--mm-ease),
+          border-color var(--mm-dur) var(--mm-ease),
+          color var(--mm-dur) var(--mm-ease),
+          transform 100ms ease;
+      }
+      .stepper-btn:hover:not(:disabled) {
+        background: var(--mm-icon-bg);
+        color: var(--mm-text);
+      }
+      .stepper-btn:active:not(:disabled) {
+        transform: scale(0.94);
+      }
+      .stepper-btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
       .mute-btn {
         appearance: none;
         font-family: inherit;
@@ -521,6 +556,7 @@ export class MatteMediaPlayerCard extends LitElement {
       accent: config.accent || 'blue',
       show_artwork: config.show_artwork ?? true,
       show_volume: config.show_volume ?? true,
+      show_steppers: config.show_steppers ?? true,
       show_sources: config.show_sources ?? true,
       show_sound_modes: config.show_sound_modes ?? true,
       show_shuffle_repeat: config.show_shuffle_repeat ?? true,
@@ -580,13 +616,14 @@ export class MatteMediaPlayerCard extends LitElement {
             { name: 'show_volume', selector: { boolean: {} } },
           ),
           gridRow(
+            { name: 'show_steppers', selector: { boolean: {} } },
+            { name: 'show_schedule', selector: { boolean: {} } },
+          ),
+          gridRow(
             { name: 'show_sources', selector: { boolean: {} } },
             { name: 'show_sound_modes', selector: { boolean: {} } },
           ),
-          gridRow(
-            { name: 'show_shuffle_repeat', selector: { boolean: {} } },
-            { name: 'show_schedule', selector: { boolean: {} } },
-          ),
+          { name: 'show_shuffle_repeat', selector: { boolean: {} } },
         ]),
         expandableSection('Appearance', 'mdi:palette-outline', [
           gridRow(
@@ -616,6 +653,7 @@ export class MatteMediaPlayerCard extends LitElement {
         entity: 'Media Player Entity',
         show_artwork: 'Show Artwork',
         show_volume: 'Show Volume Slider',
+        show_steppers: 'Show Volume Steppers (− / +)',
         show_sources: 'Show Source Selector',
         show_sound_modes: 'Show Sound Mode Selector',
         show_shuffle_repeat: 'Show Shuffle & Repeat',
@@ -698,6 +736,27 @@ export class MatteMediaPlayerCard extends LitElement {
     });
   }
 
+  private _stepVolume(currentPct: number, delta: number) {
+    if (!this.hass || !this._config) return;
+    const next = Math.min(100, Math.max(0, Math.round(currentPct + delta)));
+    if (next === Math.round(currentPct)) return;
+    this._draftVolume = next;
+    this._lastEntityRef = this.hass.states[this._config.entity] ?? null;
+
+    if (this._clearDraftTimer !== null) {
+      window.clearTimeout(this._clearDraftTimer);
+    }
+    this._clearDraftTimer = window.setTimeout(() => {
+      this._draftVolume = null;
+      this._clearDraftTimer = null;
+    }, 1500);
+
+    fireHaptic(this, 'selection');
+    this._callMediaService('volume_set', {
+      volume_level: next / 100,
+    });
+  }
+
   private _buildSubtitle(
     state: string,
     attrs: Record<string, any>,
@@ -746,6 +805,7 @@ export class MatteMediaPlayerCard extends LitElement {
 
     const showArtwork = this._config.show_artwork !== false;
     const showVolume = this._config.show_volume !== false;
+    const showSteppers = this._config.show_steppers !== false;
     const showSources = this._config.show_sources !== false;
     const showSoundModes = this._config.show_sound_modes !== false;
     const showShuffleRepeat = this._config.show_shuffle_repeat !== false;
@@ -1059,6 +1119,19 @@ export class MatteMediaPlayerCard extends LitElement {
                     icon=${this._volumeIcon(isMuted, volPct, showVolActive)}
                   ></ha-icon>
                 </button>
+                ${showSteppers
+                  ? html`
+                      <button
+                        type="button"
+                        class="stepper-btn"
+                        aria-label="Decrease volume"
+                        ?disabled=${!isOn || !hasVolume || !canVolumeSet || volPct <= 0}
+                        @click=${() => this._stepVolume(volPct, -5)}
+                      >
+                        <ha-icon icon="mdi:minus"></ha-icon>
+                      </button>
+                    `
+                  : nothing}
                 <div class="slider-wrap ${this._isDragging ? 'dragging' : ''}">
                   <div
                     class="mm-drag-bubble ${this._isDragging && showVolActive ? '' : 'hidden'}"
@@ -1086,6 +1159,19 @@ export class MatteMediaPlayerCard extends LitElement {
                     />
                   </div>
                 </div>
+                ${showSteppers
+                  ? html`
+                      <button
+                        type="button"
+                        class="stepper-btn"
+                        aria-label="Increase volume"
+                        ?disabled=${!isOn || !hasVolume || !canVolumeSet || volPct >= 100}
+                        @click=${() => this._stepVolume(volPct, 5)}
+                      >
+                        <ha-icon icon="mdi:plus"></ha-icon>
+                      </button>
+                    `
+                  : nothing}
                 ${showVolActive
                   ? html`<span class="vol-pct" style=${isMuted ? '' : `color:${accentTextColor(accentHex)};`}>${volPct}%</span>`
                   : html`<span class="vol-pct">--</span>`}

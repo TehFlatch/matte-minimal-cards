@@ -231,7 +231,7 @@ export class MatteLightCard extends LitElement {
     if (!this._config) return undefined;
     if (this._config.tap_action !== undefined) return this._config.tap_action;
     if (this._isEntityUnavailable()) return { action: 'more-info' };
-    return undefined;
+    return { action: 'toggle' };
   }
 
   private _gesture = new ActionGestureController({

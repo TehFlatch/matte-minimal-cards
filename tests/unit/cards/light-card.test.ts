@@ -47,10 +47,10 @@ describe('matte-light-card', () => {
     );
     expect(el.shadowRoot!.querySelector('input[type="range"]')).not.toBeNull();
 
-    // Header click without tap_action must NOT toggle
+    // Header click without tap_action defaults to toggle
     const header = el.shadowRoot!.querySelector('.header') as HTMLElement;
     header.click();
-    expect(hass.serviceCalls.some((c) => c.domain === 'light' && c.service === 'toggle')).toBe(false);
+    expect(hass.serviceCalls.filter((c) => c.domain === 'light' && c.service === 'toggle')).toHaveLength(1);
 
     // Toggle via top-right power button (calls light.toggle)
     const powerBtn = el.shadowRoot!.querySelector('.power-btn') as HTMLButtonElement;

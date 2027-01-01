@@ -90,7 +90,7 @@ Every card adapts automatically to Home Assistant **light**, **dark**, and custo
 
 1. Download `matte-minimal-cards.js` from the [latest release](https://github.com/TehFlatch/matte-minimal-cards/releases/latest).
 2. Copy it to `<config>/www/matte-minimal-cards.js`.
-3. Add `/local/matte-minimal-cards.js?v=1.0.3` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
+3. Add `/local/matte-minimal-cards.js?v=1.0.4` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
 
 > **Cache busting for `/local/` resources:** Home Assistant serves `/local/` files with a 31-day browser cache (`public, max-age=2678400`). On manual installs (and YAML-mode dashboard resources even when using HACS or Marketplace), bump the `?v=...` query string whenever you update the file. Storage-mode HACS (`?hacstag=...`) and Marketplace (`?v=<id>-<version>`) auto-version resource URLs automatically. If a client stays stale, do a hard browser refresh or open **Settings → Reset frontend cache** in the Home Assistant Companion app.
 
@@ -120,6 +120,7 @@ In any card or badge editor, click **Show Code Editor** to paste one of the YAML
 
 - **Actions & Gestures**: All cards and the badge support `tap_action`, `hold_action` (500ms long-press / right-click), and `double_tap_action` (`more-info`, `toggle`, `navigate`, `url`, `perform-action`, `none`; legacy `call-service` remains supported for backward compatibility) via Home Assistant's GUI `ui_action` pickers. Actions are **opt-in** by default—except:
   - `matte-control-tile` (controllable domains) defaults `tap_action` to `toggle`.
+  - `matte-light-card` defaults `tap_action` to `toggle`.
   - `matte-room-card` defaults `tap_action` to `navigate` when `navigation_path` is set.
   - `matte-pill-badge` defaults `tap_action` to `more-info`.
 
