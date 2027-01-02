@@ -2031,26 +2031,6 @@ export class MatteClimateCardEditor extends LitElement {
     this._emitConfig(next);
   }
 
-  private _updateToggleField(
-    attr: ClimateToggleAttribute,
-    option: string,
-    field: "name" | "icon" | "off_option",
-    value: string,
-  ) {
-    const current = Array.isArray(this._config?.mode_toggles) ? [...this._config.mode_toggles] : [];
-    const idx = current.findIndex((t) => (t.attribute || "fan_mode") === attr && t.option === option);
-    if (idx < 0) return;
-    const updated = { ...current[idx] };
-    const trimmed = value.trim();
-    if (trimmed) {
-      updated[field] = trimmed;
-    } else {
-      delete updated[field];
-    }
-    current[idx] = updated;
-    this._emitConfig({ ...this._config, mode_toggles: current });
-  }
-
   render() {
     if (!this._config) return nothing;
     const form = MatteClimateCard.getConfigForm();
@@ -2170,58 +2150,95 @@ export class MatteClimateCardEditor extends LitElement {
                               <div class="toggle-list">
                                 ${toggles.map((t) => {
                                   const attr: ClimateToggleAttribute = t.attribute || "fan_mode";
+                                  const attrList =
+                                    attr === "preset_mode"
+                                      ? rawPresetModes
+                                      : attr === "swing_mode"
+                                        ? rawSwingModes
+                                        : attr === "swing_horizontal_mode"
+                                          ? rawSwingHoriz
+                                          : rawFanModes;
+                                  const offChoices = attrList.filter((opt) => opt !== t.option);
+                                  const toggleSchema = [
+                                    gridRow(
+                                      { name: "name", selector: { text: {} } },
+                                      { name: "icon", selector: { icon: {} } },
+                                    ),
+                                    {
+                                      name: "off_option",
+                                      selector:
+                                        offChoices.length > 0
+                                          ? {
+                                              select: {
+                                                mode: "dropdown",
+                                                custom_value: true,
+                                                options: offChoices.map((opt) => ({
+                                                  value: opt,
+                                                  label: this._formatLabel(opt),
+                                                })),
+                                              },
+                                            }
+                                          : { text: {} },
+                                    },
+                                  ];
                                   return html`
                                     <div class="toggle-item">
                                       <div class="toggle-item-head">
                                         <span>${this._formatLabel(attr)}: ${t.option}</span>
                                       </div>
-                                      <div class="toggle-fields">
-                                        <label>
-                                          Label
-                                          <input
-                                            type="text"
-                                            placeholder=${this._formatLabel(t.option)}
-                                            .value=${t.name ?? ""}
-                                            @change=${(e: Event) =>
-                                              this._updateToggleField(
-                                                attr,
-                                                t.option,
-                                                "name",
-                                                (e.target as HTMLInputElement).value,
-                                              )}
-                                          />
-                                        </label>
-                                        <label>
-                                          Icon
-                                          <input
-                                            type="text"
-                                            placeholder="mdi:fan-plus"
-                                            .value=${t.icon ?? ""}
-                                            @change=${(e: Event) =>
-                                              this._updateToggleField(
-                                                attr,
-                                                t.option,
-                                                "icon",
-                                                (e.target as HTMLInputElement).value,
-                                              )}
-                                          />
-                                        </label>
-                                        <label>
-                                          Off fallback
-                                          <input
-                                            type="text"
-                                            placeholder="IR re-toggle"
-                                            .value=${t.off_option ?? ""}
-                                            @change=${(e: Event) =>
-                                              this._updateToggleField(
-                                                attr,
-                                                t.option,
-                                                "off_option",
-                                                (e.target as HTMLInputElement).value,
-                                              )}
-                                          />
-                                        </label>
-                                      </div>
+                                      <ha-form
+                                        class="toggle-ha-form"
+                                        .hass=${this.hass}
+                                        .data=${{
+                                          name: t.name ?? "",
+                                          icon: t.icon ?? "",
+                                          off_option: t.off_option ?? "",
+                                        }}
+                                        .schema=${toggleSchema}
+                                        .computeLabel=${makeLabelComputer({
+                                          name: "Button Label",
+                                          icon: "Icon",
+                                          off_option: "Off Fallback Mode",
+                                        })}
+                                        .computeHelper=${makeHelperComputer({
+                                          off_option:
+                                            "Mode to switch to when tapped while active. Leave blank to re-send as an IR toggle.",
+                                        })}
+                                        @value-changed=${(e: CustomEvent) => {
+                                          const val = e.detail?.value;
+                                          if (!val) return;
+                                          const current = Array.isArray(this._config?.mode_toggles)
+                                            ? [...this._config.mode_toggles]
+                                            : [];
+                                          const idx = current.findIndex(
+                                            (item) =>
+                                              (item.attribute || "fan_mode") === attr &&
+                                              item.option === t.option,
+                                          );
+                                          if (idx < 0) return;
+                                          const nextItem: ClimateModeToggleConfig = {
+                                            attribute: attr,
+                                            option: t.option,
+                                          };
+                                          if (typeof val.name === "string" && val.name.trim()) {
+                                            nextItem.name = val.name.trim();
+                                          }
+                                          if (typeof val.icon === "string" && val.icon.trim()) {
+                                            nextItem.icon = val.icon.trim();
+                                          }
+                                          if (
+                                            typeof val.off_option === "string" &&
+                                            val.off_option.trim()
+                                          ) {
+                                            nextItem.off_option = val.off_option.trim();
+                                          }
+                                          current[idx] = nextItem;
+                                          this._emitConfig({
+                                            ...this._config,
+                                            mode_toggles: current,
+                                          });
+                                        }}
+                                      ></ha-form>
                                     </div>
                                   `;
                                 })}

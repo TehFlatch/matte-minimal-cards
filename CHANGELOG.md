@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.1.2] - 2027-01-02
+
+### Changed & Removed
+- **Climate Card Editor Icon Picker**: Replaced plain text inputs in `matte-climate-card-editor`'s promoted `mode_toggles` section with a native `<ha-form>` using `selector: { icon: {} }` (autocomplete icon picker with live previews) and a dropdown/custom selector for `off_option`.
+- **Control Tile**: Removed `fallback_entity` from `matte-control-tile`, its visual editor, unit tests, and `README.md`.
+
 ## [1.1.1] - 2027-01-02
 
 ### Added & Improved

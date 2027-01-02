@@ -90,7 +90,7 @@ Every card adapts automatically to Home Assistant **light**, **dark**, and custo
 
 1. Download `matte-minimal-cards.js` from the [latest release](https://github.com/TehFlatch/matte-minimal-cards/releases/latest).
 2. Copy it to `<config>/www/matte-minimal-cards.js`.
-3. Add `/local/matte-minimal-cards.js?v=1.1.1` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
+3. Add `/local/matte-minimal-cards.js?v=1.1.2` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
 
 > **Cache busting for `/local/` resources:** Home Assistant serves `/local/` files with a 31-day browser cache (`public, max-age=2678400`). On manual installs (and YAML-mode dashboard resources even when using HACS or Marketplace), bump the `?v=...` query string whenever you update the file. Storage-mode HACS (`?hacstag=...`) and Marketplace (`?v=<id>-<version>`) auto-version resource URLs automatically. If a client stays stale, do a hard browser refresh or open **Settings → Reset frontend cache** in the Home Assistant Companion app.
 
@@ -240,7 +240,7 @@ Compact single-entity tile for toggling switches/lights/locks or surfacing numer
 **Setup & Usage**
 - **Setup**: Pick any `entity` and optional `name`/`icon`. Adjust `accent`, `auto_color`, and `secondary_info` under **Appearance**, configure history curves under **Sparkline**, and customize gestures under **Interactions**.
 - **How to use**: Tap controllable tiles (lights, switches, fans, locks, covers, scenes, scripts, media players, climate, vacuums, etc.) to toggle them immediately; sensors are read-only unless you assign a `tap_action` such as `more-info`. Locks automatically swap icons and highlight green when locked and red when unlocked; `door`, `window`, `garage_door`, `opening`, and `shutter` entities automatically swap between open and closed icons.
-- **Tips**: Set `fallback_entity` to a secondary entity (for example, a backup sensor or alternate source) so the tile automatically falls back when the primary `entity` is `unavailable` or `unknown`. Choose `sparkline_layout: background` for a 1-row overlay, `bottom` for a 2-row full-width curve (great for CO₂ or power), or `right` for inline sparklines on wide tiles (automatically falls back to `background` below `240px`).
+- **Tips**: Choose `sparkline_layout: background` for a 1-row overlay, `bottom` for a 2-row full-width curve (great for CO₂ or power), or `right` for inline sparklines on wide tiles (automatically falls back to `background` below `240px`).
 
 ```yaml
 type: custom:matte-control-tile
@@ -261,7 +261,6 @@ secondary_info: state        # state | last-changed | last-updated | none
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `entity` | string | Required | Any controllable or sensor entity. |
-| `fallback_entity` | string | — | Optional secondary entity used when `entity` is `unavailable` or `unknown`. |
 | `name` | string | Entity friendly name | Custom display label. |
 | `icon` | string | Entity icon | Icon override. |
 | `accent` | string | `amber` | `amber`, `blue`, `cyan`, `green`, or `red`. |

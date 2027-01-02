@@ -58,7 +58,6 @@ export type SparklineLayout = "background" | "bottom" | "right";
 export interface MatteControlTileConfig {
   type: string;
   entity: string;
-  fallback_entity?: string;
   name?: string;
   icon?: string;
   accent?: string;
@@ -127,16 +126,6 @@ export class MatteControlTile extends LitElement {
   } {
     const mainId = this._config?.entity ?? "";
     const mainEntity = this.hass?.states?.[mainId];
-    if (!isEntityUnavailable(mainEntity)) {
-      return { entityId: mainId, entity: mainEntity, mainEntity };
-    }
-    const fallbackId = this._config?.fallback_entity?.trim();
-    if (fallbackId) {
-      const fallbackEntity = this.hass?.states?.[fallbackId];
-      if (!isEntityUnavailable(fallbackEntity)) {
-        return { entityId: fallbackId, entity: fallbackEntity, mainEntity };
-      }
-    }
     return { entityId: mainId, entity: mainEntity, mainEntity };
   }
 
@@ -468,12 +457,9 @@ export class MatteControlTile extends LitElement {
 
   protected shouldUpdate(changedProps: PropertyValues): boolean {
     const id = this._config?.entity;
-    const fallbackId = this._config?.fallback_entity?.trim() || undefined;
     return shouldUpdateForHass(changedProps, this.hass, [
       id,
-      fallbackId,
       id ? getAutoScheduleIds(id).timerEntityId : undefined,
-      fallbackId ? getAutoScheduleIds(fallbackId).timerEntityId : undefined,
     ]);
   }
 
@@ -515,7 +501,6 @@ export class MatteControlTile extends LitElement {
     return {
       schema: [
         { name: "entity", required: true, selector: { entity: {} } },
-        { name: "fallback_entity", selector: { entity: {} } },
         gridRow(
           { name: "name", selector: { text: {} } },
           { name: "icon", selector: { icon: {} } },
@@ -571,12 +556,10 @@ export class MatteControlTile extends LitElement {
         interactionsSection(),
       ],
       computeLabel: makeLabelComputer({
-        fallback_entity: "Fallback Entity",
         sparkline_layout: "Sparkline Layout",
         show_schedule: "Show Schedule Button",
       }),
       computeHelper: makeHelperComputer({
-        fallback_entity: "Optional entity used when the main entity is unavailable or unknown.",
         show_sparkline: "Displays a subtle history curve for numeric sensors.",
         sparkline_layout: "Right automatically falls back to Background on narrow tiles.",
         sparkline_hours: "History lookback window (1–72 hours).",

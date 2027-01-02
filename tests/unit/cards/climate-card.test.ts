@@ -799,5 +799,13 @@ describe('matte-climate-card', () => {
     expect(strongChip).toBeDefined();
     strongChip!.click();
     expect(lastConfig?.mode_toggles).toEqual([{ attribute: 'fan_mode', option: 'strong' }]);
+
+    await editor.updateComplete;
+    const toggleForm = editor.shadowRoot!.querySelector('.toggle-ha-form') as any;
+    expect(toggleForm).not.toBeNull();
+    const flatToggleFields = toggleForm.schema.flatMap((s: any) =>
+      Array.isArray(s?.schema) ? s.schema : [s],
+    );
+    expect(flatToggleFields.find((f: any) => f.name === 'icon')?.selector).toEqual({ icon: {} });
   });
 });
