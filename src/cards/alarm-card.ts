@@ -502,9 +502,11 @@ export class MatteAlarmCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .mode-btn:hover:not(:disabled) {
-        color: var(--mm-text);
-        border-color: color-mix(in srgb, var(--mm-text) 20%, transparent);
+      @media (hover: hover) {
+        .mode-btn:hover:not(:disabled) {
+          color: var(--mm-text);
+          border-color: color-mix(in srgb, var(--mm-text) 20%, transparent);
+        }
       }
       .mode-btn:active:not(:disabled) {
         transform: scale(0.95);
@@ -629,8 +631,8 @@ export class MatteAlarmCard extends LitElement {
       .keypad-close {
         appearance: none;
         font-family: inherit;
-        width: 26px;
-        height: 26px;
+        width: 32px;
+        height: 32px;
         border-radius: 50%;
         padding: 0;
         border: 1px solid var(--mm-border);
@@ -640,13 +642,15 @@ export class MatteAlarmCard extends LitElement {
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        --mdc-icon-size: 15px;
+        --mdc-icon-size: 16px;
         transition:
           color var(--mm-dur-fast) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .keypad-close:hover {
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .keypad-close:hover {
+          color: var(--mm-text);
+        }
       }
       .keypad-close:active {
         transform: scale(0.92);
@@ -682,7 +686,7 @@ export class MatteAlarmCard extends LitElement {
         color: color-mix(in srgb, #f59e0b 85%, var(--mm-text));
       }
       .keypad-wrap.pin-error .pin-placeholder {
-        color: color-mix(in srgb, #f87171 85%, var(--mm-text));
+        color: color-mix(in srgb, var(--mm-error) 85%, var(--mm-text));
       }
       .pin-text-row {
         display: flex;
@@ -739,7 +743,7 @@ export class MatteAlarmCard extends LitElement {
       .pin-error-msg {
         font-size: 11.5px;
         font-weight: 600;
-        color: color-mix(in srgb, #f87171 85%, var(--mm-text));
+        color: color-mix(in srgb, var(--mm-error) 85%, var(--mm-text));
         text-align: center;
       }
       .pin-dot {
@@ -784,12 +788,16 @@ export class MatteAlarmCard extends LitElement {
         font-weight: 600;
         color: var(--mm-muted);
       }
-      .key-btn:hover:not(:disabled) {
-        background: color-mix(in srgb, var(--mm-text) 8%, var(--mm-bg-inner));
-        border-color: color-mix(in srgb, var(--mm-text) 20%, transparent);
+      @media (hover: hover) {
+        .key-btn:hover:not(:disabled) {
+          background: color-mix(in srgb, var(--mm-text) 8%, var(--mm-bg-inner));
+          border-color: color-mix(in srgb, var(--mm-text) 20%, transparent);
+        }
       }
-      .key-btn.utility:hover:not(:disabled) {
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .key-btn.utility:hover:not(:disabled) {
+          color: var(--mm-text);
+        }
       }
       .key-btn:active:not(:disabled) {
         transform: scale(0.94);

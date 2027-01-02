@@ -603,8 +603,10 @@ export class MatteVacuumCard extends LitElement {
           color var(--mm-dur) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .telemetry-pill:hover {
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .telemetry-pill:hover {
+          color: var(--mm-text);
+        }
       }
       .telemetry-pill:active {
         transform: scale(0.97);
@@ -647,8 +649,10 @@ export class MatteVacuumCard extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
-      .action-btn:hover:not(:disabled) {
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .action-btn:hover:not(:disabled) {
+          color: var(--mm-text);
+        }
       }
       .action-btn:active:not(:disabled) {
         transform: scale(0.96);
@@ -701,6 +705,8 @@ export class MatteVacuumCard extends LitElement {
         max-height: 280px;
         object-fit: contain;
         background: var(--mm-bg-inner);
+        outline: 1px solid var(--mm-img-outline);
+        outline-offset: -1px;
         transform-origin: center center;
         transition: transform var(--mm-dur-fast) var(--mm-ease);
         user-select: none;
@@ -722,8 +728,8 @@ export class MatteVacuumCard extends LitElement {
       .map-zoom-btn {
         appearance: none;
         font-family: inherit;
-        min-width: 30px;
-        height: 30px;
+        min-width: 32px;
+        height: 32px;
         padding: 0;
         border-radius: var(--mm-radius-pill);
         border: 1px solid var(--mm-border);
@@ -748,8 +754,10 @@ export class MatteVacuumCard extends LitElement {
         font-weight: 600;
         font-variant-numeric: tabular-nums;
       }
-      .map-zoom-btn:hover:not(:disabled) {
-        background: color-mix(in srgb, var(--mm-bg) 94%, var(--mm-text));
+      @media (hover: hover) {
+        .map-zoom-btn:hover:not(:disabled) {
+          background: color-mix(in srgb, var(--mm-bg) 94%, var(--mm-text));
+        }
       }
       .map-zoom-btn:active:not(:disabled) {
         transform: scale(0.92);
@@ -793,8 +801,10 @@ export class MatteVacuumCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .pill:hover:not(:disabled) {
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .pill:hover:not(:disabled) {
+          color: var(--mm-text);
+        }
       }
       .pill:active:not(:disabled) {
         transform: scale(0.95);
@@ -826,8 +836,10 @@ export class MatteVacuumCard extends LitElement {
           border-color var(--mm-dur-fast) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .compact-toggle:hover {
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .compact-toggle:hover {
+          color: var(--mm-text);
+        }
       }
       .compact-toggle:active {
         transform: scale(0.96);
@@ -1964,8 +1976,10 @@ export class MatteVacuumCardEditor extends LitElement {
       --mdc-icon-size: 20px;
       transition: background 120ms ease;
     }
-    .accordion-header:hover {
-      background: color-mix(in srgb, var(--primary-text-color, #ffffff) 4%, transparent);
+    @media (hover: hover) {
+      .accordion-header:hover {
+        background: color-mix(in srgb, var(--primary-text-color, #ffffff) 4%, transparent);
+      }
     }
     .accordion-header ha-icon {
       color: var(--secondary-text-color, #94a3b8);
@@ -1992,7 +2006,7 @@ export class MatteVacuumCardEditor extends LitElement {
       align-items: flex-start;
       gap: 8px;
       padding: 10px;
-      border-radius: 10px;
+      border-radius: var(--mm-radius-btn);
       border: 1px solid var(--divider-color, rgba(255, 255, 255, 0.1));
       background: var(--ha-card-background, var(--card-background-color, transparent));
     }
@@ -2022,12 +2036,16 @@ export class MatteVacuumCardEditor extends LitElement {
       --mdc-icon-size: 18px;
       transition: background 120ms ease, color 120ms ease;
     }
-    .icon-btn:hover:not(:disabled) {
-      background: var(--divider-color, rgba(255, 255, 255, 0.08));
-      color: var(--primary-text-color, #f1f5f9);
+    @media (hover: hover) {
+      .icon-btn:hover:not(:disabled) {
+        background: var(--divider-color, rgba(255, 255, 255, 0.08));
+        color: var(--primary-text-color, #f1f5f9);
+      }
     }
-    .icon-btn.danger:hover:not(:disabled) {
-      color: var(--error-color, #f87171);
+    @media (hover: hover) {
+      .icon-btn.danger:hover:not(:disabled) {
+        color: var(--error-color, #f87171);
+      }
     }
     .icon-btn:disabled {
       opacity: 0.3;
@@ -2051,8 +2069,10 @@ export class MatteVacuumCardEditor extends LitElement {
       --mdc-icon-size: 16px;
       transition: background 120ms ease;
     }
-    .add-btn:hover {
-      background: color-mix(in srgb, var(--primary-color, #38bdf8) 12%, transparent);
+    @media (hover: hover) {
+      .add-btn:hover {
+        background: color-mix(in srgb, var(--primary-color, #38bdf8) 12%, transparent);
+      }
     }
   `;
 

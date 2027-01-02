@@ -59,8 +59,10 @@ export class MatteTimerCard extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease);
       }
 
-      .card:hover {
-        border-color: var(--mm-border-hover, var(--mm-border));
+      @media (hover: hover) {
+        .card:hover {
+          border-color: var(--mm-border-hover, var(--mm-border));
+        }
       }
 
       .card:active {
@@ -133,18 +135,20 @@ export class MatteTimerCard extends LitElement {
         font-family: inherit;
         padding: 6px 12px;
         border-radius: var(--mm-radius-pill);
-        border: 1px solid rgba(239, 68, 68, 0.35);
-        background: rgba(239, 68, 68, 0.12);
-        color: #ef4444;
+        border: 1px solid color-mix(in srgb, var(--mm-error) 35%, transparent);
+        background: color-mix(in srgb, var(--mm-error) 12%, transparent);
+        color: var(--mm-error);
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
         transition: background var(--mm-dur-fast) var(--mm-ease), border-color var(--mm-dur-fast) var(--mm-ease);
       }
 
-      .cancel-timer-btn:hover:not(:disabled) {
-        background: rgba(239, 68, 68, 0.22);
-        border-color: rgba(239, 68, 68, 0.55);
+      @media (hover: hover) {
+        .cancel-timer-btn:hover:not(:disabled) {
+          background: color-mix(in srgb, var(--mm-error) 22%, transparent);
+          border-color: color-mix(in srgb, var(--mm-error) 55%, transparent);
+        }
       }
     `,
   ];

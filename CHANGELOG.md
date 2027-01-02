@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.2.0] - 2027-01-02
+
+### Added
+- **Matte Lock Card** (`custom:matte-lock-card`): Dedicated lock card matching existing matte tokens with dynamic status glow, Lock / Unlock buttons, optional battery & door contact pills, inline `.mm-confirm` unlock confirmation (`confirm_actions`, default `true`), and built-in delayed scheduling (`show_schedule`).
+- **Matte Battery Card** (`custom:matte-battery-card`): Auto-discovered battery monitor (`device_class: battery`) sorted lowest-first with offline entities pinned at top, `ACCENTS` threshold coloring, entity include/exclude filtering, and optional `collapse_healthy` toggle with `aria-expanded`.
+- **Cover & Alarm Inline Confirmation**: Added optional `confirm_actions` boolean to `matte-cover-card` (Open/Close; Stop stays instant) and `matte-alarm-card` (non-PIN arm/disarm actions), reusing the existing frosted `.mm-confirm` overlay.
+- **Appliance Finish Time**: Added `formatFinishTime()` in `src/utils/time.ts` and optional `show_finish_time` toggle on `matte-appliance-card` to append local estimated completion time (`· ~HH:MM`) alongside remaining time while running.
+
+### Improved & Fixed
+- **Media Player Volume Stepper Debounce**: Added 250ms debounce (`VOLUME_DEBOUNCE_MS = 250`) to `matte-media-player-card`'s volume stepper taps, matching `climate-card` and `water-heater-card`.
+- **Accessibility & Focus Management**: Added `for`/`id` label associations and `Tab`/`Shift+Tab` focus trap + initial focus/restore on the shared schedule dialog (`src/utils/schedule.ts`) and inline `.mm-confirm` overlay (`src/utils/feedback.ts`). Added `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard navigation and roving `tabindex` to `role="tablist"` tabs on `matte-light-card` and `matte-weather-card`, plus `aria-expanded` on `matte-battery-card`'s collapse button.
+- **UI/UX & `/better-ui` Polish**: Wrapped all 53 `:hover` rules across `src/styles/shared.ts` and 13 card files in `@media (hover: hover)` to eliminate sticky touch hovers; added `overscroll-behavior: contain` to `.schedule-dialog`, `.pin-grid`, and `.row.scroll`; replaced image borders with pure black/white inset outlines (`--mm-img-outline`: `oklch(0 0 0 / 0.1)` light / `oklch(1 0 0 / 0.1)` dark) on `.artwork`, `.pill-avatar`, `.person-avatar`, and `.map-img`; deferred `--mm-error` to HA `--error-color` and removed hardcoded error reds; switched `.schedule-btn-primary` to high-contrast dark ink (`#0b0f17`); standardized radius tokens (`--mm-radius-tile` / `--mm-radius-btn`), bumped `10.5px` micro-text to `11px`, nudged compact controls toward `32px` (`.keypad-close`, humidity steppers, `.chip-btn`, `.map-zoom-btn`), added optical `mdi:play` & icon-side padding nudges, and added RTL `.icon-directional` mirroring for volume wave icons.
+- **Documentation**: Updated `README.md` with full setup/YAML sections for `matte-lock-card` (including `show_schedule`) and `matte-battery-card`, updated card/scheduling counts (`20 cards`, `9` schedulable cards), documented `confirm_actions`, `show_finish_time`, debounced volume steppers, and `--matte-img-outline`.
+
 ## [1.2.0-beta.1] - 2027-01-02
 
 ### Added

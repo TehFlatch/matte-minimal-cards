@@ -341,8 +341,10 @@ export class MatteCoverCard extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
-      input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
-        transform: scale(1.12);
+      @media (hover: hover) {
+        input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
+          transform: scale(1.12);
+        }
       }
       input[type='range']:not(:disabled):active::-webkit-slider-thumb {
         transform: scale(1.2);
@@ -404,8 +406,10 @@ export class MatteCoverCard extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
-      .action-btn:not(:disabled):hover {
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .action-btn:not(:disabled):hover {
+          color: var(--mm-text);
+        }
       }
       .action-btn:not(:disabled):active {
         transform: scale(0.96);
@@ -438,8 +442,10 @@ export class MatteCoverCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .speed-pill:not(:disabled):hover {
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .speed-pill:not(:disabled):hover {
+          color: var(--mm-text);
+        }
       }
       .speed-pill:not(:disabled):active {
         transform: scale(0.95);

@@ -381,6 +381,7 @@ export class ScheduleTimerController {
   private _haTimerActive = false;
   private _inDialogSubmit = false;
   private _dialogSubmitPromise: Promise<any> | void = undefined;
+  private _previousFocus: Element | null = null;
 
   constructor(private _host: LitElement) {}
 
@@ -399,6 +400,15 @@ export class ScheduleTimerController {
   }
 
   openDialog(defaults: Partial<ScheduleTimerState>): void {
+    if (!this.open) {
+      let prev: Element | null = null;
+      try {
+        prev = this._host.shadowRoot?.activeElement ?? document.activeElement ?? null;
+      } catch {
+        prev = document.activeElement ?? null;
+      }
+      this._previousFocus = prev;
+    }
     if (defaults.minutes !== undefined) this.minutes = defaults.minutes;
     if (defaults.action !== undefined) this.action = defaults.action;
     if (defaults.mode !== undefined) this.mode = defaults.mode;
@@ -406,11 +416,34 @@ export class ScheduleTimerController {
     if (defaults.temperature !== undefined) this.temperature = defaults.temperature;
     this.open = true;
     this._host.requestUpdate();
+    this._host.updateComplete?.then(() => {
+      if (!this.open) return;
+      const target =
+        this._host.shadowRoot?.querySelector<HTMLElement>(
+          '.schedule-dialog input[name="schedule_minutes"]',
+        ) ??
+        this._host.shadowRoot?.querySelector<HTMLElement>(
+          '.schedule-dialog .schedule-dialog-close',
+        );
+      target?.focus();
+    });
   }
 
   closeDialog(): void {
+    if (!this.open) return;
     this.open = false;
     this._host.requestUpdate();
+    const prev = this._previousFocus as HTMLElement | null;
+    this._previousFocus = null;
+    if (prev && typeof prev.focus === 'function' && prev.isConnected) {
+      queueMicrotask(() => {
+        try {
+          prev.focus();
+        } catch {
+          // ignore unfocusable restored targets
+        }
+      });
+    }
   }
 
   syncSelects(root: ShadowRoot | null | undefined): void {
@@ -778,7 +811,31 @@ export class ScheduleTimerController {
           @click=${(e: Event) => e.stopPropagation()}
           @keydown=${(e: KeyboardEvent) => {
             e.stopPropagation();
-            if (e.key === 'Escape') close();
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              close();
+              return;
+            }
+            if (e.key !== 'Tab') return;
+            const dialog = e.currentTarget as HTMLElement | null;
+            if (!dialog) return;
+            const focusables = Array.from(
+              dialog.querySelectorAll<HTMLElement>(
+                'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+              ),
+            );
+            if (focusables.length === 0) return;
+            const active = this._host.shadowRoot?.activeElement as HTMLElement | null;
+            const idx = active ? focusables.indexOf(active) : -1;
+            if (e.shiftKey) {
+              if (idx <= 0) {
+                e.preventDefault();
+                focusables[focusables.length - 1].focus();
+              }
+            } else if (idx === -1 || idx >= focusables.length - 1) {
+              e.preventDefault();
+              focusables[0].focus();
+            }
           }}
         >
           <div class="schedule-dialog-header">
@@ -818,8 +875,9 @@ export class ScheduleTimerController {
             : nothing}
 
           <div class="schedule-form-group">
-            <label class="schedule-form-label">Delay (minutes)</label>
+            <label class="schedule-form-label" for="mm-sched-minutes">Delay (minutes)</label>
             <input
+              id="mm-sched-minutes"
               type="number"
               class="schedule-form-input"
               name="schedule_minutes"
@@ -867,8 +925,9 @@ export class ScheduleTimerController {
           ${actions.length > 0
             ? html`
                 <div class="schedule-form-group">
-                  <label class="schedule-form-label">${options.actionLabel || 'Action'}</label>
+                  <label class="schedule-form-label" for="mm-sched-action">${options.actionLabel || 'Action'}</label>
                   <select
+                    id="mm-sched-action"
                     class="schedule-form-select"
                     name="schedule_action"
                     @change=${(e: Event) => {
@@ -891,8 +950,9 @@ export class ScheduleTimerController {
           ${showMode
             ? html`
                 <div class="schedule-form-group">
-                  <label class="schedule-form-label">${options.modeLabel}</label>
+                  <label class="schedule-form-label" for="mm-sched-mode">${options.modeLabel}</label>
                   <select
+                    id="mm-sched-mode"
                     class="schedule-form-select"
                     name="schedule_mode"
                     @change=${(e: Event) => {
@@ -915,8 +975,9 @@ export class ScheduleTimerController {
           ${showTemp
             ? html`
                 <div class="schedule-form-group">
-                  <label class="schedule-form-label">${options.tempLabel}</label>
+                  <label class="schedule-form-label" for="mm-sched-temp">${options.tempLabel}</label>
                   <input
+                    id="mm-sched-temp"
                     type="number"
                     class="schedule-form-input"
                     name="schedule_temperature"
@@ -951,8 +1012,9 @@ export class ScheduleTimerController {
           ${showLevel
             ? html`
                 <div class="schedule-form-group">
-                  <label class="schedule-form-label">${options.levelLabel}</label>
+                  <label class="schedule-form-label" for="mm-sched-level">${options.levelLabel}</label>
                   <input
+                    id="mm-sched-level"
                     type="number"
                     class="schedule-form-input"
                     name="schedule_level"

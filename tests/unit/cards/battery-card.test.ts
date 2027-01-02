@@ -63,9 +63,11 @@ describe('matte-battery-card', () => {
 
     // Expand healthy devices
     const toggleBtn = el.shadowRoot!.querySelector('.bat-toggle') as HTMLButtonElement;
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
     expect(toggleBtn.textContent?.trim()).toBe('Show 1 healthy device');
     toggleBtn.click();
     await el.updateComplete;
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
     rows = el.shadowRoot!.querySelectorAll('.bat-row');
     expect(rows.length).toBe(4);
     expect(rows[3].textContent).toContain('Desk Remote');

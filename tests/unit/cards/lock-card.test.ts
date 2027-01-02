@@ -113,4 +113,60 @@ describe('matte-lock-card', () => {
     );
     expect(deadEl.shadowRoot!.querySelector('.card')?.classList.contains('unavailable')).toBe(true);
   });
+
+  it('supports scheduling delayed lock and unlock actions via the shared schedule dialog', async () => {
+    const hass = createMockHass({
+      states: {
+        'lock.front': {
+          entity_id: 'lock.front',
+          state: 'unlocked',
+          attributes: { friendly_name: 'Front Door' },
+        },
+      },
+    });
+    const el = await mountCard(
+      'matte-lock-card',
+      {
+        type: 'custom:matte-lock-card',
+        entity: 'lock.front',
+        show_schedule: true,
+      },
+      hass,
+    );
+
+    const schedBtn = el.shadowRoot!.querySelector('.schedule-btn') as HTMLButtonElement | null;
+    expect(schedBtn).not.toBeNull();
+    schedBtn!.click();
+    await el.updateComplete;
+
+    const dialog = el.shadowRoot!.querySelector('.schedule-dialog') as HTMLElement | null;
+    expect(dialog).not.toBeNull();
+
+    // Verify accessible label-to-control association (for/id)
+    const minLabel = dialog!.querySelector('label[for="mm-sched-minutes"]');
+    const minInput = dialog!.querySelector('#mm-sched-minutes') as HTMLInputElement | null;
+    const actionLabel = dialog!.querySelector('label[for="mm-sched-action"]');
+    const actionSelect = dialog!.querySelector('#mm-sched-action') as HTMLSelectElement | null;
+    expect(minLabel).not.toBeNull();
+    expect(minInput).not.toBeNull();
+    expect(actionLabel).not.toBeNull();
+    expect(actionSelect).not.toBeNull();
+    expect(Array.from(actionSelect!.options).map((o) => o.value)).toEqual(['lock', 'unlock']);
+
+    // Submitting falls back cleanly to browser timer in mock hass and shows subtitle badge
+    const submitBtn = dialog!.querySelector('.schedule-btn-primary') as HTMLButtonElement;
+    submitBtn.click();
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('.schedule-dialog')).toBeNull();
+    expect(el.shadowRoot!.querySelector('.schedule-sub-badge')).not.toBeNull();
+
+    // Reopen and close via Escape
+    const badgeBtn = el.shadowRoot!.querySelector('.schedule-sub-badge') as HTMLButtonElement;
+    badgeBtn.click();
+    await el.updateComplete;
+    const reopened = el.shadowRoot!.querySelector('.schedule-dialog') as HTMLElement;
+    reopened.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('.schedule-dialog')).toBeNull();
+  });
 });

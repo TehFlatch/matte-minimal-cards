@@ -1488,8 +1488,10 @@ export class MatteRoomCardEditor extends LitElement {
       --mdc-icon-size: 20px;
       transition: background 120ms ease;
     }
-    .accordion-header:hover {
-      background: color-mix(in srgb, var(--primary-text-color, #ffffff) 4%, transparent);
+    @media (hover: hover) {
+      .accordion-header:hover {
+        background: color-mix(in srgb, var(--primary-text-color, #ffffff) 4%, transparent);
+      }
     }
     .accordion-header ha-icon {
       color: var(--secondary-text-color, #94a3b8);
@@ -1516,7 +1518,7 @@ export class MatteRoomCardEditor extends LitElement {
       align-items: flex-start;
       gap: 8px;
       padding: 10px;
-      border-radius: 10px;
+      border-radius: var(--mm-radius-btn);
       border: 1px solid var(--divider-color, rgba(255, 255, 255, 0.1));
       background: var(--ha-card-background, var(--card-background-color, transparent));
     }
@@ -1546,12 +1548,16 @@ export class MatteRoomCardEditor extends LitElement {
       --mdc-icon-size: 18px;
       transition: background 120ms ease, color 120ms ease;
     }
-    .icon-btn:hover:not(:disabled) {
-      background: var(--divider-color, rgba(255, 255, 255, 0.08));
-      color: var(--primary-text-color, #f1f5f9);
+    @media (hover: hover) {
+      .icon-btn:hover:not(:disabled) {
+        background: var(--divider-color, rgba(255, 255, 255, 0.08));
+        color: var(--primary-text-color, #f1f5f9);
+      }
     }
-    .icon-btn.danger:hover:not(:disabled) {
-      color: var(--error-color, #f87171);
+    @media (hover: hover) {
+      .icon-btn.danger:hover:not(:disabled) {
+        color: var(--error-color, #f87171);
+      }
     }
     .icon-btn:disabled {
       opacity: 0.3;
@@ -1575,8 +1581,10 @@ export class MatteRoomCardEditor extends LitElement {
       --mdc-icon-size: 16px;
       transition: background 120ms ease;
     }
-    .add-btn:hover {
-      background: color-mix(in srgb, var(--primary-color, #38bdf8) 12%, transparent);
+    @media (hover: hover) {
+      .add-btn:hover {
+        background: color-mix(in srgb, var(--primary-color, #38bdf8) 12%, transparent);
+      }
     }
   `;
 

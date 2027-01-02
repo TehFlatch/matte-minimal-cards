@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { matteTokens } from '../styles/tokens';
+import { scheduleDialogStyles } from '../styles/shared';
 import {
   accentTextColor,
   ACCENTS,
@@ -22,6 +23,11 @@ import {
   renderMissingEntity,
   ServiceFeedbackController,
 } from '../utils/feedback';
+import {
+  getAutoScheduleIds,
+  getDomainScheduleConfig,
+  ScheduleTimerController,
+} from '../utils/schedule';
 import {
   capitalizeState,
   defineCustomElement,
@@ -48,6 +54,8 @@ export interface MatteLockCardConfig {
   battery_entity?: string;
   door_entity?: string;
   confirm_actions?: boolean;
+  show_schedule?: boolean;
+  schedule_notify_service?: string;
   secondary_info?: SecondaryInfoMode;
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
@@ -76,6 +84,7 @@ export class MatteLockCard extends LitElement {
 
   private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
+  private _schedule = new ScheduleTimerController(this);
 
   private _isEntityUnavailable(): boolean {
     return isEntityUnavailable(this.hass?.states?.[this._config?.entity ?? '']);
@@ -126,6 +135,7 @@ export class MatteLockCard extends LitElement {
 
   static styles = [
     matteTokens,
+    scheduleDialogStyles,
     css`
       .card {
         height: 100%;
@@ -246,7 +256,8 @@ export class MatteLockCard extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        padding: 4px 10px;
+        padding-block: 4px;
+        padding-inline: 8px 10px;
         border-radius: var(--mm-radius-pill);
         background: var(--mm-bg-inner);
         border: 1px solid var(--mm-border);
@@ -257,9 +268,11 @@ export class MatteLockCard extends LitElement {
         --mdc-icon-size: 13px;
         transition: border-color var(--mm-dur-fast) var(--mm-ease), color var(--mm-dur-fast) var(--mm-ease);
       }
-      .pill:hover {
-        border-color: color-mix(in srgb, var(--mm-text) 24%, var(--mm-border));
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .pill:hover {
+          border-color: color-mix(in srgb, var(--mm-text) 24%, var(--mm-border));
+          color: var(--mm-text);
+        }
       }
       .pill strong {
         color: var(--mm-text);
@@ -277,15 +290,23 @@ export class MatteLockCard extends LitElement {
     super.disconnectedCallback();
     this._gestures.clear();
     this._feedback.clear();
+    this._schedule.clear();
     this._ticker.clear();
   }
 
   protected shouldUpdate(changedProps: PropertyValues): boolean {
+    const id = this._config?.entity;
     return shouldUpdateForHass(changedProps, this.hass, [
-      this._config?.entity,
+      id,
+      id ? getAutoScheduleIds(id).timerEntityId : undefined,
       this._config?.battery_entity,
       this._config?.door_entity,
     ]);
+  }
+
+  updated() {
+    this._schedule.syncSelects(this.shadowRoot);
+    this._schedule.syncHaTimer(this.hass, this._config?.entity);
   }
 
   setConfig(config: MatteLockCardConfig) {
@@ -339,7 +360,10 @@ export class MatteLockCard extends LitElement {
               selector: { entity: { domain: 'binary_sensor' } },
             },
           ),
-          { name: 'confirm_actions', selector: { boolean: {} } },
+          gridRow(
+            { name: 'confirm_actions', selector: { boolean: {} } },
+            { name: 'show_schedule', selector: { boolean: {} } },
+          ),
         ]),
         expandableSection('Appearance', 'mdi:palette-outline', [
           {
@@ -359,9 +383,11 @@ export class MatteLockCard extends LitElement {
         battery_entity: 'Battery Sensor',
         door_entity: 'Door Contact Sensor',
         confirm_actions: 'Confirm Unlock',
+        show_schedule: 'Show Schedule Button',
       }),
       computeHelper: makeHelperComputer({
         confirm_actions: 'Shows the inline frosted confirmation prompt before unlocking.',
+        show_schedule: 'Displays a timer button to schedule delayed Lock / Unlock actions.',
         battery_entity: 'Optional battery pill shown below the Lock / Unlock buttons.',
         door_entity: 'Optional door contact sensor pill (Open / Closed).',
       }),
@@ -449,6 +475,24 @@ export class MatteLockCard extends LitElement {
       hasAction(this._config.double_tap_action) ||
       isUnavailable;
 
+    const domainSchedule = this._config.show_schedule
+      ? getDomainScheduleConfig('lock', entity)
+      : null;
+
+    const scheduleSubBadge = domainSchedule
+      ? this._schedule.renderSubtitleBadge({
+          disabled: isUnavailable,
+          hass: this.hass,
+          targetEntityId: this._config.entity,
+          hasPrefix: Boolean(secondaryText),
+          onOpen: () =>
+            this._schedule.openDialog({
+              minutes: 30,
+              action: domainSchedule.defaultAction,
+            }),
+        })
+      : nothing;
+
     return html`
       <div class="card ${isUnavailable ? 'unavailable' : ''} ${this._feedback.stateClass}">
         ${this._feedback.renderConfirm()}
@@ -472,15 +516,28 @@ export class MatteLockCard extends LitElement {
           </div>
           <div class="title-wrap">
             <div class="title" title=${name}>${name}</div>
-            ${secondaryText
+            ${secondaryText || scheduleSubBadge !== nothing
               ? html`<div
                   class="sub"
                   style=${!isUnavailable && !isTimeMode ? `color:${accentTextColor(accent.hex)};` : ''}
                 >
-                  ${secondaryText}
+                  ${secondaryText}${scheduleSubBadge}
                 </div>`
               : nothing}
           </div>
+          ${domainSchedule
+            ? this._schedule.renderButton({
+                disabled: isUnavailable,
+                hass: this.hass,
+                targetEntityId: this._config.entity,
+                feedback: this._feedback,
+                onOpen: () =>
+                  this._schedule.openDialog({
+                    minutes: 30,
+                    action: domainSchedule.defaultAction,
+                  }),
+              })
+            : nothing}
         </div>
 
         <div class="actions">
@@ -553,6 +610,32 @@ export class MatteLockCard extends LitElement {
             `
           : nothing}
       </div>
+      ${domainSchedule
+        ? this._schedule.renderDialog({
+            hass: this.hass,
+            entity,
+            feedback: this._feedback,
+            targetEntityId: this._config.entity,
+            title: `Schedule ${name}`,
+            actions: domainSchedule.actions,
+            onSubmit: ({ minutes, action }) => {
+              const { label, step } = domainSchedule.resolveStep(
+                action,
+                this._config.entity,
+              );
+              this._schedule.scheduleWithBackend({
+                hass: this.hass,
+                targetEntityId: this._config.entity,
+                aliasName: name,
+                notifyService: this._config.schedule_notify_service,
+                minutes,
+                label,
+                feedback: this._feedback,
+                steps: [step],
+              });
+            },
+          })
+        : nothing}
     `;
   }
 }

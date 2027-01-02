@@ -159,8 +159,10 @@ export class MatteBatteryCard extends LitElement {
           border-color var(--mm-dur-fast) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .bat-row:hover {
-        border-color: color-mix(in srgb, var(--mm-text) 22%, var(--mm-border));
+      @media (hover: hover) {
+        .bat-row:hover {
+          border-color: color-mix(in srgb, var(--mm-text) 22%, var(--mm-border));
+        }
       }
       .bat-row:active {
         transform: scale(0.985);
@@ -225,9 +227,11 @@ export class MatteBatteryCard extends LitElement {
           color var(--mm-dur-fast) var(--mm-ease),
           border-color var(--mm-dur-fast) var(--mm-ease);
       }
-      .bat-toggle:hover {
-        color: var(--mm-text);
-        border-color: var(--mm-muted);
+      @media (hover: hover) {
+        .bat-toggle:hover {
+          color: var(--mm-text);
+          border-color: var(--mm-muted);
+        }
       }
       .empty {
         font-size: 12.5px;
@@ -453,6 +457,7 @@ export class MatteBatteryCard extends LitElement {
               <button
                 type="button"
                 class="bat-toggle"
+                aria-expanded=${this._expanded ? 'true' : 'false'}
                 @click=${() => {
                   this._expanded = !this._expanded;
                 }}

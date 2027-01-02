@@ -144,16 +144,86 @@ export class ServiceFeedbackController {
     }, 650);
   }
 
+  private _previousFocus: Element | null = null;
+
+  private _getActiveElement(): Element | null {
+    try {
+      return this._host.shadowRoot?.activeElement ?? document.activeElement ?? null;
+    } catch {
+      return document.activeElement ?? null;
+    }
+  }
+
+  private _captureFocus() {
+    this._previousFocus = this._getActiveElement();
+  }
+
+  private _restoreFocus() {
+    const prev = this._previousFocus as HTMLElement | null;
+    this._previousFocus = null;
+    if (prev && typeof prev.focus === 'function' && prev.isConnected) {
+      queueMicrotask(() => {
+        try {
+          prev.focus();
+        } catch {
+          // ignore unfocusable restored targets
+        }
+      });
+    }
+  }
+
+  private _focusConfirmButton() {
+    this._host.updateComplete?.then(() => {
+      if (!this.confirmPrompt) return;
+      const btn = this._host.shadowRoot?.querySelector<HTMLElement>(
+        '.mm-confirm-btn',
+      );
+      btn?.focus();
+    });
+  }
+
+  private _onConfirmKeydown = (e: KeyboardEvent) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      this.cancelConfirm();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const dialog = e.currentTarget as HTMLElement | null;
+    if (!dialog) return;
+    const focusables = Array.from(
+      dialog.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+    if (focusables.length === 0) return;
+    const active = this._getActiveElement() as HTMLElement | null;
+    const idx = active ? focusables.indexOf(active) : -1;
+    if (e.shiftKey) {
+      if (idx <= 0) {
+        e.preventDefault();
+        focusables[focusables.length - 1].focus();
+      }
+    } else if (idx === -1 || idx >= focusables.length - 1) {
+      e.preventDefault();
+      focusables[0].focus();
+    }
+  };
+
   requestConfirm = (text: string, onConfirm: () => void) => {
+    this._captureFocus();
     fireHaptic(this._host, 'warning');
     this.confirmPrompt = { text, onConfirm };
     this._host.requestUpdate();
+    this._focusConfirmButton();
   };
 
   cancelConfirm = (e?: Event) => {
     e?.stopPropagation();
     this.confirmPrompt = null;
     this._host.requestUpdate();
+    this._restoreFocus();
   };
 
   acceptConfirm = (e?: Event) => {
@@ -162,6 +232,7 @@ export class ServiceFeedbackController {
     this.confirmPrompt = null;
     this._host.requestUpdate();
     prompt?.onConfirm();
+    this._restoreFocus();
   };
 
   renderConfirm() {
@@ -174,6 +245,7 @@ export class ServiceFeedbackController {
         aria-label=${this.confirmPrompt.text}
         @pointerdown=${(e: Event) => e.stopPropagation()}
         @click=${(e: Event) => e.stopPropagation()}
+        @keydown=${this._onConfirmKeydown}
       >
         <div class="mm-confirm-text">${this.confirmPrompt.text}</div>
         <div class="mm-confirm-actions">

@@ -69,8 +69,8 @@ Every card adapts automatically to Home Assistant **light**, **dark**, and custo
 | `custom:matte-attention-card` | [Matte Attention Card](#matte-attention-card-custommatte-attention-card) | Auto-surfacing alert grid for low batteries, open doors, high CO₂, active hazards & unavailable entities. |
 | `custom:matte-gauge-card` | [Matte Gauge Card](#matte-gauge-card-custommatte-gauge-card) | Glowing 200° arc or horizontal bar hero sensor gauge with auto/custom thresholds. |
 | `custom:matte-trend-card` | [Matte 24h Trend Card](#matte-24h-trend-card-custommatte-trend-card) | Interactive dual- or single-line glowing sparkline with scrub cursor, min/max extrema & inline `6h/24h/72h/7d` timeframe switcher. |
-| `custom:matte-lock-card` | Matte Lock Card | Dedicated lock card with status glow, Lock / Unlock buttons, optional battery & door contact pills & inline unlock confirmation. |
-| `custom:matte-battery-card` | Matte Battery Card | Auto-discovered battery monitor sorted lowest-first with threshold colors, entity filtering & collapsible healthy list. |
+| `custom:matte-lock-card` | [Matte Lock Card](#matte-lock-card-custommatte-lock-card) | Dedicated lock card with status glow, Lock / Unlock buttons, optional battery & door contact pills, inline unlock confirmation & delayed scheduling. |
+| `custom:matte-battery-card` | [Matte Battery Card](#matte-battery-card-custommatte-battery-card) | Auto-discovered battery monitor sorted lowest-first with threshold colors, entity filtering & collapsible healthy list. |
 
 ## Installation
 
@@ -92,7 +92,7 @@ Every card adapts automatically to Home Assistant **light**, **dark**, and custo
 
 1. Download `matte-minimal-cards.js` from the [latest release](https://github.com/TehFlatch/matte-minimal-cards/releases/latest).
 2. Copy it to `<config>/www/matte-minimal-cards.js`.
-3. Add `/local/matte-minimal-cards.js?v=1.2.0-beta.1` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
+3. Add `/local/matte-minimal-cards.js?v=1.2.0` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
 
 > **Cache busting for `/local/` resources:** Home Assistant serves `/local/` files with a 31-day browser cache (`public, max-age=2678400`). On manual installs (and YAML-mode dashboard resources even when using HACS or Marketplace), bump the `?v=...` query string whenever you update the file. Storage-mode HACS (`?hacstag=...`) and Marketplace (`?v=<id>-<version>`) auto-version resource URLs automatically. If a client stays stale, do a hard browser refresh or open **Settings → Reset frontend cache** in the Home Assistant Companion app.
 
@@ -102,7 +102,7 @@ Every card adapts automatically to Home Assistant **light**, **dark**, and custo
 
 1. Open a dashboard and click **Edit Dashboard** (pencil icon).
 2. Click **Add Card** and search for **`Matte`**.
-3. Choose any of the 18 cards to open its visual editor.
+3. Choose any of the 20 cards to open its visual editor.
 
 Every card uses Home Assistant's Tile-Card editor pattern: required entity/name fields sit at the top, paired options sit in 2-column rows, and optional settings live inside collapsed icon-labeled sections (`Appearance`, `Controls`, `Interactions`, etc.) with inline helper hints. **Matte Room Card** (`matte-room-card-editor`) and **Matte Light Card** (`matte-light-card-editor`) also ship custom visual editors for reordering/toggling room badges and searching/pinning live `select.*` light scenes.
 
@@ -135,7 +135,7 @@ In any card or badge editor, click **Show Code Editor** to paste one of the YAML
     data:
       brightness_pct: 60
   ```
-- **Delayed Scheduling (`show_schedule`)**: All eight controllable/scheduling cards (`climate`, `timer`, `water-heater`, `light`, `fan`, `cover`, `media-player`, and `control-tile` on schedulable domains) share a unified timer dialog with preset chips (`15m`/`30m`/`1h`/`2h`) and quick-cancel controls. Out of the box (for admin users), each card automatically creates and manages its own Home Assistant `timer.matte_schedule_<entity>` helper (`restore: true`) and `matte_schedule_<entity>` automation for persistent cross-device countdowns that survive reloads and restarts, falling back cleanly to an in-browser timer if backend APIs are unavailable. Inline countdown indicators (`.schedule-sub-badge`) align on the same text baseline as each card's state readout.
+- **Delayed Scheduling (`show_schedule`)**: All nine controllable/scheduling cards (`climate`, `timer`, `water-heater`, `light`, `fan`, `cover`, `lock`, `media-player`, and `control-tile` on schedulable domains) share a unified timer dialog with preset chips (`15m`/`30m`/`1h`/`2h`) and quick-cancel controls. Out of the box (for admin users), each card automatically creates and manages its own Home Assistant `timer.matte_schedule_<entity>` helper (`restore: true`) and `matte_schedule_<entity>` automation for persistent cross-device countdowns that survive reloads and restarts, falling back cleanly to an in-browser timer if backend APIs are unavailable. Inline countdown indicators (`.schedule-sub-badge`) align on the same text baseline as each card's state readout.
 - **Standardized Time & Duration Formatting**: All timers, remaining times, and relative timestamps share one compact, spaced, lowercase convention (`45s`, `22m`, `1h`, `1h 30m`, `5h 20m`, `… left`, `… ago`, `Just now`) powered by `src/utils/time.ts`. Numeric durations (`min`, `s`, `h`), `HH:MM(:SS)` strings, text durations, and ISO 8601 finish timestamps are normalized automatically.
 - **State-Aware Lock & Opening Icons**: Lock entities dynamically swap icons and status-based auto accent colors (green when locked, red when unlocked) across cards such as Room Card, Control Tile, Pill Bar, Pill Badge, and Attention Card. Opening entities (`door`, `opening`, `garage_door`, `garage`, `window`, `shutter`) automatically swap between open and closed MDI icons while preserving custom non-opening icon overrides.
 - **Debounced Temperature Controls**: Climate and Water Heater cards preview slider changes live while dragging, commit target temperatures on release, and debounce outgoing `set_temperature` service calls by 250ms so rapid stepper taps or adjustments don't flood your device.
@@ -740,6 +740,7 @@ show_speed: true             # Auto-shown only when entity exposes supported_spe
 | `show_position` | boolean | `true` | Show glowing position slider (`0–100%`) when supported. |
 | `show_tilt` | boolean | `false` | Show glowing tilt slider when `current_tilt_position` exists. |
 | `show_speed` | boolean | `true` | Show speed selector pills when the cover exposes `attributes.supported_speeds` (HA 2026.9+). Sent on `open_cover`, `close_cover`, and `set_cover_position`; omitted on `stop_cover` and `set_cover_tilt_position`. |
+| `confirm_actions` | boolean | `false` | Show the inline frosted `.mm-confirm` prompt before Open/Close actions (**Stop** remains instant). |
 | `show_schedule` | boolean | `false` | Show a timer button to schedule delayed cover actions. |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
 | `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions. |
@@ -836,6 +837,7 @@ show_shuffle_repeat: true
 | `accent` | string | `blue` | `blue`, `cyan`, `amber`, `green`, or `red`. |
 | `show_artwork` | boolean | `true` | Display `entity_picture` artwork thumbnail when active. |
 | `show_volume` | boolean | `true` | Show mute button and glowing volume slider. |
+| `show_steppers` | boolean | `true` | Show `−` / `+` volume stepper buttons flanking the volume slider (debounced 250ms). |
 | `show_sources` | boolean | `true` | Show source selector pills when `source_list` is present. |
 | `show_sound_modes` | boolean | `true` | Show sound mode selector pills when `sound_mode_list` is present. |
 | `show_shuffle_repeat` | boolean | `true` | Show Shuffle and Repeat buttons flanking transport controls when supported. |
@@ -888,6 +890,7 @@ pills:
 | `icon` | string | `mdi:washing-machine` | Icon override. |
 | `running_entity` | string | — | Binary/state entity indicating an active cycle. |
 | `time_left_entity` | string | — | Remaining time sensor. |
+| `show_finish_time` | boolean | `false` | Append estimated local completion time (`· ~HH:MM`) alongside remaining time while running. |
 | `phase_entity` | string | — | Current cycle phase sensor. |
 | `idle_text_entity` / `idle_prefix` | string | — | Subtitle shown when idle. |
 | `always_show_bar` | boolean | `false` | Keep progress bar visible when idle (useful for UPS/battery sensors). |
@@ -1023,8 +1026,84 @@ states:                      # Optional; auto-detected from supported_features
 | `states` | list | Auto from `supported_features` | Subset/order of `armed_home`, `armed_away`, `armed_night`, `armed_vacation`, `armed_custom_bypass`. |
 | `keypad_mode` | string | `auto` | `auto` (expands when a code-requiring action is tapped), `always` (always shown when code is supported), or `never` (opens HA more-info). Legacy `show_keypad: false` maps to `never`. |
 | `monitored_sensors` | list | `[]` | Entities checked for open/unlocked states and surfaced in an amber warning strip before arming (merges Alarmo `attributes.open_sensors`). |
+| `confirm_actions` | boolean | `false` | Show the inline frosted `.mm-confirm` prompt before non-PIN arm/disarm actions. |
 | `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
 | `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions. |
+
+</details>
+
+---
+
+#### Matte Lock Card (`custom:matte-lock-card`)
+
+Dedicated `lock` card matching the shared matte design language with status-based glow, side-by-side **Lock** / **Unlock** action buttons, optional battery and door contact sensor pills, inline frosted confirmation before unlocking (`confirm_actions`, default `true`), and built-in delayed scheduling (`show_schedule`).
+
+**Setup & Usage**
+- **Setup**: Select a `lock` entity. Wire optional `battery_entity` and `door_entity` (`binary_sensor`) plus toggle `confirm_actions` and `show_schedule` inside **Sensors & Safety**, tweak `icon` / `secondary_info` under **Appearance**, and configure header gestures under **Interactions**.
+- **How to use**: Tap **Lock** to lock immediately, or **Unlock** (displays an inline confirmation overlay unless `confirm_actions: false`). When `show_schedule: true`, tap the top-right timer button to schedule a delayed `lock.lock` or `lock.unlock` action.
+
+```yaml
+type: custom:matte-lock-card
+entity: lock.front_door
+name: Front Door
+battery_entity: sensor.front_door_battery
+door_entity: binary_sensor.front_door_contact
+confirm_actions: true
+show_schedule: true
+secondary_info: state
+```
+
+<details>
+<summary>Configuration options</summary>
+
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `entity` | string | Required | `lock` entity. |
+| `name` | string | Entity friendly name | Card title. |
+| `icon` | string | Auto by lock state | Icon override. |
+| `battery_entity` | string | — | Optional battery sensor pill shown below the buttons. |
+| `door_entity` | string | — | Optional door contact `binary_sensor` pill (`Open` / `Closed`). |
+| `confirm_actions` | boolean | `true` | Shows the inline frosted `.mm-confirm` prompt before unlocking. |
+| `show_schedule` | boolean | `false` | Displays a timer button to schedule delayed Lock / Unlock actions. |
+| `schedule_notify_service` | string | — | Optional notify service (e.g. `notify.mobile_app_phone`) alerted if a scheduled action fails. |
+| `secondary_info` | string | `state` | `state`, `last-changed`, `last-updated`, or `none`. |
+| `tap_action` / `hold_action` / `double_tap_action` | action | `none` | Optional header gesture actions. |
+
+</details>
+
+---
+
+#### Matte Battery Card (`custom:matte-battery-card`)
+
+Auto-discovered battery monitor (`device_class: battery`) sorted offline-first then lowest-to-highest, tinted with the shared `ACCENTS` threshold colors, with entity exclusion and a collapsible healthy-devices toggle.
+
+**Setup & Usage**
+- **Setup**: Drop onto any dashboard with `auto_discover: true` (default) to scan every battery sensor automatically, or provide explicit `entities`. Set `warning_threshold`, `critical_threshold`, `exclude_entities`, and `collapse_healthy` inside the visual editor.
+- **How to use**: Scan low and offline devices immediately at the top of the list; tap any row to open Home Assistant's `more-info` dialog for that sensor, and expand **Show N healthy device(s)** when `collapse_healthy: true`.
+
+```yaml
+type: custom:matte-battery-card
+title: Batteries
+auto_discover: true
+warning_threshold: 30
+critical_threshold: 15
+collapse_healthy: true
+exclude_entities:
+  - sensor.tablet_battery
+```
+
+<details>
+<summary>Configuration options</summary>
+
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `title` | string | `Batteries` | Header title. |
+| `auto_discover` | boolean | `true` | Automatically include all `sensor.*` entities with `device_class: battery`. |
+| `entities` | list | `[]` | Explicit list of battery sensor entity IDs (used instead of or alongside discovery). |
+| `exclude_entities` | list | `[]` | Entity IDs excluded from auto-discovery. |
+| `warning_threshold` | number | `30` | Percentage below which devices highlight amber. |
+| `critical_threshold` | number | `15` | Percentage below which devices highlight red. |
+| `collapse_healthy` | boolean | `false` | Collapse healthy devices behind an accessible toggle button (`aria-expanded`). |
 
 </details>
 
@@ -1178,7 +1257,7 @@ show_range_selector: true
 
 ## Theme Compatibility
 
-All 18 cards and the native badge automatically adapt to any Home Assistant theme (**light**, **dark**, or custom) using standard Home Assistant CSS variables (`--ha-card-background`, `--card-background-color`, `--ha-card-border-color`, `--secondary-background-color`, `--primary-text-color`, `--secondary-text-color`, `--divider-color`) with safe fallbacks.
+All 20 cards and the native badge automatically adapt to any Home Assistant theme (**light**, **dark**, or custom) using standard Home Assistant CSS variables (`--ha-card-background`, `--card-background-color`, `--ha-card-border-color`, `--secondary-background-color`, `--primary-text-color`, `--secondary-text-color`, `--divider-color`, `--error-color`) with safe fallbacks.
 
 For custom Matte themes, optional `--matte-*` overrides take precedence when defined:
 
@@ -1193,6 +1272,7 @@ For custom Matte themes, optional `--matte-*` overrides take precedence when def
 - `--matte-icon-border`
 - `--matte-icon-glow-idle`
 - `--matte-track-bg`
+- `--matte-img-outline`
 
 All components share unified concentric radius and typography tokens (`--mm-radius-*`, `--mm-focus-ring`), consistent circular icon outlines and glows (`--mm-icon-border`, `--mm-icon-glow-idle`, and uniform active glow), and automatically tint active card surfaces and accent text via `color-mix` with `--mm-bg` / `--mm-text` so contrast stays crisp on both light and dark themes. Continuous animations (fan spin, vacuum/cover/alarm pulse) respect `prefers-reduced-motion: reduce`.
 

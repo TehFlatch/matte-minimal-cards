@@ -476,6 +476,7 @@ export class MattePillBar extends LitElement {
       .row.scroll {
         flex-wrap: nowrap;
         overflow-x: auto;
+        overscroll-behavior-x: contain;
         scrollbar-width: none;
         -webkit-overflow-scrolling: touch;
         padding: 4px 2px;
@@ -570,7 +571,8 @@ export class MattePillBar extends LitElement {
         border-radius: 50%;
         object-fit: cover;
         display: block;
-        border: 1px solid var(--mm-border);
+        outline: 1px solid var(--mm-img-outline);
+        outline-offset: -1px;
         box-sizing: border-box;
       }
       .avatar-dot {
@@ -586,7 +588,7 @@ export class MattePillBar extends LitElement {
       .drawer {
         margin-top: 8px;
         padding: 8px;
-        border-radius: 14px;
+        border-radius: var(--mm-radius-tile);
         background: var(--mm-bg);
         border: 1px solid var(--mm-border);
         display: flex;

@@ -27,8 +27,10 @@ export const powerButtonStyles = css`
       transform var(--mm-dur-fast) var(--mm-ease),
       opacity var(--mm-dur) var(--mm-ease);
   }
-  .power-btn:not(:disabled):hover {
-    color: var(--mm-text);
+  @media (hover: hover) {
+    .power-btn:not(:disabled):hover {
+      color: var(--mm-text);
+    }
   }
   .power-btn:not(:disabled):active {
     transform: scale(0.92);
@@ -213,8 +215,10 @@ export const temperatureSliderStyles = css`
       transform var(--mm-dur-fast) var(--mm-ease),
       opacity var(--mm-dur) var(--mm-ease);
   }
-  input[type="range"]:not(:disabled):hover::-webkit-slider-thumb {
-    transform: scale(1.12);
+  @media (hover: hover) {
+    input[type="range"]:not(:disabled):hover::-webkit-slider-thumb {
+      transform: scale(1.12);
+    }
   }
   input[type="range"]:not(:disabled):active::-webkit-slider-thumb {
     transform: scale(1.2);
@@ -331,8 +335,10 @@ export const scheduleDialogStyles = css`
     background: color-mix(in srgb, var(--mm-accent, #38bdf8) 14%, var(--mm-bg-inner));
     box-shadow: 0 0 10px color-mix(in srgb, var(--mm-accent, #38bdf8) 25%, transparent);
   }
-  .schedule-btn:not(:disabled):hover {
-    color: var(--mm-text);
+  @media (hover: hover) {
+    .schedule-btn:not(:disabled):hover {
+      color: var(--mm-text);
+    }
   }
   .schedule-btn:not(:disabled):active {
     transform: scale(0.92);
@@ -354,9 +360,9 @@ export const scheduleDialogStyles = css`
     height: 24px;
     padding: 0;
     border-radius: 50%;
-    border: 1px solid rgba(239, 68, 68, 0.35);
-    background: rgba(239, 68, 68, 0.12);
-    color: #ef4444;
+    border: 1px solid color-mix(in srgb, var(--mm-error) 35%, transparent);
+    background: color-mix(in srgb, var(--mm-error) 12%, transparent);
+    color: var(--mm-error);
     --mdc-icon-size: 14px;
     cursor: pointer;
     display: inline-flex;
@@ -368,9 +374,11 @@ export const scheduleDialogStyles = css`
       border-color var(--mm-dur-fast) var(--mm-ease),
       transform var(--mm-dur-fast) var(--mm-ease);
   }
-  .schedule-quick-cancel:hover:not(:disabled) {
-    background: rgba(239, 68, 68, 0.22);
-    border-color: rgba(239, 68, 68, 0.55);
+  @media (hover: hover) {
+    .schedule-quick-cancel:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--mm-error) 22%, transparent);
+      border-color: color-mix(in srgb, var(--mm-error) 55%, transparent);
+    }
   }
   .schedule-quick-cancel:active:not(:disabled) {
     transform: scale(0.9);
@@ -417,8 +425,10 @@ export const scheduleDialogStyles = css`
     line-height: 1;
     flex-shrink: 0;
   }
-  .schedule-sub-badge:hover:not(:disabled) {
-    opacity: 0.8;
+  @media (hover: hover) {
+    .schedule-sub-badge:hover:not(:disabled) {
+      opacity: 0.8;
+    }
   }
   .schedule-sub-badge:disabled {
     opacity: 0.5;
@@ -454,6 +464,7 @@ export const scheduleDialogStyles = css`
     max-width: 400px;
     max-height: 90vh;
     overflow-y: auto;
+    overscroll-behavior: contain;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
     text-align: left;
   }
@@ -486,9 +497,11 @@ export const scheduleDialogStyles = css`
     --mdc-icon-size: 18px;
     transition: background var(--mm-dur-fast) var(--mm-ease), color var(--mm-dur-fast) var(--mm-ease);
   }
-  .schedule-dialog-close:hover {
-    background: var(--mm-bg-inner);
-    color: var(--mm-text);
+  @media (hover: hover) {
+    .schedule-dialog-close:hover {
+      background: var(--mm-bg-inner);
+      color: var(--mm-text);
+    }
   }
   .schedule-active-banner {
     display: flex;
@@ -508,7 +521,7 @@ export const scheduleDialogStyles = css`
     appearance: none;
     background: transparent;
     border: none;
-    color: #ef4444;
+    color: var(--mm-error);
     font-family: inherit;
     font-size: 12px;
     font-weight: 600;
@@ -517,8 +530,10 @@ export const scheduleDialogStyles = css`
     border-radius: var(--mm-radius-btn);
     transition: background var(--mm-dur-fast) var(--mm-ease);
   }
-  .schedule-cancel-link:hover {
-    background: rgba(239, 68, 68, 0.12);
+  @media (hover: hover) {
+    .schedule-cancel-link:hover {
+      background: color-mix(in srgb, var(--mm-error) 12%, transparent);
+    }
   }
   .schedule-presets {
     display: flex;
@@ -543,9 +558,11 @@ export const scheduleDialogStyles = css`
       background var(--mm-dur-fast) var(--mm-ease),
       border-color var(--mm-dur-fast) var(--mm-ease);
   }
-  .schedule-preset-btn:hover {
-    color: var(--mm-text);
-    border-color: var(--mm-muted);
+  @media (hover: hover) {
+    .schedule-preset-btn:hover {
+      color: var(--mm-text);
+      border-color: var(--mm-muted);
+    }
   }
   .schedule-preset-btn.active {
     color: var(--mm-accent, #38bdf8);
@@ -603,16 +620,18 @@ export const scheduleDialogStyles = css`
     border: none;
     border-radius: var(--mm-radius-pill);
     font-size: 14px;
-    font-weight: 500;
+    font-weight: 600;
     cursor: pointer;
     background: var(--mm-accent, var(--accent-color, #38bdf8));
-    color: #fff;
+    color: #0b0f17;
     transition:
       opacity var(--mm-dur-fast) var(--mm-ease),
       transform var(--mm-dur-fast) var(--mm-ease);
   }
-  .schedule-btn-primary:hover:not(:disabled) {
-    opacity: 0.92;
+  @media (hover: hover) {
+    .schedule-btn-primary:hover:not(:disabled) {
+      opacity: 0.92;
+    }
   }
   .schedule-btn-primary:active:not(:disabled) {
     transform: scale(0.97);
@@ -635,11 +654,13 @@ export const scheduleDialogStyles = css`
     color: var(--mm-text);
     transition: border-color var(--mm-dur-fast) var(--mm-ease);
   }
-  .schedule-btn-secondary:hover:not(:disabled) {
-    border-color: var(--mm-muted);
+  @media (hover: hover) {
+    .schedule-btn-secondary:hover:not(:disabled) {
+      border-color: var(--mm-muted);
+    }
   }
   .schedule-error {
-    color: #ef4444;
+    color: var(--mm-error);
     font-size: 12px;
     margin-top: 10px;
   }

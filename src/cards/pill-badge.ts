@@ -180,7 +180,9 @@ export class MattePillBadge extends LitElement {
         border-radius: 50%;
         object-fit: cover;
         display: block;
-        border: 1px solid var(--mm-border);
+        outline: 1px solid var(--mm-img-outline);
+        outline-offset: -1px;
+        box-sizing: border-box;
       }
       .pill-avatar-dot {
         position: absolute;

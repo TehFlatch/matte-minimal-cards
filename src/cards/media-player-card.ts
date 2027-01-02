@@ -219,7 +219,8 @@ export class MatteMediaPlayerCard extends LitElement {
         border-radius: var(--mm-radius-tile);
         object-fit: cover;
         flex-shrink: 0;
-        border: 1px solid var(--mm-border);
+        outline: 1px solid var(--mm-img-outline);
+        outline-offset: -1px;
         background: var(--mm-bg-inner);
         box-sizing: border-box;
         transition:
@@ -291,8 +292,10 @@ export class MatteMediaPlayerCard extends LitElement {
       .ctrl-btn.secondary {
         --mdc-icon-size: 18px;
       }
-      .ctrl-btn:not(:disabled):hover {
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .ctrl-btn:not(:disabled):hover {
+          color: var(--mm-text);
+        }
       }
       .ctrl-btn:not(:disabled):active {
         transform: scale(0.95);
@@ -340,9 +343,11 @@ export class MatteMediaPlayerCard extends LitElement {
           color var(--mm-dur) var(--mm-ease),
           transform 100ms ease;
       }
-      .stepper-btn:hover:not(:disabled) {
-        background: var(--mm-icon-bg);
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .stepper-btn:hover:not(:disabled) {
+          background: var(--mm-icon-bg);
+          color: var(--mm-text);
+        }
       }
       .stepper-btn:active:not(:disabled) {
         transform: scale(0.94);
@@ -376,8 +381,10 @@ export class MatteMediaPlayerCard extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
-      .mute-btn:not(:disabled):hover {
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .mute-btn:not(:disabled):hover {
+          color: var(--mm-text);
+        }
       }
       .mute-btn:not(:disabled):active {
         transform: scale(0.93);
@@ -456,8 +463,10 @@ export class MatteMediaPlayerCard extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
-      input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
-        transform: scale(1.12);
+      @media (hover: hover) {
+        input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
+          transform: scale(1.12);
+        }
       }
       input[type='range']:not(:disabled):active::-webkit-slider-thumb {
         transform: scale(1.2);
@@ -508,8 +517,10 @@ export class MatteMediaPlayerCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      .source-pill:hover {
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .source-pill:hover {
+          color: var(--mm-text);
+        }
       }
       .source-pill:active {
         transform: scale(0.95);
@@ -1081,7 +1092,10 @@ export class MatteMediaPlayerCard extends LitElement {
             aria-label=${isPlaying ? 'Pause' : 'Play'}
             @click=${() => this._callMediaService('media_play_pause')}
           >
-            <ha-icon icon=${isPlaying ? 'mdi:pause' : 'mdi:play'}></ha-icon>
+            <ha-icon
+              icon=${isPlaying ? 'mdi:pause' : 'mdi:play'}
+              style=${isPlaying ? '' : 'transform: translateX(1.5px);'}
+            ></ha-icon>
           </button>
           <button
             type="button"
@@ -1137,6 +1151,7 @@ export class MatteMediaPlayerCard extends LitElement {
                     })}
                 >
                   <ha-icon
+                    class="icon-directional"
                     icon=${this._volumeIcon(isMuted, volPct, showVolActive)}
                   ></ha-icon>
                 </button>

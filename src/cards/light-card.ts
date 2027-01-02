@@ -458,8 +458,10 @@ export class MatteLightCard extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
-      input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
-        transform: scale(1.12);
+      @media (hover: hover) {
+        input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
+          transform: scale(1.12);
+        }
       }
       input[type='range']:not(:disabled):active::-webkit-slider-thumb {
         transform: scale(1.2);
@@ -507,8 +509,8 @@ export class MatteLightCard extends LitElement {
         gap: 6px;
       }
       .swatch {
-        width: 24px;
-        height: 24px;
+        width: 26px;
+        height: 26px;
         padding: 0;
         border-radius: 50%;
         border: 1px solid var(--mm-border);
@@ -519,8 +521,10 @@ export class MatteLightCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           border-color var(--mm-dur) var(--mm-ease);
       }
-      .swatch:hover {
-        transform: scale(1.1);
+      @media (hover: hover) {
+        .swatch:hover {
+          transform: scale(1.1);
+        }
       }
       .swatch:active {
         transform: scale(0.92);
@@ -546,9 +550,11 @@ export class MatteLightCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           color var(--mm-dur) var(--mm-ease);
       }
-      .color-picker-wrap:hover {
-        transform: scale(1.08);
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .color-picker-wrap:hover {
+          transform: scale(1.08);
+          color: var(--mm-text);
+        }
       }
       .color-picker-wrap input[type='color'] {
         position: absolute;
@@ -586,8 +592,10 @@ export class MatteLightCard extends LitElement {
           color var(--mm-dur-fast) var(--mm-ease),
           box-shadow var(--mm-dur-fast) var(--mm-ease);
       }
-      .mode-btn:hover {
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .mode-btn:hover {
+          color: var(--mm-text);
+        }
       }
       .mode-btn.active {
         background: var(--mm-icon-bg);
@@ -628,7 +636,7 @@ export class MatteLightCard extends LitElement {
       .chip-btn {
         appearance: none;
         font-family: inherit;
-        min-height: 28px;
+        min-height: 32px;
         padding: 4px 10px;
         border-radius: var(--mm-radius-pill);
         background: var(--mm-bg-inner);
@@ -1319,10 +1327,21 @@ export class MatteLightCard extends LitElement {
                   type="button"
                   role="tab"
                   ?disabled=${isUnavailable}
-                  tabindex=${isUnavailable ? '-1' : nothing}
+                  tabindex=${isUnavailable ? '-1' : activeTab === 'color' ? '0' : '-1'}
                   aria-selected=${activeTab === 'color' ? 'true' : 'false'}
                   class="mode-btn ${activeTab === 'color' ? 'active' : ''}"
                   @click=${() => this._setModeTab('color')}
+                  @keydown=${(e: KeyboardEvent) => {
+                    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+                      e.preventDefault();
+                      const next = e.key === 'Home' ? 'color' : e.key === 'End' ? 'white' : 'white';
+                      this._setModeTab(next);
+                      this.updateComplete.then(() => {
+                        const btns = this.shadowRoot?.querySelectorAll<HTMLElement>('.mode-toggle [role="tab"]');
+                        btns?.[next === 'color' ? 0 : 1]?.focus();
+                      });
+                    }
+                  }}
                 >
                   Color
                 </button>
@@ -1330,10 +1349,21 @@ export class MatteLightCard extends LitElement {
                   type="button"
                   role="tab"
                   ?disabled=${isUnavailable}
-                  tabindex=${isUnavailable ? '-1' : nothing}
+                  tabindex=${isUnavailable ? '-1' : activeTab === 'white' ? '0' : '-1'}
                   aria-selected=${activeTab === 'white' ? 'true' : 'false'}
                   class="mode-btn ${activeTab === 'white' ? 'active' : ''}"
                   @click=${() => this._setModeTab('white')}
+                  @keydown=${(e: KeyboardEvent) => {
+                    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+                      e.preventDefault();
+                      const next = e.key === 'Home' ? 'color' : e.key === 'End' ? 'white' : 'color';
+                      this._setModeTab(next);
+                      this.updateComplete.then(() => {
+                        const btns = this.shadowRoot?.querySelectorAll<HTMLElement>('.mode-toggle [role="tab"]');
+                        btns?.[next === 'color' ? 0 : 1]?.focus();
+                      });
+                    }
+                  }}
                 >
                   White
                 </button>
@@ -1843,8 +1873,10 @@ export class MatteLightCardEditor extends LitElement {
       --mdc-icon-size: 20px;
       transition: background 120ms ease;
     }
-    .accordion-header:hover {
-      background: color-mix(in srgb, var(--primary-text-color, #ffffff) 4%, transparent);
+    @media (hover: hover) {
+      .accordion-header:hover {
+        background: color-mix(in srgb, var(--primary-text-color, #ffffff) 4%, transparent);
+      }
     }
     .accordion-header ha-icon {
       color: var(--secondary-text-color, #94a3b8);
@@ -1914,6 +1946,7 @@ export class MatteLightCardEditor extends LitElement {
       gap: 6px;
       max-height: 200px;
       overflow-y: auto;
+      overscroll-behavior: contain;
       padding: 2px 0;
     }
     .pin-chip {
@@ -1939,7 +1972,7 @@ export class MatteLightCardEditor extends LitElement {
       align-items: flex-start;
       gap: 8px;
       padding: 10px;
-      border-radius: 10px;
+      border-radius: var(--mm-radius-btn);
       border: 1px solid var(--divider-color, rgba(255, 255, 255, 0.1));
       background: var(--ha-card-background, var(--card-background-color, transparent));
     }
@@ -1969,12 +2002,16 @@ export class MatteLightCardEditor extends LitElement {
       --mdc-icon-size: 18px;
       transition: background 120ms ease, color 120ms ease;
     }
-    .icon-btn:hover:not(:disabled) {
-      background: var(--divider-color, rgba(255, 255, 255, 0.08));
-      color: var(--primary-text-color, #f1f5f9);
+    @media (hover: hover) {
+      .icon-btn:hover:not(:disabled) {
+        background: var(--divider-color, rgba(255, 255, 255, 0.08));
+        color: var(--primary-text-color, #f1f5f9);
+      }
     }
-    .icon-btn.danger:hover:not(:disabled) {
-      color: var(--error-color, #f87171);
+    @media (hover: hover) {
+      .icon-btn.danger:hover:not(:disabled) {
+        color: var(--error-color, #f87171);
+      }
     }
     .icon-btn:disabled {
       opacity: 0.3;
@@ -2002,8 +2039,10 @@ export class MatteLightCardEditor extends LitElement {
       --mdc-icon-size: 16px;
       transition: background 120ms ease;
     }
-    .add-btn:hover {
-      background: color-mix(in srgb, var(--primary-color, #38bdf8) 12%, transparent);
+    @media (hover: hover) {
+      .add-btn:hover {
+        background: color-mix(in srgb, var(--primary-color, #38bdf8) 12%, transparent);
+      }
     }
   `;
 

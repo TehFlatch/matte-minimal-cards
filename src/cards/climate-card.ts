@@ -393,8 +393,8 @@ export class MatteClimateCard extends LitElement {
         min-width: 0;
       }
       .humidity-slider-row .stepper-btn {
-        width: 28px;
-        height: 28px;
+        width: 32px;
+        height: 32px;
         --mdc-icon-size: 16px;
       }
       .card.read-only input[type="range"],
@@ -1879,8 +1879,10 @@ export class MatteClimateCardEditor extends LitElement {
       --mdc-icon-size: 20px;
       transition: background 120ms ease;
     }
-    .accordion-header:hover {
-      background: color-mix(in srgb, var(--primary-text-color, #ffffff) 4%, transparent);
+    @media (hover: hover) {
+      .accordion-header:hover {
+        background: color-mix(in srgb, var(--primary-text-color, #ffffff) 4%, transparent);
+      }
     }
     .accordion-header ha-icon {
       color: var(--secondary-text-color, #94a3b8);

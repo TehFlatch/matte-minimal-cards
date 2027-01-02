@@ -454,8 +454,10 @@ export class MatteWeatherCard extends LitElement {
           color var(--mm-dur-fast) var(--mm-ease),
           box-shadow var(--mm-dur-fast) var(--mm-ease);
       }
-      .forecast-toggle-btn:hover {
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .forecast-toggle-btn:hover {
+          color: var(--mm-text);
+        }
       }
       .forecast-toggle-btn.active {
         background: var(--mm-icon-bg);
@@ -524,7 +526,7 @@ export class MatteWeatherCard extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: 2px;
-        font-size: 10.5px;
+        font-size: 11px;
         font-weight: 600;
         line-height: 1.1;
         color: color-mix(in srgb, #38bdf8 82%, var(--mm-text));
@@ -991,13 +993,28 @@ export class MatteWeatherCard extends LitElement {
                 ? html`
                     <div class="forecast-toggle" role="tablist" aria-label="Forecast range">
                       ${toggleTypes.map(
-                        (t) => html`
+                        (t, idx) => html`
                           <button
                             type="button"
                             role="tab"
                             class="forecast-toggle-btn ${forecastType === t ? 'active' : ''}"
+                            tabindex=${forecastType === t ? '0' : '-1'}
                             aria-selected=${forecastType === t ? 'true' : 'false'}
                             @click=${() => this._selectForecastType(t)}
+                            @keydown=${(e: KeyboardEvent) => {
+                              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+                              e.preventDefault();
+                              let nextIdx = idx;
+                              if (e.key === 'ArrowRight') nextIdx = (idx + 1) % toggleTypes.length;
+                              else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + toggleTypes.length) % toggleTypes.length;
+                              else if (e.key === 'Home') nextIdx = 0;
+                              else if (e.key === 'End') nextIdx = toggleTypes.length - 1;
+                              this._selectForecastType(toggleTypes[nextIdx]);
+                              this.updateComplete.then(() => {
+                                const btns = this.shadowRoot?.querySelectorAll<HTMLElement>('.forecast-toggle [role="tab"]');
+                                btns?.[nextIdx]?.focus();
+                              });
+                            }}
                           >
                             ${FORECAST_TYPE_LABELS[t]}
                           </button>

@@ -25,7 +25,8 @@ export const matteTokens = css`
     --mm-sub-size: 13px;
     --mm-display-tracking: -0.025em;
     --mm-focus-ring: 0 0 0 2px color-mix(in srgb, var(--mm-text) 38%, transparent);
-    --mm-error: #f87171;
+    --mm-error: var(--error-color, #f87171);
+    --mm-img-outline: var(--matte-img-outline, oklch(1 0 0 / 0.1));
     display: block;
     width: 100%;
     height: 100%;
@@ -204,9 +205,20 @@ export const matteTokens = css`
     transform: scale(0.96);
   }
   .mm-confirm-btn.primary {
-    background: rgba(248, 113, 113, 0.2);
-    border-color: rgba(248, 113, 113, 0.55);
-    color: color-mix(in srgb, #f87171 82%, var(--mm-text));
+    background: color-mix(in srgb, var(--mm-error) 20%, transparent);
+    border-color: color-mix(in srgb, var(--mm-error) 55%, transparent);
+    color: color-mix(in srgb, var(--mm-error) 82%, var(--mm-text));
+  }
+  .icon-directional {
+    display: inline-flex;
+  }
+  :host-context([dir="rtl"]) .icon-directional {
+    scale: -1 1;
+  }
+  @media (prefers-color-scheme: light) {
+    :host {
+      --mm-img-outline: var(--matte-img-outline, oklch(0 0 0 / 0.1));
+    }
   }
   .mm-inline-msg {
     font-size: 11.5px;

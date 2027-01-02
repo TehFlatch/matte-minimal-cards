@@ -285,7 +285,7 @@ export class MatteTrendCard extends LitElement {
         border: none;
         background: transparent;
         color: var(--mm-muted);
-        font-size: 10.5px;
+        font-size: 11px;
         font-weight: 600;
         line-height: 1;
         padding: 4px 7px;
@@ -296,8 +296,10 @@ export class MatteTrendCard extends LitElement {
           background var(--mm-dur-fast) var(--mm-ease),
           color var(--mm-dur-fast) var(--mm-ease);
       }
-      .range-btn:hover {
-        color: var(--mm-text);
+      @media (hover: hover) {
+        .range-btn:hover {
+          color: var(--mm-text);
+        }
       }
       .range-btn.active {
         background: var(--mm-icon-bg);
