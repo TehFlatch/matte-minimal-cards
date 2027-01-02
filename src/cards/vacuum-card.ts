@@ -603,7 +603,7 @@ export class MatteVacuumCard extends LitElement {
           color var(--mm-dur) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .telemetry-pill:hover {
           color: var(--mm-text);
         }
@@ -649,7 +649,7 @@ export class MatteVacuumCard extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .action-btn:hover:not(:disabled) {
           color: var(--mm-text);
         }
@@ -754,7 +754,7 @@ export class MatteVacuumCard extends LitElement {
         font-weight: 600;
         font-variant-numeric: tabular-nums;
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .map-zoom-btn:hover:not(:disabled) {
           background: color-mix(in srgb, var(--mm-bg) 94%, var(--mm-text));
         }
@@ -801,7 +801,7 @@ export class MatteVacuumCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .pill:hover:not(:disabled) {
           color: var(--mm-text);
         }
@@ -836,7 +836,7 @@ export class MatteVacuumCard extends LitElement {
           border-color var(--mm-dur-fast) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .compact-toggle:hover {
           color: var(--mm-text);
         }
@@ -1976,7 +1976,7 @@ export class MatteVacuumCardEditor extends LitElement {
       --mdc-icon-size: 20px;
       transition: background 120ms ease;
     }
-    @media (hover: hover) {
+    @media (hover: hover) and (pointer: fine) {
       .accordion-header:hover {
         background: color-mix(in srgb, var(--primary-text-color, #ffffff) 4%, transparent);
       }
@@ -2036,13 +2036,13 @@ export class MatteVacuumCardEditor extends LitElement {
       --mdc-icon-size: 18px;
       transition: background 120ms ease, color 120ms ease;
     }
-    @media (hover: hover) {
+    @media (hover: hover) and (pointer: fine) {
       .icon-btn:hover:not(:disabled) {
         background: var(--divider-color, rgba(255, 255, 255, 0.08));
         color: var(--primary-text-color, #f1f5f9);
       }
     }
-    @media (hover: hover) {
+    @media (hover: hover) and (pointer: fine) {
       .icon-btn.danger:hover:not(:disabled) {
         color: var(--error-color, #f87171);
       }
@@ -2069,7 +2069,7 @@ export class MatteVacuumCardEditor extends LitElement {
       --mdc-icon-size: 16px;
       transition: background 120ms ease;
     }
-    @media (hover: hover) {
+    @media (hover: hover) and (pointer: fine) {
       .add-btn:hover {
         background: color-mix(in srgb, var(--primary-color, #38bdf8) 12%, transparent);
       }

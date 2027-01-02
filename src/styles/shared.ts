@@ -27,7 +27,7 @@ export const powerButtonStyles = css`
       transform var(--mm-dur-fast) var(--mm-ease),
       opacity var(--mm-dur) var(--mm-ease);
   }
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     .power-btn:not(:disabled):hover {
       color: var(--mm-text);
     }
@@ -106,10 +106,12 @@ export const temperatureSliderStyles = css`
       color var(--mm-dur-glow) ease,
       opacity var(--mm-dur) var(--mm-ease),
       transform var(--mm-dur) var(--mm-ease),
-      text-shadow var(--mm-dur-glow) ease;
+      text-shadow var(--mm-dur-glow) ease,
+      visibility var(--mm-dur) var(--mm-ease);
   }
   .bubble.hidden {
     opacity: 0;
+    visibility: hidden;
     transform: translateX(-50%) translateY(4px) scale(0.85);
   }
   .slider-track-wrap {
@@ -215,7 +217,7 @@ export const temperatureSliderStyles = css`
       transform var(--mm-dur-fast) var(--mm-ease),
       opacity var(--mm-dur) var(--mm-ease);
   }
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     input[type="range"]:not(:disabled):hover::-webkit-slider-thumb {
       transform: scale(1.12);
     }
@@ -335,7 +337,7 @@ export const scheduleDialogStyles = css`
     background: color-mix(in srgb, var(--mm-accent, #38bdf8) 14%, var(--mm-bg-inner));
     box-shadow: 0 0 10px color-mix(in srgb, var(--mm-accent, #38bdf8) 25%, transparent);
   }
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     .schedule-btn:not(:disabled):hover {
       color: var(--mm-text);
     }
@@ -374,7 +376,7 @@ export const scheduleDialogStyles = css`
       border-color var(--mm-dur-fast) var(--mm-ease),
       transform var(--mm-dur-fast) var(--mm-ease);
   }
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     .schedule-quick-cancel:hover:not(:disabled) {
       background: color-mix(in srgb, var(--mm-error) 22%, transparent);
       border-color: color-mix(in srgb, var(--mm-error) 55%, transparent);
@@ -425,10 +427,13 @@ export const scheduleDialogStyles = css`
     line-height: 1;
     flex-shrink: 0;
   }
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     .schedule-sub-badge:hover:not(:disabled) {
       opacity: 0.8;
     }
+  }
+  .schedule-sub-badge:active:not(:disabled) {
+    transform: scale(0.97);
   }
   .schedule-sub-badge:disabled {
     opacity: 0.5;
@@ -497,7 +502,7 @@ export const scheduleDialogStyles = css`
     --mdc-icon-size: 18px;
     transition: background var(--mm-dur-fast) var(--mm-ease), color var(--mm-dur-fast) var(--mm-ease);
   }
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     .schedule-dialog-close:hover {
       background: var(--mm-bg-inner);
       color: var(--mm-text);
@@ -530,7 +535,7 @@ export const scheduleDialogStyles = css`
     border-radius: var(--mm-radius-btn);
     transition: background var(--mm-dur-fast) var(--mm-ease);
   }
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     .schedule-cancel-link:hover {
       background: color-mix(in srgb, var(--mm-error) 12%, transparent);
     }
@@ -558,11 +563,14 @@ export const scheduleDialogStyles = css`
       background var(--mm-dur-fast) var(--mm-ease),
       border-color var(--mm-dur-fast) var(--mm-ease);
   }
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     .schedule-preset-btn:hover {
       color: var(--mm-text);
       border-color: var(--mm-muted);
     }
+  }
+  .schedule-preset-btn:active {
+    transform: scale(0.97);
   }
   .schedule-preset-btn.active {
     color: var(--mm-accent, #38bdf8);
@@ -628,7 +636,7 @@ export const scheduleDialogStyles = css`
       opacity var(--mm-dur-fast) var(--mm-ease),
       transform var(--mm-dur-fast) var(--mm-ease);
   }
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     .schedule-btn-primary:hover:not(:disabled) {
       opacity: 0.92;
     }
@@ -654,7 +662,7 @@ export const scheduleDialogStyles = css`
     color: var(--mm-text);
     transition: border-color var(--mm-dur-fast) var(--mm-ease);
   }
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     .schedule-btn-secondary:hover:not(:disabled) {
       border-color: var(--mm-muted);
     }

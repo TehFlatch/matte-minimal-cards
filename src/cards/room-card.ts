@@ -348,7 +348,7 @@ export class MatteRoomCard extends LitElement {
       .icon-circle.interactive {
         cursor: pointer;
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .icon-circle.interactive:hover {
           transform: scale(1.06);
         }
@@ -1488,7 +1488,7 @@ export class MatteRoomCardEditor extends LitElement {
       --mdc-icon-size: 20px;
       transition: background 120ms ease;
     }
-    @media (hover: hover) {
+    @media (hover: hover) and (pointer: fine) {
       .accordion-header:hover {
         background: color-mix(in srgb, var(--primary-text-color, #ffffff) 4%, transparent);
       }
@@ -1548,13 +1548,13 @@ export class MatteRoomCardEditor extends LitElement {
       --mdc-icon-size: 18px;
       transition: background 120ms ease, color 120ms ease;
     }
-    @media (hover: hover) {
+    @media (hover: hover) and (pointer: fine) {
       .icon-btn:hover:not(:disabled) {
         background: var(--divider-color, rgba(255, 255, 255, 0.08));
         color: var(--primary-text-color, #f1f5f9);
       }
     }
-    @media (hover: hover) {
+    @media (hover: hover) and (pointer: fine) {
       .icon-btn.danger:hover:not(:disabled) {
         color: var(--error-color, #f87171);
       }
@@ -1581,7 +1581,7 @@ export class MatteRoomCardEditor extends LitElement {
       --mdc-icon-size: 16px;
       transition: background 120ms ease;
     }
-    @media (hover: hover) {
+    @media (hover: hover) and (pointer: fine) {
       .add-btn:hover {
         background: color-mix(in srgb, var(--primary-color, #38bdf8) 12%, transparent);
       }

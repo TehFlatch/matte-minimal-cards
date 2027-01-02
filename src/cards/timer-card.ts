@@ -59,7 +59,7 @@ export class MatteTimerCard extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease);
       }
 
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .card:hover {
           border-color: var(--mm-border-hover, var(--mm-border));
         }
@@ -144,11 +144,14 @@ export class MatteTimerCard extends LitElement {
         transition: background var(--mm-dur-fast) var(--mm-ease), border-color var(--mm-dur-fast) var(--mm-ease);
       }
 
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .cancel-timer-btn:hover:not(:disabled) {
           background: color-mix(in srgb, var(--mm-error) 22%, transparent);
           border-color: color-mix(in srgb, var(--mm-error) 55%, transparent);
         }
+      }
+      .cancel-timer-btn:active:not(:disabled) {
+        transform: scale(0.97);
       }
     `,
   ];

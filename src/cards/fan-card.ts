@@ -336,7 +336,7 @@ export class MatteFanCard extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
           transform: scale(1.12);
         }
@@ -397,7 +397,7 @@ export class MatteFanCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .pill:hover {
           color: var(--mm-text);
         }

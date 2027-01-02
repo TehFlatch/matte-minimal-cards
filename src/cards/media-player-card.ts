@@ -292,7 +292,7 @@ export class MatteMediaPlayerCard extends LitElement {
       .ctrl-btn.secondary {
         --mdc-icon-size: 18px;
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .ctrl-btn:not(:disabled):hover {
           color: var(--mm-text);
         }
@@ -343,7 +343,7 @@ export class MatteMediaPlayerCard extends LitElement {
           color var(--mm-dur) var(--mm-ease),
           transform 100ms ease;
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .stepper-btn:hover:not(:disabled) {
           background: var(--mm-icon-bg);
           color: var(--mm-text);
@@ -381,7 +381,7 @@ export class MatteMediaPlayerCard extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .mute-btn:not(:disabled):hover {
           color: var(--mm-text);
         }
@@ -463,7 +463,7 @@ export class MatteMediaPlayerCard extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
           transform: scale(1.12);
         }
@@ -517,7 +517,7 @@ export class MatteMediaPlayerCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .source-pill:hover {
           color: var(--mm-text);
         }

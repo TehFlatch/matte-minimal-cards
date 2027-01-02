@@ -296,7 +296,7 @@ export class MatteTrendCard extends LitElement {
           background var(--mm-dur-fast) var(--mm-ease),
           color var(--mm-dur-fast) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .range-btn:hover {
           color: var(--mm-text);
         }
@@ -304,6 +304,9 @@ export class MatteTrendCard extends LitElement {
       .range-btn.active {
         background: var(--mm-icon-bg);
         color: var(--mm-text);
+      }
+      .range-btn:active {
+        transform: scale(0.97);
       }
       .chart-wrap {
         position: relative;

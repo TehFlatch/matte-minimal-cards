@@ -502,7 +502,7 @@ export class MatteAlarmCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .mode-btn:hover:not(:disabled) {
           color: var(--mm-text);
           border-color: color-mix(in srgb, var(--mm-text) 20%, transparent);
@@ -612,12 +612,12 @@ export class MatteAlarmCard extends LitElement {
       .keypad-wrap.highlight {
         border-color: rgba(245, 158, 11, 0.72);
         box-shadow: 0 0 18px rgba(245, 158, 11, 0.28);
-        animation: keypad-nudge 0.42s var(--mm-ease);
+        animation: keypad-nudge 0.24s var(--mm-ease);
       }
       .keypad-wrap.pin-error {
         border-color: rgba(248, 113, 113, 0.75);
         box-shadow: 0 0 18px rgba(248, 113, 113, 0.28);
-        animation: keypad-nudge 0.42s var(--mm-ease);
+        animation: keypad-nudge 0.24s var(--mm-ease);
       }
       .keypad-bar {
         display: flex;
@@ -647,7 +647,7 @@ export class MatteAlarmCard extends LitElement {
           color var(--mm-dur-fast) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .keypad-close:hover {
           color: var(--mm-text);
         }
@@ -788,13 +788,13 @@ export class MatteAlarmCard extends LitElement {
         font-weight: 600;
         color: var(--mm-muted);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .key-btn:hover:not(:disabled) {
           background: color-mix(in srgb, var(--mm-text) 8%, var(--mm-bg-inner));
           border-color: color-mix(in srgb, var(--mm-text) 20%, transparent);
         }
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .key-btn.utility:hover:not(:disabled) {
           color: var(--mm-text);
         }
@@ -1421,7 +1421,7 @@ export class MatteAlarmCard extends LitElement {
     const submitService =
       this._pendingAction?.service || (state !== 'disarmed' ? 'alarm_disarm' : null);
     const submitLabel =
-      this._pendingAction?.label || (state !== 'disarmed' ? 'Disarm' : 'Submit');
+      this._pendingAction?.label || (state !== 'disarmed' ? 'Disarm' : 'Confirm');
 
     return html`
       <div

@@ -458,7 +458,7 @@ export class MatteLightCard extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
           transform: scale(1.12);
         }
@@ -521,7 +521,7 @@ export class MatteLightCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           border-color var(--mm-dur) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .swatch:hover {
           transform: scale(1.1);
         }
@@ -550,7 +550,7 @@ export class MatteLightCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           color var(--mm-dur) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .color-picker-wrap:hover {
           transform: scale(1.08);
           color: var(--mm-text);
@@ -592,10 +592,13 @@ export class MatteLightCard extends LitElement {
           color var(--mm-dur-fast) var(--mm-ease),
           box-shadow var(--mm-dur-fast) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .mode-btn:hover {
           color: var(--mm-text);
         }
+      }
+      .mode-btn:active {
+        transform: scale(0.97);
       }
       .mode-btn.active {
         background: var(--mm-icon-bg);
@@ -656,7 +659,7 @@ export class MatteLightCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .chip-btn:not(:disabled):hover {
           color: var(--mm-text);
         }
@@ -1873,7 +1876,7 @@ export class MatteLightCardEditor extends LitElement {
       --mdc-icon-size: 20px;
       transition: background 120ms ease;
     }
-    @media (hover: hover) {
+    @media (hover: hover) and (pointer: fine) {
       .accordion-header:hover {
         background: color-mix(in srgb, var(--primary-text-color, #ffffff) 4%, transparent);
       }
@@ -1897,8 +1900,6 @@ export class MatteLightCardEditor extends LitElement {
       font-size: 12px;
       font-weight: 600;
       color: var(--secondary-text-color, #94a3b8);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
       padding-top: 4px;
     }
     .section-hint {
@@ -2002,13 +2003,13 @@ export class MatteLightCardEditor extends LitElement {
       --mdc-icon-size: 18px;
       transition: background 120ms ease, color 120ms ease;
     }
-    @media (hover: hover) {
+    @media (hover: hover) and (pointer: fine) {
       .icon-btn:hover:not(:disabled) {
         background: var(--divider-color, rgba(255, 255, 255, 0.08));
         color: var(--primary-text-color, #f1f5f9);
       }
     }
-    @media (hover: hover) {
+    @media (hover: hover) and (pointer: fine) {
       .icon-btn.danger:hover:not(:disabled) {
         color: var(--error-color, #f87171);
       }
@@ -2039,7 +2040,7 @@ export class MatteLightCardEditor extends LitElement {
       --mdc-icon-size: 16px;
       transition: background 120ms ease;
     }
-    @media (hover: hover) {
+    @media (hover: hover) and (pointer: fine) {
       .add-btn:hover {
         background: color-mix(in srgb, var(--primary-color, #38bdf8) 12%, transparent);
       }

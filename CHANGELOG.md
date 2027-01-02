@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.2.1] - 2027-01-02
+
+### Improved & Fixed
+- **Snappier Motion & Press Feedback**: Tightened `--mm-dur` (`0.35s` → `0.22s`), `--mm-dur-glow` (`0.45s` → `0.28s`), and `alarm-card` `keypad-nudge` (`0.42s` → `0.24s`). Added `:active` (`scale(0.97)`) press feedback to `.schedule-sub-badge`, `.schedule-preset-btn`, `light-card` `.mode-btn`, `lock-card` `.pill`, `timer-card` `.cancel-timer-btn`, `trend-card` `.range-btn`, and `weather-card` `.forecast-toggle-btn`.
+- **Hybrid Pointer Hover & Hidden Bubbles**: Upgraded `@media (hover: hover)` to `@media (hover: hover) and (pointer: fine)` across `src/styles/shared.ts` and 14 cards. Added `visibility: hidden` (and `visibility` transition) to `.mm-drag-bubble.hidden` and `.bubble.hidden`.
+- **Copy & Editor Consistency**: Changed `alarm-card`'s fallback keypad CTA from `'Submit'` to `'Confirm'`, `ScheduleTimerController` default title/CTA to `'Set timer'` / `'Start timer'`, and `battery-card`'s healthy badge from `'All OK'` to `'All clear'`. Removed `text-transform: uppercase` on `light-card` editor `.subsection-title`.
+
 ## [1.2.0] - 2027-01-02
 
 ### Added

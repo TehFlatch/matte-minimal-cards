@@ -341,7 +341,7 @@ export class MatteWaterHeaterCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .mode-pill:hover {
           color: var(--mm-text);
         }

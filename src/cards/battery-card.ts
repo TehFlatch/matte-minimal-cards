@@ -159,7 +159,7 @@ export class MatteBatteryCard extends LitElement {
           border-color var(--mm-dur-fast) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .bat-row:hover {
           border-color: color-mix(in srgb, var(--mm-text) 22%, var(--mm-border));
         }
@@ -227,7 +227,7 @@ export class MatteBatteryCard extends LitElement {
           color var(--mm-dur-fast) var(--mm-ease),
           border-color var(--mm-dur-fast) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .bat-toggle:hover {
           color: var(--mm-text);
           border-color: var(--mm-muted);
@@ -411,7 +411,7 @@ export class MatteBatteryCard extends LitElement {
             class="right-badge"
             style=${`color:${accentTextColor(badgeAccent.hex)};border-color:${badgeAccent.border};background:${badgeAccent.bg};`}
           >
-            ${lowCount > 0 ? `${lowCount} low` : 'All OK'}
+            ${lowCount > 0 ? `${lowCount} low` : 'All clear'}
           </span>
         </div>
 

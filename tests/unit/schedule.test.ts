@@ -288,7 +288,7 @@ describe('schedule timer utility & card integrations', () => {
     );
 
     expect(container.querySelector('select[name="schedule_action"]')).not.toBeNull();
-    expect(container.querySelector('.schedule-btn-primary')?.textContent?.trim()).toBe('Schedule Action');
+    expect(container.querySelector('.schedule-btn-primary')?.textContent?.trim()).toBe('Start timer');
     const bannerText = container.querySelector('.schedule-active-banner')?.textContent ?? '';
     expect(bannerText).toContain('Timer active · 15m left');
     expect(bannerText).not.toContain('timer.matte_schedule_light_desk');

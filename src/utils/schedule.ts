@@ -770,7 +770,7 @@ export class ScheduleTimerController {
 
     const remaining = this.getRemaining(options.hass, targetEntityId);
 
-    const title = options.title || 'Schedule Action';
+    const title = options.title || 'Set timer';
     const close = () => {
       this.closeDialog();
       options.onClose?.();
@@ -1076,7 +1076,7 @@ export class ScheduleTimerController {
                 }
               }}
             >
-              Schedule Action
+              Start timer
             </button>
             <button
               type="button"

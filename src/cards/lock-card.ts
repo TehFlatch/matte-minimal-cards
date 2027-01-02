@@ -268,11 +268,14 @@ export class MatteLockCard extends LitElement {
         --mdc-icon-size: 13px;
         transition: border-color var(--mm-dur-fast) var(--mm-ease), color var(--mm-dur-fast) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .pill:hover {
           border-color: color-mix(in srgb, var(--mm-text) 24%, var(--mm-border));
           color: var(--mm-text);
         }
+      }
+      .pill:active {
+        transform: scale(0.97);
       }
       .pill strong {
         color: var(--mm-text);

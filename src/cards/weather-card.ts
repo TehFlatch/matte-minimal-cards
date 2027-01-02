@@ -454,10 +454,13 @@ export class MatteWeatherCard extends LitElement {
           color var(--mm-dur-fast) var(--mm-ease),
           box-shadow var(--mm-dur-fast) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .forecast-toggle-btn:hover {
           color: var(--mm-text);
         }
+      }
+      .forecast-toggle-btn:active {
+        transform: scale(0.97);
       }
       .forecast-toggle-btn.active {
         background: var(--mm-icon-bg);

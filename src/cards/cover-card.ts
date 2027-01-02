@@ -341,7 +341,7 @@ export class MatteCoverCard extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
           transform: scale(1.12);
         }
@@ -406,7 +406,7 @@ export class MatteCoverCard extends LitElement {
           transform var(--mm-dur-fast) var(--mm-ease),
           opacity var(--mm-dur) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .action-btn:not(:disabled):hover {
           color: var(--mm-text);
         }
@@ -442,7 +442,7 @@ export class MatteCoverCard extends LitElement {
           box-shadow var(--mm-dur-glow) var(--mm-ease),
           transform var(--mm-dur-fast) var(--mm-ease);
       }
-      @media (hover: hover) {
+      @media (hover: hover) and (pointer: fine) {
         .speed-pill:not(:disabled):hover {
           color: var(--mm-text);
         }

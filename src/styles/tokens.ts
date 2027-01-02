@@ -15,8 +15,8 @@ export const matteTokens = css`
     --mm-track: var(--matte-track-bg, color-mix(in srgb, var(--primary-text-color, #f3f4f6) 10%, transparent));
     --mm-ease: cubic-bezier(0.22, 1, 0.36, 1);
     --mm-dur-fast: 0.18s;
-    --mm-dur: 0.35s;
-    --mm-dur-glow: 0.45s;
+    --mm-dur: 0.22s;
+    --mm-dur-glow: 0.28s;
     --mm-radius-card: 18px;
     --mm-radius-tile: 12px;
     --mm-radius-btn: 10px;
@@ -254,10 +254,12 @@ export const matteTokens = css`
       left var(--mm-dur) var(--mm-ease),
       color var(--mm-dur-glow) ease,
       opacity var(--mm-dur-fast) var(--mm-ease),
-      transform var(--mm-dur-fast) var(--mm-ease);
+      transform var(--mm-dur-fast) var(--mm-ease),
+      visibility var(--mm-dur-fast) var(--mm-ease);
   }
   .mm-drag-bubble.hidden {
     opacity: 0;
+    visibility: hidden;
     transform: translateX(var(--mm-bubble-x, -50%)) translateY(4px) scale(0.88);
   }
   .slider-wrap.dragging .mm-drag-bubble {
