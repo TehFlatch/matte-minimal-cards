@@ -148,3 +148,56 @@ export function formatTimeRemainingEntity(entity: HassEntity | undefined): strin
 
   return raw;
 }
+
+/**
+ * Formats the estimated local completion clock time (`HH:MM`, 24-hour) for a
+ * Home Assistant remaining-time or completion-timestamp entity. Returns `''`
+ * when unavailable, invalid, or already elapsed.
+ */
+export function formatFinishTime(entity: HassEntity | undefined): string {
+  if (!entity || entity.state === 'unavailable' || entity.state === 'unknown') return '';
+  const raw = entity.state.trim();
+  if (!raw) return '';
+
+  const formatClock = (date: Date): string => {
+    const hh = String(date.getHours()).padStart(2, '0');
+    const mm = String(date.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+  };
+
+  if (
+    entity.attributes?.device_class === 'timestamp' ||
+    /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(raw)
+  ) {
+    const targetMs = Date.parse(raw);
+    if (!Number.isNaN(targetMs) && targetMs > Date.now()) {
+      return formatClock(new Date(targetMs));
+    }
+    return '';
+  }
+
+  let minutes: number | null = null;
+  const num = Number(raw);
+  if (!Number.isNaN(num)) {
+    const unit = String(entity.attributes?.unit_of_measurement ?? '').trim().toLowerCase();
+    if (unit === 's' || unit === 'sec' || unit === 'secs' || unit === 'second' || unit === 'seconds') {
+      minutes = num / 60;
+    } else if (unit === 'h' || unit === 'hr' || unit === 'hrs' || unit === 'hour' || unit === 'hours') {
+      minutes = num * 60;
+    } else {
+      minutes = num;
+    }
+  } else {
+    const hms = raw.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/);
+    if (hms) {
+      minutes =
+        Number(hms[1]) * 60 + Number(hms[2]) + (hms[3] ? Math.round(Number(hms[3]) / 60) : 0);
+    } else {
+      minutes = parseTextDurationMinutes(raw);
+    }
+  }
+
+  if (minutes === null || !Number.isFinite(minutes) || minutes <= 0) return '';
+  return formatClock(new Date(Date.now() + Math.round(minutes) * 60_000));
+}
+

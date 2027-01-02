@@ -24,7 +24,7 @@ import {
   ServiceFeedbackController,
 } from "../utils/feedback";
 import { defineCustomElement } from "../utils/entities";
-import { formatTimeLeft, formatTimeRemainingEntity } from "../utils/time";
+import { formatFinishTime, formatTimeLeft, formatTimeRemainingEntity } from "../utils/time";
 import {
   ACCENT_OPTIONS,
   expandableSection,
@@ -42,6 +42,7 @@ export interface MatteApplianceCardConfig {
   running_entity?: string;
   progress_entity: string;
   time_left_entity?: string;
+  show_finish_time?: boolean;
   phase_entity?: string;
   idle_text_entity?: string;
   idle_prefix?: string;
@@ -271,7 +272,7 @@ export class MatteApplianceCard extends LitElement {
   setConfig(config: MatteApplianceCardConfig) {
     if (!config.progress_entity) throw new Error("Progress entity is required");
     this._config = { accent: "blue", auto_color: false, ...config };
-    this._ticker.sync(this._config.secondary_info);
+    this._ticker.sync(this._config.show_finish_time ? true : this._config.secondary_info);
   }
 
   getCardSize() {
@@ -324,7 +325,10 @@ export class MatteApplianceCard extends LitElement {
             { name: "idle_prefix", selector: { text: {} } },
           ),
           { name: "pills", selector: { entity: { multiple: true } } },
-          { name: "always_show_bar", selector: { boolean: {} } },
+          gridRow(
+            { name: "always_show_bar", selector: { boolean: {} } },
+            { name: "show_finish_time", selector: { boolean: {} } },
+          ),
         ]),
         expandableSection("Appearance", "mdi:palette-outline", [
           gridRow(
@@ -357,6 +361,7 @@ export class MatteApplianceCard extends LitElement {
         progress_entity: "Progress Sensor",
         phase_entity: "Phase / Cycle Sensor",
         time_left_entity: "Remaining Time Sensor",
+        show_finish_time: "Show Finish Time",
         idle_text_entity: "Idle Status Sensor",
         idle_prefix: "Idle Status Prefix",
         always_show_bar: "Always Show Progress Bar",
@@ -365,6 +370,7 @@ export class MatteApplianceCard extends LitElement {
       computeHelper: makeHelperComputer({
         progress_entity: "Numeric 0–100% progress sensor.",
         always_show_bar: "Keep the progress bar visible even when idle.",
+        show_finish_time: "Appends local estimated finish time (e.g. · ~18:42) next to remaining time while running.",
       }),
     };
   }
@@ -407,6 +413,15 @@ export class MatteApplianceCard extends LitElement {
       ? this.hass.states[this._config.time_left_entity]
       : undefined;
     const minsText = formatTimeLeft(formatTimeRemainingEntity(timeLeftEntity));
+    const finishTime =
+      running && this._config.show_finish_time
+        ? formatFinishTime(timeLeftEntity)
+        : "";
+    const timeText = minsText
+      ? `${minsText}${finishTime ? ` · ~${finishTime}` : ""}`
+      : finishTime
+        ? `~${finishTime}`
+        : "";
     const baseAccent = ACCENTS[this._config.accent || "blue"] || ACCENTS.blue;
     const severity = !isUnavailable
       ? resolveSensorSeverity(
@@ -428,7 +443,7 @@ export class MatteApplianceCard extends LitElement {
     const stateFallback = isUnavailable
       ? "Unavailable"
       : running
-        ? `${phase}${minsText ? ` · ${minsText}` : ""}`
+        ? `${phase}${timeText ? ` · ${timeText}` : ""}`
         : "Idle · Off";
     const mode = this._config.secondary_info;
     const secondaryText = formatSecondaryInfo(
@@ -478,7 +493,7 @@ export class MatteApplianceCard extends LitElement {
                   ${useDefaultRunningHtml
                     ? html`<span style="color:${accentText};font-weight:500;text-transform:capitalize;"
                           >${phase}</span
-                        >${minsText ? ` · ${minsText}` : ""}`
+                        >${timeText ? ` · ${timeText}` : ""}`
                     : secondaryText}
                 </div>`
               : ""}

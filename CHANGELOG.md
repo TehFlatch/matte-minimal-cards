@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.2.0-beta.1] - 2027-01-02
+
+### Added
+- **Matte Lock Card** (`custom:matte-lock-card`): Dedicated lock card matching existing matte tokens with dynamic status glow, Lock / Unlock buttons, optional battery & door contact pills, and inline `.mm-confirm` unlock confirmation (`confirm_actions`, default `true`).
+- **Matte Battery Card** (`custom:matte-battery-card`): Auto-discovered battery monitor (`device_class: battery`) sorted lowest-first with offline entities pinned at top, `ACCENTS` threshold coloring, entity include/exclude filtering, and optional `collapse_healthy` toggle.
+- **Cover & Alarm Inline Confirmation**: Added optional `confirm_actions` boolean to `matte-cover-card` (Open/Close; Stop stays instant) and `matte-alarm-card` (non-PIN arm/disarm actions), reusing the existing frosted `.mm-confirm` overlay.
+- **Appliance Finish Time**: Added `formatFinishTime()` in `src/utils/time.ts` and optional `show_finish_time` toggle on `matte-appliance-card` to append local estimated completion time (`· ~HH:MM`) alongside remaining time while running.
+
+### Improved
+- **Media Player Volume Stepper Debounce**: Added 250ms debounce (`VOLUME_DEBOUNCE_MS = 250`) to `matte-media-player-card`'s volume stepper taps, matching `climate-card` and `water-heater-card`.
+
 ## [1.1.2] - 2027-01-02
 
 ### Changed & Removed

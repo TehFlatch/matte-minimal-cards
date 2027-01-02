@@ -52,6 +52,7 @@ export interface MatteCoverCardConfig {
   show_speed?: boolean;
   show_schedule?: boolean;
   schedule_notify_service?: string;
+  confirm_actions?: boolean;
   secondary_info?: SecondaryInfoMode;
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
@@ -576,6 +577,7 @@ export class MatteCoverCard extends LitElement {
             { name: 'show_speed', selector: { boolean: {} } },
             { name: 'show_schedule', selector: { boolean: {} } },
           ),
+          { name: 'confirm_actions', selector: { boolean: {} } },
         ]),
         expandableSection('Appearance', 'mdi:palette-outline', [
           gridRow(
@@ -607,10 +609,12 @@ export class MatteCoverCard extends LitElement {
         show_tilt: 'Show Tilt Slider',
         show_speed: 'Show Speed Selector',
         show_schedule: 'Show Schedule Button',
+        confirm_actions: 'Confirm Open / Close',
       }),
       computeHelper: makeHelperComputer({
         show_tilt: 'Shown only when the cover reports a tilt position.',
         show_speed: 'Shown only when the cover exposes supported_speeds (HA 2026.9+).',
+        confirm_actions: 'Shows the inline frosted confirmation prompt before opening or closing (Stop stays instant).',
       }),
     };
   }
@@ -638,19 +642,35 @@ export class MatteCoverCard extends LitElement {
   }
 
   private _callCoverAction(service: 'open_cover' | 'stop_cover' | 'close_cover') {
-    const data: Record<string, any> = {};
-    if (service === 'open_cover' || service === 'close_cover') {
-      const activeSpeed = this._getActiveSpeed();
-      if (activeSpeed !== null) data.speed = activeSpeed;
+    const run = () => {
+      const data: Record<string, any> = {};
+      if (service === 'open_cover' || service === 'close_cover') {
+        const activeSpeed = this._getActiveSpeed();
+        if (activeSpeed !== null) data.speed = activeSpeed;
+      }
+      this._feedback.callService(
+        this.hass,
+        'cover',
+        service,
+        data,
+        'light',
+        { entity_id: this._config.entity },
+      );
+    };
+
+    if (
+      this._config.confirm_actions &&
+      (service === 'open_cover' || service === 'close_cover')
+    ) {
+      const entity = this.hass?.states?.[this._config.entity];
+      const displayName =
+        this._config.name || entity?.attributes?.friendly_name || this._config.entity;
+      const verb = service === 'open_cover' ? 'Open' : 'Close';
+      this._feedback.requestConfirm(`${verb} ${displayName}?`, run);
+      return;
     }
-    this._feedback.callService(
-      this.hass,
-      'cover',
-      service,
-      data,
-      'light',
-      { entity_id: this._config.entity },
-    );
+
+    run();
   }
 
   private _onPositionInput(e: Event) {

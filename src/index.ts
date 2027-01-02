@@ -17,6 +17,8 @@ import './cards/weather-card';
 import './cards/alarm-card';
 import './cards/gauge-card';
 import './cards/attention-card';
+import './cards/lock-card';
+import './cards/battery-card';
 
 declare global {
   interface Window {
@@ -55,6 +57,8 @@ window.customCards.push(
   { type: 'matte-alarm-card', name: 'Matte Alarm Card', description: 'Alarm panel with glowing shield status, arm modes & inline PIN keypad.', preview: true },
   { type: 'matte-gauge-card', name: 'Matte Gauge Card', description: 'Glowing arc or bar hero sensor gauge with auto/custom severity thresholds.', preview: true },
   { type: 'matte-attention-card', name: 'Matte Attention Card', description: 'Auto-surfacing alert grid for low batteries, open doors, high CO₂ & unavailable entities.', preview: true },
+  { type: 'matte-lock-card', name: 'Matte Lock Card', description: 'Dedicated lock card with status glow, Lock/Unlock buttons, battery/door pills & inline unlock confirmation.', preview: true },
+  { type: 'matte-battery-card', name: 'Matte Battery Card', description: 'Auto-discovered battery monitor sorted lowest-first with threshold colors & collapsible healthy list.', preview: true },
 );
 
 window.customBadges = window.customBadges || [];

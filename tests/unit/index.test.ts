@@ -20,10 +20,12 @@ const EXPECTED_CARDS = [
   'matte-alarm-card',
   'matte-gauge-card',
   'matte-attention-card',
+  'matte-lock-card',
+  'matte-battery-card',
 ];
 
 describe('card registration (src/index.ts)', () => {
-  it('registers all 18 custom cards, native pill badge, and custom card editors', () => {
+  it('registers all 20 custom cards, native pill badge, and custom card editors', () => {
     for (const tag of EXPECTED_CARDS) {
       expect(customElements.get(tag), `Expected ${tag} to be defined`).toBeDefined();
     }
@@ -37,7 +39,7 @@ describe('card registration (src/index.ts)', () => {
     for (const tag of EXPECTED_CARDS) {
       expect(types).toContain(tag);
     }
-    expect(window.customCards?.length).toBe(18);
+    expect(window.customCards?.length).toBe(20);
     expect((window.customBadges || []).map((b) => b.type)).toContain('matte-pill-badge');
   });
 

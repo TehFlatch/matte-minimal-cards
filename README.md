@@ -1,6 +1,6 @@
 # Matte Minimal Cards
 
-A minimalist, matte-styled suite of **18 custom Lovelace cards and 1 native Home Assistant badge** built with Lit and TypeScript. Every card shares a calm dark/light adaptive surface language, luminous accent feedback, crisp `tabular-nums` alignment, and a unified Home Assistant visual editor modeled after the native Tile card.
+A minimalist, matte-styled suite of **20 custom Lovelace cards and 1 native Home Assistant badge** built with Lit and TypeScript. Every card shares a calm dark/light adaptive surface language, luminous accent feedback, crisp `tabular-nums` alignment, and a unified Home Assistant visual editor modeled after the native Tile card.
 
 - **Light & Dark Adaptive**: Uses Home Assistant theme variables with optional `--matte-*` overrides and `color-mix` contrast-safe active surfaces.
 - **Unified Visual Editors**: Essential fields up top, paired 2-column rows, icon-labeled collapsible sections, and inline helper hints — plus custom editors `matte-room-card-editor` (per-badge icon, accent color, and visibility controls), `matte-light-card-editor` (live scene search and pinning), and `matte-vacuum-card-editor` (visual **Rooms** editor with Home Assistant Area auto-fill).
@@ -69,6 +69,8 @@ Every card adapts automatically to Home Assistant **light**, **dark**, and custo
 | `custom:matte-attention-card` | [Matte Attention Card](#matte-attention-card-custommatte-attention-card) | Auto-surfacing alert grid for low batteries, open doors, high CO₂, active hazards & unavailable entities. |
 | `custom:matte-gauge-card` | [Matte Gauge Card](#matte-gauge-card-custommatte-gauge-card) | Glowing 200° arc or horizontal bar hero sensor gauge with auto/custom thresholds. |
 | `custom:matte-trend-card` | [Matte 24h Trend Card](#matte-24h-trend-card-custommatte-trend-card) | Interactive dual- or single-line glowing sparkline with scrub cursor, min/max extrema & inline `6h/24h/72h/7d` timeframe switcher. |
+| `custom:matte-lock-card` | Matte Lock Card | Dedicated lock card with status glow, Lock / Unlock buttons, optional battery & door contact pills & inline unlock confirmation. |
+| `custom:matte-battery-card` | Matte Battery Card | Auto-discovered battery monitor sorted lowest-first with threshold colors, entity filtering & collapsible healthy list. |
 
 ## Installation
 
@@ -90,7 +92,7 @@ Every card adapts automatically to Home Assistant **light**, **dark**, and custo
 
 1. Download `matte-minimal-cards.js` from the [latest release](https://github.com/TehFlatch/matte-minimal-cards/releases/latest).
 2. Copy it to `<config>/www/matte-minimal-cards.js`.
-3. Add `/local/matte-minimal-cards.js?v=1.1.2` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
+3. Add `/local/matte-minimal-cards.js?v=1.2.0-beta.1` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
 
 > **Cache busting for `/local/` resources:** Home Assistant serves `/local/` files with a 31-day browser cache (`public, max-age=2678400`). On manual installs (and YAML-mode dashboard resources even when using HACS or Marketplace), bump the `?v=...` query string whenever you update the file. Storage-mode HACS (`?hacstag=...`) and Marketplace (`?v=<id>-<version>`) auto-version resource URLs automatically. If a client stays stale, do a hard browser refresh or open **Settings → Reset frontend cache** in the Home Assistant Companion app.
 

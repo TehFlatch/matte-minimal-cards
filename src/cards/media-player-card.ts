@@ -65,6 +65,7 @@ export interface MatteMediaPlayerCardConfig {
 
 const FALLBACK_BLUE_RGB: [number, number, number] = [96, 165, 250];
 const MUTE_RED_RGB: [number, number, number] = [248, 113, 113];
+const VOLUME_DEBOUNCE_MS = 250;
 
 // Home Assistant MediaPlayerEntityFeature bitmask flags
 const FEATURE_PAUSE = 1;
@@ -100,6 +101,7 @@ export class MatteMediaPlayerCard extends LitElement {
   private _isDragging = false;
   private _lastEntityRef: unknown = null;
   private _clearDraftTimer: number | null = null;
+  private _volDebounceTimer: number | null = null;
   private _ticker = new RelativeTimeTicker(this);
   private _feedback = new ServiceFeedbackController(this);
   private _schedule = new ScheduleTimerController(this);
@@ -531,13 +533,22 @@ export class MatteMediaPlayerCard extends LitElement {
       window.clearTimeout(this._clearDraftTimer);
       this._clearDraftTimer = null;
     }
+    if (this._volDebounceTimer !== null) {
+      window.clearTimeout(this._volDebounceTimer);
+      this._volDebounceTimer = null;
+    }
   }
 
   protected willUpdate(changedProps: PropertyValues) {
     if (changedProps.has('hass') && this._config?.entity) {
       const nextEntity = this.hass?.states[this._config.entity];
       this._optimistic.reconcile(nextEntity);
-      if (!this._isDragging && this._draftVolume !== null && nextEntity !== this._lastEntityRef) {
+      if (
+        !this._isDragging &&
+        this._volDebounceTimer === null &&
+        this._draftVolume !== null &&
+        nextEntity !== this._lastEntityRef
+      ) {
         this._draftVolume = null;
       }
       if (
@@ -745,16 +756,26 @@ export class MatteMediaPlayerCard extends LitElement {
 
     if (this._clearDraftTimer !== null) {
       window.clearTimeout(this._clearDraftTimer);
-    }
-    this._clearDraftTimer = window.setTimeout(() => {
-      this._draftVolume = null;
       this._clearDraftTimer = null;
-    }, 1500);
-
+    }
     fireHaptic(this, 'selection');
-    this._callMediaService('volume_set', {
-      volume_level: next / 100,
-    });
+    if (this._volDebounceTimer !== null) {
+      window.clearTimeout(this._volDebounceTimer);
+    }
+    this._volDebounceTimer = window.setTimeout(() => {
+      this._volDebounceTimer = null;
+      this._lastEntityRef = this.hass?.states[this._config.entity] ?? null;
+      if (this._clearDraftTimer !== null) {
+        window.clearTimeout(this._clearDraftTimer);
+      }
+      this._clearDraftTimer = window.setTimeout(() => {
+        this._draftVolume = null;
+        this._clearDraftTimer = null;
+      }, 1500);
+      this._callMediaService('volume_set', {
+        volume_level: next / 100,
+      });
+    }, VOLUME_DEBOUNCE_MS);
   }
 
   private _buildSubtitle(

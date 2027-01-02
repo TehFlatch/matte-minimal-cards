@@ -50,6 +50,7 @@ export interface MatteAlarmCardConfig {
   keypad_mode?: AlarmKeypadMode;
   show_keypad?: boolean;
   monitored_sensors?: string[];
+  confirm_actions?: boolean;
   secondary_info?: SecondaryInfoMode;
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
@@ -986,6 +987,10 @@ export class MatteAlarmCard extends LitElement {
             name: 'monitored_sensors',
             selector: { entity: { multiple: true } },
           },
+          {
+            name: 'confirm_actions',
+            selector: { boolean: {} },
+          },
         ]),
         expandableSection('Appearance', 'mdi:palette-outline', [
           {
@@ -1005,11 +1010,13 @@ export class MatteAlarmCard extends LitElement {
         states: 'Arming Modes',
         keypad_mode: 'PIN Keypad Mode',
         monitored_sensors: 'Monitored Open Sensors',
+        confirm_actions: 'Confirm Arm / Disarm',
       }),
       computeHelper: makeHelperComputer({
         states: 'Leave empty to auto-detect modes from supported_features.',
         keypad_mode: 'Auto stays collapsed until a PIN-protected action is tapped.',
         monitored_sensors: 'Shows a warning strip before arming if any sensor is open.',
+        confirm_actions: 'Shows the inline frosted confirmation prompt before arming or disarming without a PIN.',
       }),
     };
   }
@@ -1187,6 +1194,13 @@ export class MatteAlarmCard extends LitElement {
       this._pendingAction = { service, label, targetState };
       fireHaptic(this, 'warning');
       this._triggerKeypadHighlight();
+      return;
+    }
+
+    if (!requiresCode && this._code.length === 0 && this._config.confirm_actions) {
+      this._feedback.requestConfirm(`${label}?`, () => {
+        this._submitAlarmService(service, codeFormat, false);
+      });
       return;
     }
 
