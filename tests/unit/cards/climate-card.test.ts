@@ -619,4 +619,114 @@ describe('matte-climate-card', () => {
     });
     expect(el.shadowRoot!.querySelector('.schedule-dialog')).toBeNull();
   });
+
+  it('promotes mode_toggles out of pill rows into dedicated toggle buttons with IR toggle and off_option support', async () => {
+    const hass = createMockHass({
+      states: {
+        'climate.sensibo': {
+          entity_id: 'climate.sensibo',
+          state: 'cool',
+          attributes: {
+            friendly_name: 'Sensibo AC',
+            temperature: 22,
+            fan_modes: ['auto', 'low', 'medium', 'high', 'strong'],
+            fan_mode: 'auto',
+            preset_modes: ['none', 'eco'],
+            preset_mode: 'none',
+          },
+        },
+      },
+    });
+
+    const el = await mountCard(
+      'matte-climate-card',
+      {
+        type: 'custom:matte-climate-card',
+        entity: 'climate.sensibo',
+        mode_toggles: [
+          {
+            attribute: 'fan_mode',
+            option: 'strong',
+            name: 'Turbo',
+            icon: 'mdi:rocket-launch',
+          },
+          {
+            attribute: 'preset_mode',
+            option: 'eco',
+            off_option: 'none',
+          },
+        ],
+      },
+      hass,
+    );
+
+    // 'strong' is hidden from Fan row, 'eco' is hidden from Preset row
+    const fanRowText = el.shadowRoot!.querySelector('[aria-label="Fan mode"]')?.textContent ?? '';
+    expect(fanRowText).toContain('Auto');
+    expect(fanRowText).not.toContain('Strong');
+    const presetRowText =
+      el.shadowRoot!.querySelector('[aria-label="Preset mode"]')?.textContent ?? '';
+    expect(presetRowText).toContain('None');
+    expect(presetRowText).not.toContain('Eco');
+
+    // Dedicated Actions row renders Turbo and Eco buttons
+    const toggleBtns = Array.from(
+      el.shadowRoot!.querySelectorAll('.mode-toggle-btn'),
+    ) as HTMLButtonElement[];
+    expect(toggleBtns.map((b) => b.textContent?.trim())).toEqual(['Turbo', 'Eco']);
+    expect((toggleBtns[0].querySelector('ha-icon') as any)?.icon).toBe('mdi:rocket-launch');
+    expect(toggleBtns[0].getAttribute('aria-pressed')).toBe('false');
+
+    // Tapping Turbo when inactive sets fan_mode: 'strong'
+    toggleBtns[0].click();
+    expect(hass.serviceCalls).toContainEqual({
+      domain: 'climate',
+      service: 'set_fan_mode',
+      data: { fan_mode: 'strong' },
+      target: { entity_id: 'climate.sensibo' },
+    });
+
+    // Simulate active states: tapping Turbo without off_option re-sends 'strong' (IR toggle);
+    // tapping Eco with off_option: 'none' switches back to 'none'
+    const activeEntity = {
+      ...hass.states['climate.sensibo'],
+      attributes: {
+        ...hass.states['climate.sensibo'].attributes,
+        fan_mode: 'strong',
+        preset_mode: 'eco',
+      },
+    };
+    el.hass = {
+      ...hass,
+      states: {
+        ...hass.states,
+        'climate.sensibo': activeEntity,
+      },
+    };
+    await el.updateComplete;
+
+    const updatedBtns = Array.from(
+      el.shadowRoot!.querySelectorAll('.mode-toggle-btn'),
+    ) as HTMLButtonElement[];
+    expect(updatedBtns[0].getAttribute('aria-pressed')).toBe('true');
+    expect(updatedBtns[1].getAttribute('aria-pressed')).toBe('true');
+
+    hass.serviceCalls.length = 0;
+    updatedBtns[0].click();
+    updatedBtns[1].click();
+    expect(hass.serviceCalls).toEqual([
+      {
+        domain: 'climate',
+        service: 'set_fan_mode',
+        data: { fan_mode: 'strong' },
+        target: { entity_id: 'climate.sensibo' },
+      },
+      {
+        domain: 'climate',
+        service: 'set_preset_mode',
+        data: { preset_mode: 'none' },
+        target: { entity_id: 'climate.sensibo' },
+      },
+    ]);
+  });
 });

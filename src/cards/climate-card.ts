@@ -52,6 +52,20 @@ import {
   SECONDARY_INFO_OPTIONS,
 } from "../utils/editor";
 
+export type ClimateToggleAttribute =
+  | "fan_mode"
+  | "preset_mode"
+  | "swing_mode"
+  | "swing_horizontal_mode";
+
+export interface ClimateModeToggleConfig {
+  attribute?: ClimateToggleAttribute;
+  option: string;
+  name?: string;
+  icon?: string;
+  off_option?: string;
+}
+
 export interface MatteClimateCardConfig {
   type: string;
   entity: string;
@@ -59,6 +73,7 @@ export interface MatteClimateCardConfig {
   icon?: string;
   humidity_entity?: string;
   hvac_modes?: string[];
+  mode_toggles?: ClimateModeToggleConfig[];
   show_steppers?: boolean;
   show_swing_modes?: boolean;
   show_target_humidity?: boolean;
@@ -342,6 +357,12 @@ export class MatteClimateCard extends LitElement {
       }
       .fan-pill:active {
         transform: scale(0.95);
+      }
+      .mode-toggle-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        --mdc-icon-size: 14px;
       }
       .humidity-control {
         display: flex;
@@ -773,6 +794,41 @@ export class MatteClimateCard extends LitElement {
     );
   }
 
+  private _defaultToggleIcon(attr: ClimateToggleAttribute): string {
+    switch (attr) {
+      case "preset_mode":
+        return "mdi:tune-variant";
+      case "swing_mode":
+        return "mdi:arrow-oscillating";
+      case "swing_horizontal_mode":
+        return "mdi:arrow-left-right";
+      case "fan_mode":
+      default:
+        return "mdi:fan-plus";
+    }
+  }
+
+  private _toggleModeOption(toggle: ClimateModeToggleConfig, active: boolean) {
+    if (this._config?.read_only) return;
+    const attr: ClimateToggleAttribute = toggle.attribute || "fan_mode";
+    const target = active && toggle.off_option ? toggle.off_option : toggle.option;
+    switch (attr) {
+      case "preset_mode":
+        this._setPresetMode(target);
+        break;
+      case "swing_mode":
+        this._setSwingMode(target);
+        break;
+      case "swing_horizontal_mode":
+        this._setSwingHorizontalMode(target);
+        break;
+      case "fan_mode":
+      default:
+        this._setFanMode(target);
+        break;
+    }
+  }
+
   private _togglePower(
     isOff: boolean,
     sf: number,
@@ -1092,31 +1148,66 @@ export class MatteClimateCard extends LitElement {
       };
     });
 
-    const fanModes: string[] = Array.isArray(entity.attributes.fan_modes)
+    const configuredToggles = Array.isArray(this._config.mode_toggles)
+      ? this._config.mode_toggles.filter((t) => Boolean(t?.option))
+      : [];
+    const promotedByAttr: Record<ClimateToggleAttribute, Set<string>> = {
+      fan_mode: new Set(),
+      preset_mode: new Set(),
+      swing_mode: new Set(),
+      swing_horizontal_mode: new Set(),
+    };
+    for (const t of configuredToggles) {
+      const attr: ClimateToggleAttribute = t.attribute || "fan_mode";
+      if (promotedByAttr[attr]) promotedByAttr[attr].add(t.option);
+    }
+
+    const rawFanModes: string[] = Array.isArray(entity.attributes.fan_modes)
       ? entity.attributes.fan_modes
       : [];
+    const fanModes = rawFanModes.filter((m) => !promotedByAttr.fan_mode.has(m));
     const currentFanMode: string | undefined = entity.attributes.fan_mode;
     const showFanModes = fanModes.length > 0 && !isOff;
 
-    const swingModes: string[] = Array.isArray(entity.attributes.swing_modes)
+    const rawSwingModes: string[] = Array.isArray(entity.attributes.swing_modes)
       ? entity.attributes.swing_modes
       : [];
+    const swingModes = rawSwingModes.filter((m) => !promotedByAttr.swing_mode.has(m));
     const currentSwingMode: string | undefined = entity.attributes.swing_mode;
     const showSwingModes =
       this._config.show_swing_modes !== false && swingModes.length > 0 && !isOff;
 
-    const swingHorizontalModes: string[] = Array.isArray(entity.attributes.swing_horizontal_modes)
+    const rawSwingHorizontalModes: string[] = Array.isArray(
+      entity.attributes.swing_horizontal_modes,
+    )
       ? entity.attributes.swing_horizontal_modes
       : [];
+    const swingHorizontalModes = rawSwingHorizontalModes.filter(
+      (m) => !promotedByAttr.swing_horizontal_mode.has(m),
+    );
     const currentSwingHorizontalMode: string | undefined = entity.attributes.swing_horizontal_mode;
     const showSwingHorizontalModes =
       this._config.show_swing_modes !== false && swingHorizontalModes.length > 0 && !isOff;
 
-    const presetModes: string[] = Array.isArray(entity.attributes.preset_modes)
+    const rawPresetModes: string[] = Array.isArray(entity.attributes.preset_modes)
       ? entity.attributes.preset_modes
       : [];
+    const presetModes = rawPresetModes.filter((m) => !promotedByAttr.preset_mode.has(m));
     const currentPresetMode: string | undefined = entity.attributes.preset_mode;
     const showPresetModes = presetModes.length > 0 && !isOff;
+
+    const availableByAttr: Record<ClimateToggleAttribute, string[]> = {
+      fan_mode: rawFanModes,
+      preset_mode: rawPresetModes,
+      swing_mode: rawSwingModes,
+      swing_horizontal_mode: rawSwingHorizontalModes,
+    };
+    const modeToggles = configuredToggles.filter((t) => {
+      const attr: ClimateToggleAttribute = t.attribute || "fan_mode";
+      const list = availableByAttr[attr];
+      return Array.isArray(list) && list.includes(t.option);
+    });
+    const showModeToggles = modeToggles.length > 0 && !isOff;
 
     const modeRgb = isCool
       ? coldRgb
@@ -1534,6 +1625,41 @@ export class MatteClimateCard extends LitElement {
                         @click=${readOnly ? nothing : () => this._setPresetMode(pm)}
                       >
                         ${this._formatOptionLabel(pm)}
+                      </button>
+                    `;
+                  })}
+                </div>
+              </div>
+            `
+          : ""}
+
+        ${showModeToggles
+          ? html`
+              <div class="fan-row mm-pill-section mode-toggle-row" role="group" aria-label="Mode toggles">
+                <span class="fan-label mm-pill-label">
+                  <ha-icon icon="mdi:lightning-bolt-outline"></ha-icon>
+                  <span>Actions</span>
+                </span>
+                <div class="fan-pills mm-pill-list">
+                  ${modeToggles.map((toggle) => {
+                    const attr: ClimateToggleAttribute = toggle.attribute || "fan_mode";
+                    const active = entity.attributes[attr] === toggle.option;
+                    const label = toggle.name || this._formatOptionLabel(toggle.option);
+                    const icon = toggle.icon || this._defaultToggleIcon(attr);
+                    return html`
+                      <button
+                        type="button"
+                        class="fan-pill mode-toggle-btn ${active ? "active" : ""}"
+                        ?disabled=${readOnly || isUnavailable}
+                        aria-disabled=${readOnly || isUnavailable ? "true" : nothing}
+                        aria-pressed=${active ? "true" : "false"}
+                        style=${active
+                          ? `background:${rgba(modeRgb, 0.18)};border-color:${rgba(modeRgb, 0.45)};color:color-mix(in srgb, ${modeHex} 85%, var(--mm-text));box-shadow:0 0 10px ${rgba(modeRgb, 0.25)};`
+                          : ""}
+                        @click=${readOnly ? nothing : () => this._toggleModeOption(toggle, active)}
+                      >
+                        <ha-icon .icon=${icon}></ha-icon>
+                        <span>${label}</span>
                       </button>
                     `;
                   })}

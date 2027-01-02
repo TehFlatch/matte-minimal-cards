@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.1.0] - 2027-01-02
+
+### Added
+- **Climate Card `mode_toggles`**: Added `mode_toggles` configuration to `matte-climate-card` to promote toggle-like options (such as Sensibo's `strong` fan mode) out of the normal Fan / Preset / Swing pill rows into a dedicated **Actions** toggle button row with custom `name`, `icon`, and optional `off_option` fallback (or IR re-toggle when omitted).
+
 ## [1.0.4] - 2027-01-01
 
 ### Added & Fixed

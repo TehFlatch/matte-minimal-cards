@@ -90,7 +90,7 @@ Every card adapts automatically to Home Assistant **light**, **dark**, and custo
 
 1. Download `matte-minimal-cards.js` from the [latest release](https://github.com/TehFlatch/matte-minimal-cards/releases/latest).
 2. Copy it to `<config>/www/matte-minimal-cards.js`.
-3. Add `/local/matte-minimal-cards.js?v=1.0.4` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
+3. Add `/local/matte-minimal-cards.js?v=1.1.0` as a **JavaScript Module** in **Settings → Dashboards → Resources**.
 
 > **Cache busting for `/local/` resources:** Home Assistant serves `/local/` files with a 31-day browser cache (`public, max-age=2678400`). On manual installs (and YAML-mode dashboard resources even when using HACS or Marketplace), bump the `?v=...` query string whenever you update the file. Storage-mode HACS (`?hacstag=...`) and Marketplace (`?v=<id>-<version>`) auto-version resource URLs automatically. If a client stays stale, do a hard browser refresh or open **Settings → Reset frontend cache** in the Home Assistant Companion app.
 
@@ -460,6 +460,13 @@ step: 0.5
 cold_color: [56, 189, 248]   # RGB array or hex (#38BDF8)
 hot_color: [245, 158, 11]    # RGB array or hex (#F59E0B)
 read_only: false
+# Optional: promote IR toggle options (e.g. Sensibo "strong") out of pill rows into dedicated buttons
+# mode_toggles:
+#   - attribute: fan_mode
+#     option: strong
+#     name: Turbo
+#     icon: mdi:rocket-launch
+#     off_option: auto         # Optional: omit to re-send 'strong' as an IR toggle
 ```
 
 <details>
@@ -472,6 +479,7 @@ read_only: false
 | `icon` | string | Auto by HVAC mode | Icon override. |
 | `humidity_entity` | string | — | Optional humidity sensor shown in header (falls back to `attributes.current_humidity`). |
 | `hvac_modes` | list | Auto from `attributes.hvac_modes` | Optional subset/order of HVAC modes (`heat`, `cool`, `heat_cool`, `auto`, `dry`, `fan_only`, `off`). |
+| `mode_toggles` | list | `[]` | Promote specific `fan_mode`, `preset_mode`, `swing_mode`, or `swing_horizontal_mode` options out of their pill rows into dedicated **Actions** toggle buttons (`{ attribute, option, name, icon, off_option }`). |
 | `show_power` | boolean | Auto from supported features | Show/hide the top-right header power toggle (`turn_on`/`turn_off`, falling back to `set_hvac_mode`). |
 | `show_steppers` | boolean | `false` | Show `−` / `+` temperature stepper buttons flanking the slider. |
 | `show_swing_modes` | boolean | `true` | Show vertical and horizontal (`swing_horizontal_modes`) swing mode pills when available and the unit is on. |
