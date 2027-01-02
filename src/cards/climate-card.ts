@@ -73,6 +73,7 @@ export interface MatteClimateCardConfig {
   icon?: string;
   humidity_entity?: string;
   hvac_modes?: string[];
+  fan_modes?: string[];
   mode_toggles?: ClimateModeToggleConfig[];
   show_steppers?: boolean;
   show_swing_modes?: boolean;
@@ -513,6 +514,10 @@ export class MatteClimateCard extends LitElement {
     };
   }
 
+  static getConfigElement() {
+    return document.createElement("matte-climate-card-editor");
+  }
+
   static getConfigForm() {
     return {
       schema: [
@@ -597,7 +602,7 @@ export class MatteClimateCard extends LitElement {
       computeLabel: makeLabelComputer({
         entity: "Climate Entity",
         humidity_entity: "Humidity Sensor",
-        hvac_modes: "HVAC Modes Override",
+        hvac_modes: "HVAC Operating Modes",
         show_swing_modes: "Show Swing Modes",
         show_target_humidity: "Show Target Humidity",
         min_temp: "Minimum Temperature",
@@ -607,7 +612,8 @@ export class MatteClimateCard extends LitElement {
         hot_color: "Hot Color",
       }),
       computeHelper: makeHelperComputer({
-        hvac_modes: "Leave empty to auto-detect supported modes from the entity.",
+        hvac_modes:
+          "Only controls main HVAC modes (Heat, Cool, Auto, Dry, Fan, Off) — not fan speeds. Leave empty to auto-detect from the entity.",
         humidity_entity: "Optional override if the thermostat lacks current_humidity.",
         show_target_humidity: "Shown automatically when the climate entity supports target humidity.",
         show_schedule: "Displays a timer button to schedule delayed HVAC actions.",
@@ -1165,7 +1171,11 @@ export class MatteClimateCard extends LitElement {
     const rawFanModes: string[] = Array.isArray(entity.attributes.fan_modes)
       ? entity.attributes.fan_modes
       : [];
-    const fanModes = rawFanModes.filter((m) => !promotedByAttr.fan_mode.has(m));
+    const configuredFanModes =
+      Array.isArray(this._config.fan_modes) && this._config.fan_modes.length > 0
+        ? this._config.fan_modes.filter((m) => rawFanModes.includes(m))
+        : rawFanModes;
+    const fanModes = configuredFanModes.filter((m) => !promotedByAttr.fan_mode.has(m));
     const currentFanMode: string | undefined = entity.attributes.fan_mode;
     const showFanModes = fanModes.length > 0 && !isOff;
 
@@ -1819,4 +1829,414 @@ export class MatteClimateCard extends LitElement {
   }
 }
 
+export class MatteClimateCardEditor extends LitElement {
+  static properties = {
+    hass: { attribute: false },
+    _config: { state: true },
+    _fanSectionExpanded: { state: true },
+  };
+
+  declare hass: HomeAssistant;
+  declare private _config: MatteClimateCardConfig;
+  declare private _fanSectionExpanded: boolean;
+
+  constructor() {
+    super();
+    this._fanSectionExpanded = false;
+  }
+
+  static styles = css`
+    :host {
+      display: block;
+    }
+    .editor {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .accordion {
+      border-radius: 6px;
+      border: 1px solid var(--outline-color, var(--divider-color, rgba(255, 255, 255, 0.14)));
+      background: transparent;
+      overflow: hidden;
+    }
+    .accordion-header {
+      appearance: none;
+      width: 100%;
+      box-sizing: border-box;
+      border: none;
+      background: transparent;
+      color: var(--primary-text-color, #f1f5f9);
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      --mdc-icon-size: 20px;
+      transition: background 120ms ease;
+    }
+    .accordion-header:hover {
+      background: color-mix(in srgb, var(--primary-text-color, #ffffff) 4%, transparent);
+    }
+    .accordion-header ha-icon {
+      color: var(--secondary-text-color, #94a3b8);
+      flex-shrink: 0;
+    }
+    .accordion-title {
+      flex: 1;
+      min-width: 0;
+    }
+    .section-body {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 4px 14px 14px;
+    }
+    .sub-heading {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--primary-text-color, #f1f5f9);
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--secondary-text-color, #94a3b8);
+      line-height: 1.45;
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--divider-color, rgba(255, 255, 255, 0.14));
+      background: transparent;
+      color: var(--primary-text-color, #f1f5f9);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      --mdc-icon-size: 14px;
+    }
+    .chip.selected {
+      background: color-mix(in srgb, var(--primary-color, #38bdf8) 18%, transparent);
+      border-color: var(--primary-color, #38bdf8);
+      color: var(--primary-color, #38bdf8);
+    }
+    .toggle-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .toggle-item {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color, rgba(255, 255, 255, 0.12));
+    }
+    .toggle-item-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--primary-text-color, #f1f5f9);
+    }
+    .toggle-fields {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .toggle-fields label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--secondary-text-color, #94a3b8);
+    }
+    .toggle-fields input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--divider-color, rgba(255, 255, 255, 0.16));
+      background: transparent;
+      color: var(--primary-text-color, #f1f5f9);
+      font-family: inherit;
+      font-size: 12px;
+    }
+  `;
+
+  setConfig(config: MatteClimateCardConfig) {
+    this._config = { ...config };
+  }
+
+  private _emitConfig(next: MatteClimateCardConfig) {
+    this._config = next;
+    this.dispatchEvent(
+      new CustomEvent("config-changed", {
+        detail: { config: next },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _formatLabel(raw: string): string {
+    return raw
+      .replace(/_/g, " ")
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
+  private _toggleFanModeOverride(mode: string, available: string[]) {
+    const current = Array.isArray(this._config?.fan_modes) ? [...this._config.fan_modes] : [];
+    const exists = current.includes(mode);
+    const updated = exists ? current.filter((m) => m !== mode) : [...current, mode];
+    // Preserve entity attribute order for clean config
+    const ordered = available.filter((m) => updated.includes(m));
+    const next = { ...this._config };
+    if (ordered.length > 0) {
+      next.fan_modes = ordered;
+    } else {
+      delete next.fan_modes;
+    }
+    this._emitConfig(next);
+  }
+
+  private _togglePromotedOption(attr: ClimateToggleAttribute, option: string) {
+    const current = Array.isArray(this._config?.mode_toggles) ? [...this._config.mode_toggles] : [];
+    const idx = current.findIndex((t) => (t.attribute || "fan_mode") === attr && t.option === option);
+    if (idx >= 0) {
+      current.splice(idx, 1);
+    } else {
+      current.push({ attribute: attr, option });
+    }
+    const next = { ...this._config };
+    if (current.length > 0) {
+      next.mode_toggles = current;
+    } else {
+      delete next.mode_toggles;
+    }
+    this._emitConfig(next);
+  }
+
+  private _updateToggleField(
+    attr: ClimateToggleAttribute,
+    option: string,
+    field: "name" | "icon" | "off_option",
+    value: string,
+  ) {
+    const current = Array.isArray(this._config?.mode_toggles) ? [...this._config.mode_toggles] : [];
+    const idx = current.findIndex((t) => (t.attribute || "fan_mode") === attr && t.option === option);
+    if (idx < 0) return;
+    const updated = { ...current[idx] };
+    const trimmed = value.trim();
+    if (trimmed) {
+      updated[field] = trimmed;
+    } else {
+      delete updated[field];
+    }
+    current[idx] = updated;
+    this._emitConfig({ ...this._config, mode_toggles: current });
+  }
+
+  render() {
+    if (!this._config) return nothing;
+    const form = MatteClimateCard.getConfigForm();
+    const entity = this.hass?.states?.[this._config.entity ?? ""];
+    const attrs = entity?.attributes ?? {};
+    const rawFanModes: string[] = Array.isArray(attrs.fan_modes) ? attrs.fan_modes : [];
+    const rawPresetModes: string[] = Array.isArray(attrs.preset_modes) ? attrs.preset_modes : [];
+    const rawSwingModes: string[] = Array.isArray(attrs.swing_modes) ? attrs.swing_modes : [];
+    const rawSwingHoriz: string[] = Array.isArray(attrs.swing_horizontal_modes)
+      ? attrs.swing_horizontal_modes
+      : [];
+
+    const selectedFanModes = Array.isArray(this._config.fan_modes) ? this._config.fan_modes : [];
+    const toggles = Array.isArray(this._config.mode_toggles) ? this._config.mode_toggles : [];
+    const isPromoted = (attr: ClimateToggleAttribute, opt: string) =>
+      toggles.some((t) => (t.attribute || "fan_mode") === attr && t.option === opt);
+
+    const promotableCandidates: Array<{ attr: ClimateToggleAttribute; option: string; group: string }> = [
+      ...rawFanModes.map((option) => ({ attr: "fan_mode" as const, option, group: "Fan" })),
+      ...rawPresetModes.map((option) => ({ attr: "preset_mode" as const, option, group: "Preset" })),
+      ...rawSwingModes.map((option) => ({ attr: "swing_mode" as const, option, group: "Swing" })),
+      ...rawSwingHoriz.map((option) => ({
+        attr: "swing_horizontal_mode" as const,
+        option,
+        group: "H-Swing",
+      })),
+    ];
+
+    return html`
+      <div class="editor">
+        <ha-form
+          .hass=${this.hass}
+          .data=${this._config}
+          .schema=${form.schema}
+          .computeLabel=${form.computeLabel}
+          .computeHelper=${form.computeHelper}
+          @value-changed=${(e: CustomEvent) => {
+            if (e.detail?.value) this._emitConfig(e.detail.value);
+          }}
+        ></ha-form>
+
+        <div class="accordion">
+          <button
+            type="button"
+            class="accordion-header"
+            aria-expanded=${this._fanSectionExpanded ? "true" : "false"}
+            @click=${() => {
+              this._fanSectionExpanded = !this._fanSectionExpanded;
+            }}
+          >
+            <ha-icon icon="mdi:fan"></ha-icon>
+            <span class="accordion-title">Fan Speeds &amp; Action Toggles</span>
+            <ha-icon
+              .icon=${this._fanSectionExpanded ? "mdi:chevron-up" : "mdi:chevron-down"}
+            ></ha-icon>
+          </button>
+
+          ${this._fanSectionExpanded
+            ? html`
+                <div class="section-body">
+                  ${!entity
+                    ? html`<div class="hint">Select a climate entity above to see its fan speeds and mode options.</div>`
+                    : html`
+                        <div>
+                          <div class="sub-heading">Fan Speeds Override</div>
+                          <div class="hint">
+                            Select which fan speeds appear in the Fan row. Leave all unselected to auto-detect from the entity.
+                          </div>
+                          ${rawFanModes.length === 0
+                            ? html`<div class="hint" style="margin-top:6px;">This entity reports no fan speeds.</div>`
+                            : html`
+                                <div class="chips" style="margin-top:8px;">
+                                  ${rawFanModes.map((fm) => {
+                                    const selected = selectedFanModes.includes(fm);
+                                    const promoted = isPromoted("fan_mode", fm);
+                                    return html`
+                                      <button
+                                        type="button"
+                                        class="chip fan-override-chip ${selected ? "selected" : ""}"
+                                        @click=${() => this._toggleFanModeOverride(fm, rawFanModes)}
+                                      >
+                                        <span>${this._formatLabel(fm)}${promoted ? " (Action)" : ""}</span>
+                                      </button>
+                                    `;
+                                  })}
+                                </div>
+                              `}
+                        </div>
+
+                        <div>
+                          <div class="sub-heading">Promote to Action Toggle Buttons</div>
+                          <div class="hint">
+                            Move toggle-like options (such as Sensibo &ldquo;strong&rdquo;) out of their pill row into dedicated Actions buttons.
+                          </div>
+                          ${promotableCandidates.length === 0
+                            ? html`<div class="hint" style="margin-top:6px;">No promotable mode options reported by this entity.</div>`
+                            : html`
+                                <div class="chips" style="margin-top:8px;">
+                                  ${promotableCandidates.map((c) => {
+                                    const active = isPromoted(c.attr, c.option);
+                                    return html`
+                                      <button
+                                        type="button"
+                                        class="chip mode-promote-chip ${active ? "selected" : ""}"
+                                        @click=${() => this._togglePromotedOption(c.attr, c.option)}
+                                      >
+                                        <span>${c.group}: ${this._formatLabel(c.option)}</span>
+                                      </button>
+                                    `;
+                                  })}
+                                </div>
+                              `}
+                        </div>
+
+                        ${toggles.length > 0
+                          ? html`
+                              <div class="toggle-list">
+                                ${toggles.map((t) => {
+                                  const attr: ClimateToggleAttribute = t.attribute || "fan_mode";
+                                  return html`
+                                    <div class="toggle-item">
+                                      <div class="toggle-item-head">
+                                        <span>${this._formatLabel(attr)}: ${t.option}</span>
+                                      </div>
+                                      <div class="toggle-fields">
+                                        <label>
+                                          Label
+                                          <input
+                                            type="text"
+                                            placeholder=${this._formatLabel(t.option)}
+                                            .value=${t.name ?? ""}
+                                            @change=${(e: Event) =>
+                                              this._updateToggleField(
+                                                attr,
+                                                t.option,
+                                                "name",
+                                                (e.target as HTMLInputElement).value,
+                                              )}
+                                          />
+                                        </label>
+                                        <label>
+                                          Icon
+                                          <input
+                                            type="text"
+                                            placeholder="mdi:fan-plus"
+                                            .value=${t.icon ?? ""}
+                                            @change=${(e: Event) =>
+                                              this._updateToggleField(
+                                                attr,
+                                                t.option,
+                                                "icon",
+                                                (e.target as HTMLInputElement).value,
+                                              )}
+                                          />
+                                        </label>
+                                        <label>
+                                          Off fallback
+                                          <input
+                                            type="text"
+                                            placeholder="IR re-toggle"
+                                            .value=${t.off_option ?? ""}
+                                            @change=${(e: Event) =>
+                                              this._updateToggleField(
+                                                attr,
+                                                t.option,
+                                                "off_option",
+                                                (e.target as HTMLInputElement).value,
+                                              )}
+                                          />
+                                        </label>
+                                      </div>
+                                    </div>
+                                  `;
+                                })}
+                              </div>
+                            `
+                          : nothing}
+                      `}
+                </div>
+              `
+            : nothing}
+        </div>
+      </div>
+    `;
+  }
+}
+
 defineCustomElement("matte-climate-card", MatteClimateCard);
+defineCustomElement("matte-climate-card-editor", MatteClimateCardEditor);

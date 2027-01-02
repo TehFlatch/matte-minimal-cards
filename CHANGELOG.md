@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.1.1] - 2027-01-02
+
+### Added & Improved
+- **Climate Card Visual Editor & Fan Speeds Override**:
+  - Added `fan_modes` override to `matte-climate-card` to filter/reorder which fan speeds appear in the Fan row.
+  - Added `matte-climate-card-editor` (`getConfigElement()`) with a **Fan Speeds & Action Toggles** section that reads live `fan_modes`, `preset_modes`, `swing_modes`, and `swing_horizontal_modes` from the selected climate entity so you can override fan speeds and promote/configure `mode_toggles` visually without editing YAML.
+  - Clarified `hvac_modes` label (**HVAC Operating Modes**) and helper text so it explicitly states it only controls main HVAC modes (`Heat`, `Cool`, `Auto`, `Dry`, `Fan`, `Off`), not fan speeds.
+
 ## [1.1.0] - 2027-01-02
 
 ### Added

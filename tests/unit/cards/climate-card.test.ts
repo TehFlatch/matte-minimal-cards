@@ -729,4 +729,75 @@ describe('matte-climate-card', () => {
       },
     ]);
   });
+
+  it('filters fan speeds using fan_modes override and exposes live fan speeds & mode_toggles in matte-climate-card-editor', async () => {
+    const hass = createMockHass({
+      states: {
+        'climate.sensibo': {
+          entity_id: 'climate.sensibo',
+          state: 'cool',
+          attributes: {
+            friendly_name: 'Sensibo AC',
+            temperature: 22,
+            fan_modes: ['auto', 'low', 'medium', 'high', 'strong'],
+            fan_mode: 'auto',
+            preset_modes: ['none', 'eco'],
+          },
+        },
+      },
+    });
+
+    // fan_modes override limits displayed fan speeds
+    const el = await mountCard(
+      'matte-climate-card',
+      {
+        type: 'custom:matte-climate-card',
+        entity: 'climate.sensibo',
+        fan_modes: ['auto', 'high'],
+      },
+      hass,
+    );
+    const fanPills = Array.from(
+      el.shadowRoot!.querySelectorAll('[aria-label="Fan mode"] .fan-pill'),
+    ).map((b) => b.textContent?.trim());
+    expect(fanPills).toEqual(['Auto', 'High']);
+
+    // Custom visual editor shows live fan speeds override and promote chips
+    const editor = (customElements.get('matte-climate-card') as any).getConfigElement() as any;
+    editor.hass = hass;
+    editor.setConfig({ type: 'custom:matte-climate-card', entity: 'climate.sensibo' });
+    document.body.appendChild(editor);
+    await editor.updateComplete;
+
+    let lastConfig: any = null;
+    editor.addEventListener('config-changed', (ev: CustomEvent) => {
+      lastConfig = ev.detail.config;
+    });
+
+    (editor.shadowRoot!.querySelector('.accordion-header') as HTMLButtonElement).click();
+    await editor.updateComplete;
+
+    const fanOverrideChips = Array.from(
+      editor.shadowRoot!.querySelectorAll('.fan-override-chip'),
+    ) as HTMLButtonElement[];
+    expect(fanOverrideChips.map((c) => c.textContent?.trim())).toEqual([
+      'Auto',
+      'Low',
+      'Medium',
+      'High',
+      'Strong',
+    ]);
+
+    fanOverrideChips[0].click(); // Auto
+    fanOverrideChips[3].click(); // High
+    expect(lastConfig?.fan_modes).toEqual(['auto', 'high']);
+
+    const promoteChips = Array.from(
+      editor.shadowRoot!.querySelectorAll('.mode-promote-chip'),
+    ) as HTMLButtonElement[];
+    const strongChip = promoteChips.find((c) => c.textContent?.includes('Fan: Strong'));
+    expect(strongChip).toBeDefined();
+    strongChip!.click();
+    expect(lastConfig?.mode_toggles).toEqual([{ attribute: 'fan_mode', option: 'strong' }]);
+  });
 });
